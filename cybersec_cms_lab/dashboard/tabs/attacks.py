@@ -120,7 +120,14 @@ def render(ss):
             f"<span class='chip'>{len(filtered)} resultados</span>",
             unsafe_allow_html=True)
 
-        e1, e2, e3 = st.columns(3)
+        try:
+            attacker = CMSAttacker(ss.cms_url)
+            attacker.results = ss.attack_results
+            summary = attacker.get_summary()
+        except Exception:
+            summary = {}
+
+        e1, e2, e3, e4 = st.columns(4)
         with e1:
             st.download_button("Export JSON",
                                X.export_results_json(ss.attack_results),
@@ -134,18 +141,28 @@ def render(ss):
                                mime="text/csv",
                                use_container_width=True)
         with e3:
-            try:
-                attacker = CMSAttacker(ss.cms_url)
-                attacker.results = ss.attack_results
-                summary = attacker.get_summary()
-            except Exception:
-                summary = {}
             st.download_button("Export Markdown",
                                X.export_markdown(ss.attack_results,
                                                  ss.analyses, summary),
                                file_name="attack_report.md",
                                mime="text/markdown",
                                use_container_width=True)
+        with e4:
+            if X.pdf_available():
+                try:
+                    pdf_bytes = X.export_pdf(ss.attack_results,
+                                             ss.analyses, summary)
+                    st.download_button("Export PDF", pdf_bytes,
+                                       file_name="attack_report.pdf",
+                                       mime="application/pdf",
+                                       use_container_width=True)
+                except Exception as e:
+                    st.button("PDF no disponible", disabled=True,
+                              help=str(e), use_container_width=True)
+            else:
+                st.button("PDF no disponible", disabled=True,
+                          help="pip install reportlab",
+                          use_container_width=True)
 
         for result in filtered:
             outcome = "hit" if result.success else "miss"
