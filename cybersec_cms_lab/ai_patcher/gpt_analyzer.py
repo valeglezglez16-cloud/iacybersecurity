@@ -335,6 +335,44 @@ Responde SOLO con el JSON, sin texto adicional."""
             traceback.print_exc()
             return False
 
+    def verify_patch_closes(self, key: str, base_url: str,
+                            target_file: str = "cms/app.py",
+                            wait_reload: float = 1.5,
+                            timeout: float = 4.0) -> Dict[str, Any]:
+        """Cierra el lazo: tras aplicar un fix, re-lanza ESE ataque y
+        confirma que ya no funciona.
+
+        Requiere el target corriendo: Flask en debug recarga el archivo
+        parcheado solo. `wait_reload` da margen a esa recarga.
+
+        Devuelve:
+          {"key", "closed": bool, "still_vulnerable": bool,
+           "result": <AttackResult.to_dict() | None>}
+        - closed=True  -> el ataque ya falla (parche efectivo)
+        - closed=False -> el ataque sigue funcionando o no se pudo correr
+        """
+        import time as _time
+
+        from attacks.cms_attacker import CMSAttacker
+
+        if wait_reload and wait_reload > 0:
+            _time.sleep(wait_reload)
+        try:
+            attacker = CMSAttacker(base_url, target_file=target_file,
+                                   fast=True, timeout=timeout)
+            result = attacker.run_attack_by_name(key)
+        except Exception as e:
+            log.error(f"verify_patch_closes fallo para {key}: {e}")
+            return {"key": key, "closed": False, "still_vulnerable": False,
+                    "result": None, "error": str(e)}
+        still = bool(result is not None and result.success)
+        return {
+            "key": key,
+            "closed": (result is not None and not result.success),
+            "still_vulnerable": still,
+            "result": result.to_dict() if result is not None else None,
+        }
+
     def generate_report(self, analyses: List[SecurityAnalysis],
                         output_file: Optional[str] = None,
                         summary: Optional[dict] = None,
