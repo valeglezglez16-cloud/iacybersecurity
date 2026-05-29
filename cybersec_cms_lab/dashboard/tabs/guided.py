@@ -5,7 +5,6 @@ muestra el payload y la explicacion por adelantado; Avanzado los oculta
 para que el usuario razone primero. No reimplementa logica: orquesta el
 attacker, el catalogo y el analyzer existentes.
 """
-import os
 from pathlib import Path
 
 import streamlit as st
@@ -16,7 +15,6 @@ from dashboard import cache as C
 from dashboard.components import diff_view, severity_badge, tab_header
 from lab import persistence as P
 from lab.catalog import CATALOG, KEYS, patch_for
-
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 

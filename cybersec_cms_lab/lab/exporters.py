@@ -177,11 +177,15 @@ def export_pdf(results: Iterable[Any], analyses: Iterable[Any] | None = None,
         from reportlab.lib import colors
         from reportlab.lib.enums import TA_LEFT
         from reportlab.lib.pagesizes import A4
-        from reportlab.lib.styles import (ParagraphStyle,
-                                          getSampleStyleSheet)
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
         from reportlab.lib.units import mm
-        from reportlab.platypus import (Paragraph, SimpleDocTemplate,
-                                        Spacer, Table, TableStyle)
+        from reportlab.platypus import (
+            Paragraph,
+            SimpleDocTemplate,
+            Spacer,
+            Table,
+            TableStyle,
+        )
     except ImportError as e:
         raise RuntimeError(
             "PDF export requiere 'reportlab'. Instala con: "
