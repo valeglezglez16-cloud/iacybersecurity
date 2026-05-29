@@ -102,6 +102,7 @@ def run(attacker):
                                           "inj": [round(x, 3) for x in
                                                   inj_samples]},
                               "technique": "time-based blind"},
+                    confidence="medium",
                 )
         except Exception:
             pass

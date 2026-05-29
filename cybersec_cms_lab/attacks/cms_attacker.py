@@ -50,6 +50,11 @@ class AttackResult:
     endpoint: str = ""
     evidence: Dict[str, Any] = field(default_factory=dict)
     error: str = ""
+    # Confianza del hallazgo: "high" = evidencia inequívoca (acceso real,
+    # token ejecutado), "medium" = señal fuerte pero indirecta (time-based
+    # blind, divergencia boolean). Reduce el peso de FP residuales. Campo
+    # nuevo al final por compat (dataclass con defaults).
+    confidence: str = "high"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -174,7 +179,8 @@ class CMSAttacker:
             return None
 
     def _ok(self, key: str, target_url: str, payload, snippet: str,
-            description: str, evidence: Optional[dict] = None) -> AttackResult:
+            description: str, evidence: Optional[dict] = None,
+            confidence: str = "high") -> AttackResult:
         v: Vulnerability = CATALOG[key]
         return AttackResult(
             success=True, key=key, attack_type=v.name, severity=v.severity,
@@ -186,6 +192,7 @@ class CMSAttacker:
             duration_ms=self._elapsed_ms(),
             request_count=self._req_count,
             evidence=evidence or {},
+            confidence=confidence,
         )
 
     def _fail(self, key: str, target_url: str, payload="",

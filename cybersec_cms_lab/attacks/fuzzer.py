@@ -30,6 +30,8 @@ from urllib.parse import (parse_qs, urljoin, urlparse, urlencode,
 
 import requests
 
+from attacks._reflect import reflect_executable as _reflect_executable
+
 try:
     from bs4 import BeautifulSoup
     _HAS_BS4 = True
@@ -209,23 +211,6 @@ def _baseline(ctx, url):
     r = ctx.get(url)
     return (r.text if r is not None else ""), (
         r.status_code if r is not None else 0)
-
-
-def _reflect_executable(html: str, marker: str) -> bool:
-    """True si el marcador reflejado cae en un contexto donde el '<'
-    inyectado abriria un tag real (no dentro de <textarea>/<title> ni
-    como texto de un <script> ya existente, donde no ejecuta)."""
-    idx = html.find(marker)
-    if idx == -1:
-        return False
-    before = html[:idx].lower()
-    # ultimo tag contenedor abierto antes del marcador
-    for tag in ("textarea", "title", "script", "style"):
-        o = before.rfind(f"<{tag}")
-        c = before.rfind(f"</{tag}>")
-        if o > c:   # estamos dentro de un <tag> sin cerrar -> no ejecuta
-            return False
-    return True
 
 
 def _median(xs):
