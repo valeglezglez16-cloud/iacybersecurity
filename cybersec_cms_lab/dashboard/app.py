@@ -19,7 +19,7 @@ from dashboard.theme import CSS  # noqa: E402
 from dashboard.tabs import (  # noqa: E402
     pipeline, attacks, ai_analysis, patches,
     report, posture, history, compare, overrides, recon,
-    advanced, playbook,
+    advanced, playbook, guided,
 )
 from lab import persistence as P  # noqa: E402
 
@@ -213,8 +213,9 @@ with st.sidebar:
 # nivel con sub-pestanas. Reduce la fila de 12 tabs planos a 4 grupos.
 GROUPS = [
     ("Operacion", [
-        ("Pipeline", pipeline), ("Ataques", attacks),
-        ("Analisis IA", ai_analysis), ("Parches", patches),
+        ("Pipeline", pipeline), ("Guiado", guided),
+        ("Ataques", attacks), ("Analisis IA", ai_analysis),
+        ("Parches", patches),
     ]),
     ("Analisis", [
         ("Reporte", report), ("Posture", posture),
