@@ -43,6 +43,10 @@ def render(ss):
     default_path = ("../tienda_kirby/app.py" if "8000" in ss.cms_url
                     else "../cms/app.py")
     cms_path = st.text_input("Archivo objetivo", value=default_path)
+    auto_verify = st.checkbox(
+        "Auto-verificar tras aplicar (re-attack)", value=True,
+        help="Tras parchear, espera el reload de Flask y re-ejecuta el "
+             "vector para confirmar que la vuln quedo cerrada.")
 
     col_apply, col_verify = st.columns(2)
     with col_apply:
@@ -78,6 +82,32 @@ def render(ss):
                              "Revisa que el path este dentro del proyecto, "
                              "que el fix sea Python valido y que el bloque "
                              "vulnerable exista.")
+
+            attack_key = getattr(sel_a, "key", "") or ""
+            if ok and auto_verify and attack_key:
+                target_file = ("../tienda_kirby/app.py"
+                               if "8000" in ss.cms_url else "cms/app.py")
+                with st.spinner(f"Verificando {attack_key} "
+                                f"(esperando reload)..."):
+                    out = GPTSecurityAnalyzer(ss.api_key).verify_patch_closes(
+                        attack_key, ss.cms_url, target_file=target_file)
+                res = out.get("result")
+                if res is not None:
+                    from attacks.cms_attacker import AttackResult as _AR
+                    if isinstance(res, dict):
+                        try:
+                            ss.attack_results.append(_AR(**res))
+                        except Exception:
+                            pass
+                if out["closed"]:
+                    st.success("Verificado: la vulnerabilidad quedo "
+                               "cerrada (el ataque ya no funciona).")
+                elif out["still_vulnerable"]:
+                    st.error("Verificado: la vulnerabilidad SIGUE abierta. "
+                             "Revisa que el fix encaje en el target.")
+                else:
+                    st.warning("No se pudo verificar (vector no "
+                               "disponible).")
 
     with col_verify:
         if st.button("Verificar (re-attack)", use_container_width=True):
