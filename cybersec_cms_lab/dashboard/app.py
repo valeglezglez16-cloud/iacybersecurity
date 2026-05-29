@@ -209,16 +209,36 @@ with st.sidebar:
 
 
 # ---- tabs ----
-labels = ["Pipeline", "Ataques", "Analisis IA", "Parches",
-          "Reporte", "Posture", "Comparar", "Overrides",
-          "Historial", "Recon externo", "Avanzado", "Playbook"]
-tabs = st.tabs(labels)
+# Agrupadas por fase del flujo: cada grupo es una pestana de primer
+# nivel con sub-pestanas. Reduce la fila de 12 tabs planos a 4 grupos.
+GROUPS = [
+    ("Operacion", [
+        ("Pipeline", pipeline), ("Ataques", attacks),
+        ("Analisis IA", ai_analysis), ("Parches", patches),
+    ]),
+    ("Analisis", [
+        ("Reporte", report), ("Posture", posture),
+        ("Comparar", compare), ("Historial", history),
+    ]),
+    ("Pentest", [
+        ("Recon externo", recon), ("Avanzado", advanced),
+        ("Playbook", playbook),
+    ]),
+    ("Config", [
+        ("Overrides", overrides),
+    ]),
+]
 
-for tab, mod in zip(tabs, (pipeline, attacks, ai_analysis, patches,
-                            report, posture, compare, overrides,
-                            history, recon, advanced, playbook)):
-    with tab:
-        mod.render(ss)
+for group_tab, (_, members) in zip(
+        st.tabs([g[0] for g in GROUPS]), GROUPS):
+    with group_tab:
+        if len(members) == 1:
+            members[0][1].render(ss)
+        else:
+            for sub_tab, (_, mod) in zip(
+                    st.tabs([m[0] for m in members]), members):
+                with sub_tab:
+                    mod.render(ss)
 
 
 # ---- footer ----
