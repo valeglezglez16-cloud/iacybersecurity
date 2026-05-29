@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+defaults:
+  run:
+    working-directory: cybersec_cms_lab
+
+jobs:
+  test:
+    name: Tests rápidos + cobertura
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+      - name: Pytest (rápidos) + gate de cobertura
+        run: pytest --cov-fail-under=38
+
+  lint:
+    name: Lint / tipos / seguridad (informativo)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Instalar herramientas
+        run: pip install ruff black mypy bandit
+      - name: ruff
+        continue-on-error: true
+        run: ruff check .
+      - name: black (check)
+        continue-on-error: true
+        run: black --check .
+      - name: mypy
+        continue-on-error: true
+        run: mypy attacks lab ai_patcher || true
+      - name: bandit
+        continue-on-error: true
+        run: bandit -q -r attacks lab ai_patcher dashboard -x tests
+
+  e2e:
+    name: E2E (parches cierran ataques)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+      - name: Pytest e2e (slow)
+        run: pytest -m slow --no-cov
