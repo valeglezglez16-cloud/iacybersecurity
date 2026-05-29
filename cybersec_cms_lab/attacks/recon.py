@@ -30,6 +30,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from attacks.cve_map import match_cves
+
 try:
     from bs4 import BeautifulSoup
     _HAS_BS4 = True
@@ -150,6 +152,7 @@ class ReconReport:
     admin_panels: List[str] = field(default_factory=list)
     exposure_score: int = 0          # 0 (seguro) .. 100 (muy expuesto)
     findings: List[str] = field(default_factory=list)
+    known_cves: List[Dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         from dataclasses import asdict
@@ -257,6 +260,11 @@ def run_recon(base_url: str, timeout: float = 5.0,
     rep.server = H.get("server", "")
     rep.powered_by = H.get("x-powered-by", "")
     rep.technology = _detect_technology(r.headers, body)
+    rep.known_cves = match_cves(rep.server, rep.powered_by)
+    for c in rep.known_cves:
+        rep.findings.append(
+            f"{c['software']} {c['version']} -> {c['cve']} "
+            f"({c['severity']}, CVSS {c['cvss']}): {c['title']}")
     if _HAS_BS4:
         try:
             soup = BeautifulSoup(body, "html.parser")

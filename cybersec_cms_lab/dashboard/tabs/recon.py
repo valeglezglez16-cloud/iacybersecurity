@@ -180,6 +180,19 @@ def _render_report(rep: dict):
           <div style='margin-top:8px;'>{wchip}</div></div>""",
                     unsafe_allow_html=True)
 
+    # --- CVEs conocidos por version de software ---
+    cves = rep.get("known_cves", [])
+    if cves:
+        st.markdown("##### CVEs conocidos (por version detectada)")
+        for c in cves:
+            st.markdown(
+                f"<div class='card' style='border-left:3px solid "
+                f"#c97064;'><b style='color:#d49185;'>{c['cve']}</b> "
+                f"· {c['software']} {c['version']} · {c['severity']} "
+                f"· CVSS {c['cvss']}<div style='color:var(--txt-dim);"
+                f"font-size:.8rem;margin-top:2px;'>{c['title']}</div>"
+                f"</div>", unsafe_allow_html=True)
+
     # --- Archivos sensibles expuestos (lo mas grave) ---
     sens = rep.get("sensitive_exposed", [])
     if sens:
