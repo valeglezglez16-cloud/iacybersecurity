@@ -167,6 +167,14 @@ def render(ss):
         for result in filtered:
             outcome = "hit" if result.success else "miss"
             outcome_chip = "success" if result.success else ""
+            conf = getattr(result, "confidence", "high")
+            conf_chip = ""
+            if result.success and conf in ("medium", "low"):
+                # confianza < high => posible falso positivo a revisar
+                conf_chip = (
+                    f"<span class='chip' title='Confianza de la "
+                    f"deteccion' style='margin-left:8px;'>conf: "
+                    f"{conf}</span>")
             st.markdown(f"""
             <div class='card'>
               <div style='display:flex;justify-content:space-between;
@@ -177,6 +185,7 @@ def render(ss):
                                font-weight:500;margin-left:8px;'>
                     {result.attack_type}
                   </span>
+                  {conf_chip}
                   <span style='color:var(--txt-dim);font-size:.75rem;
                                margin-left:10px;'>
                     {result.duration_ms}ms · {result.request_count} req
@@ -199,7 +208,9 @@ def render(ss):
                         unsafe_allow_html=True)
                     st.markdown(
                         f"<span class='chip'>{result.owasp or '-'}</span>"
-                        f"<span class='chip'>{result.cwe or '-'}</span>",
+                        f"<span class='chip'>{result.cwe or '-'}</span>"
+                        f"<span class='chip'>conf: "
+                        f"{getattr(result, 'confidence', 'high')}</span>",
                         unsafe_allow_html=True)
                     st.markdown(f"**Timestamp**\n\n`{result.timestamp}`")
                     st.markdown(f"**Descripcion**\n\n{result.description}")
