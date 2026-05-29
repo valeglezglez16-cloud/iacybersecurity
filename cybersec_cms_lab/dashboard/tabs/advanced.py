@@ -105,6 +105,16 @@ def render(ss):
         with c3:
             go = st.button("Lanzar fuzzer", type="primary",
                            use_container_width=True)
+        c4, c5 = st.columns(2)
+        with c4:
+            delay = st.slider("Pausa entre requests (s)", 0.0, 2.0,
+                              0.0, step=0.1,
+                              help="Throttling cortes para no saturar "
+                                   "el target.")
+        with c5:
+            respect_robots = st.checkbox(
+                "Respetar robots.txt", value=False,
+                help="Omite las rutas Disallow del robots.txt del sitio.")
         if go:
             log = st.empty()
             steps = []
@@ -118,7 +128,9 @@ def render(ss):
 
             with st.spinner("Fuzzeando target..."):
                 rep = run_fuzzer(target, max_pages=int(max_pages),
-                                 fast=fast, progress_cb=_cb)
+                                 fast=fast, delay=float(delay),
+                                 respect_robots=respect_robots,
+                                 progress_cb=_cb)
             ss["adv_fuzz"] = rep.to_dict()
             log.empty()
 

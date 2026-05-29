@@ -27,6 +27,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import (parse_qs, urljoin, urlparse, urlencode,
                           urlunparse)
+from urllib.robotparser import RobotFileParser
 
 import requests
 
@@ -104,12 +105,14 @@ class FuzzReport:
     findings: List[Finding] = field(default_factory=list)
     crawled_urls: List[str] = field(default_factory=list)
     errors: List[str] = field(default_factory=list)
+    requests_skipped: int = 0   # omitidos por robots.txt
 
     def to_dict(self):
         d = {"target": self.target, "timestamp": self.timestamp,
              "pages_crawled": self.pages_crawled,
              "params_tested": self.params_tested,
              "requests_sent": self.requests_sent,
+             "requests_skipped": self.requests_skipped,
              "crawled_urls": self.crawled_urls,
              "errors": self.errors,
              "findings": [f.to_dict() for f in self.findings]}
@@ -117,13 +120,31 @@ class FuzzReport:
 
 
 class _Ctx:
-    def __init__(self, sess, timeout, fast):
+    def __init__(self, sess, timeout, fast, delay=0.0, robots=None):
         self.sess = sess
         self.timeout = timeout
         self.fast = fast
+        self.delay = max(0.0, delay)   # pausa cortes entre requests
+        self.robots = robots           # RobotFileParser o None
         self.req = 0
+        self.skipped = 0               # requests omitidos por robots.txt
+
+    def _throttle(self):
+        if self.delay:
+            time.sleep(self.delay)
+
+    def allowed(self, url) -> bool:
+        if self.robots is None:
+            return True
+        try:
+            return self.robots.can_fetch("*", url)
+        except Exception:
+            return True
 
     def get(self, url, **kw):
+        if not self.allowed(url):
+            self.skipped += 1
+            return None
         kw.setdefault("timeout", self.timeout)
         kw.setdefault("allow_redirects", False)
         self.req += 1
@@ -131,8 +152,13 @@ class _Ctx:
             return self.sess.get(url, **kw)
         except requests.RequestException:
             return None
+        finally:
+            self._throttle()
 
     def post(self, url, **kw):
+        if not self.allowed(url):
+            self.skipped += 1
+            return None
         kw.setdefault("timeout", self.timeout)
         kw.setdefault("allow_redirects", False)
         self.req += 1
@@ -140,6 +166,31 @@ class _Ctx:
             return self.sess.post(url, **kw)
         except requests.RequestException:
             return None
+        finally:
+            self._throttle()
+
+
+def _load_robots(sess, base: str, timeout: float):
+    """Descarga /robots.txt con la sesion del fuzzer y lo parsea.
+
+    Se usa la sesion (no el fetch propio de RobotFileParser) para
+    respetar timeout/User-Agent. Si falla, devuelve None (sin reglas).
+    """
+    pr = urlparse(base)
+    robots_url = f"{pr.scheme}://{pr.netloc}/robots.txt"
+    try:
+        r = sess.get(robots_url, timeout=timeout, allow_redirects=True)
+    except requests.RequestException:
+        return None
+    if r is None or r.status_code >= 400:
+        return None
+    rp = RobotFileParser()
+    rp.set_url(robots_url)
+    try:
+        rp.parse(r.text.splitlines())
+    except Exception:
+        return None
+    return rp
 
 
 # ---------- SPIDER ----------
@@ -358,13 +409,13 @@ def _test_param(ctx: _Ctx, url: str, param: str,
 
 def run_fuzzer(base_url: str, timeout: float = 5.0,
                max_pages: int = 25, fast: bool = False,
+               delay: float = 0.0, respect_robots: bool = False,
                progress_cb=None) -> FuzzReport:
     base = base_url.rstrip("/")
     rep = FuzzReport(target=base, timestamp=datetime.now().isoformat())
     sess = requests.Session()
     sess.headers["User-Agent"] = "CyberSec-CMS-Lab Fuzzer (Educational)"
     sess.max_redirects = 3
-    ctx = _Ctx(sess, timeout, fast)
 
     def _say(m):
         if progress_cb:
@@ -372,6 +423,13 @@ def run_fuzzer(base_url: str, timeout: float = 5.0,
                 progress_cb(m)
             except Exception:
                 pass
+
+    robots = None
+    if respect_robots:
+        robots = _load_robots(sess, base, timeout)
+        _say("robots.txt: reglas cargadas" if robots is not None
+             else "robots.txt: sin reglas (no encontrado)")
+    ctx = _Ctx(sess, timeout, fast, delay=delay, robots=robots)
 
     _say("spider: crawleando el sitio...")
     pages, forms = _spider(ctx, base, max_pages)
@@ -487,8 +545,11 @@ def run_fuzzer(base_url: str, timeout: float = 5.0,
                     "form-reflected"))
 
     rep.requests_sent = ctx.req
+    rep.requests_skipped = ctx.skipped
+    extra = (f", {ctx.skipped} omitidos por robots.txt"
+             if ctx.skipped else "")
     _say(f"fuzzing completo: {len(rep.findings)} hallazgos, "
-         f"{ctx.req} requests")
+         f"{ctx.req} requests{extra}")
     return rep
 
 
