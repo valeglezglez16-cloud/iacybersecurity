@@ -17,9 +17,11 @@ import requests
 
 from lab import snapshots
 
+# 127.0.0.1 y no localhost: en Windows el segundo resuelve primero a ::1
+# y cuesta ~2 s por peticion (ver lab.target_policy).
 _TARGET_URLS = {
-    "cms":   "http://localhost:5000",
-    "kirby": "http://localhost:8000",
+    "cms":   "http://127.0.0.1:5000",
+    "kirby": "http://127.0.0.1:8000",
 }
 
 

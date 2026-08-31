@@ -19,12 +19,14 @@ from pathlib import Path
 
 import pytest
 
+from tests._procutil import free_port, kill_process_tree
+
 pytestmark = pytest.mark.slow
 
 ROOT = Path(__file__).resolve().parent.parent
 CMS_PATH = ROOT / "cms" / "app.py"
 BK = ROOT / "cms" / "app.py.reset_cycle_bak"
-PORT = 5052
+PORT = free_port(5052)
 
 
 def _port_open(port, timeout=0.4):
@@ -88,11 +90,7 @@ def cms_proc():
 
     yield {"port": PORT, "original": original}
 
-    proc.terminate()
-    try:
-        proc.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        proc.kill()
+    kill_process_tree(proc)
     CMS_PATH.write_text(original, encoding="utf-8")
     BK.unlink(missing_ok=True)
 

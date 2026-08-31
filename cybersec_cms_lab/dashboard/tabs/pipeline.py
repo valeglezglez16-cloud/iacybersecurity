@@ -4,14 +4,15 @@ from pathlib import Path
 
 import streamlit as st
 
+from ai_patcher.llm_analyzer import LLMSecurityAnalyzer
 from attacks.cms_attacker import CMSAttacker
-from ai_patcher.gpt_analyzer import GPTSecurityAnalyzer
-from dashboard.components import (
-    is_port_open, severity_badge, tab_header,
-)
 from dashboard import cache as C
+from dashboard.components import (
+    is_port_open,
+    severity_badge,
+    tab_header,
+)
 from lab import persistence as P
-
 
 REPORTS_DIR = Path(__file__).resolve().parent.parent.parent / "reports"
 
@@ -122,7 +123,7 @@ def render(ss):
 
         if run_analysis and successful:
             progress.progress(45, text="Analizando...")
-            analyzer = GPTSecurityAnalyzer(ss.api_key)
+            analyzer = LLMSecurityAnalyzer(ss.api_key)
             analyses = []
             for idx, result in enumerate(successful):
                 try:
@@ -144,7 +145,7 @@ def render(ss):
         if gen_report and ss.analyses:
             progress.progress(82, text="Generando reporte...")
             try:
-                analyzer = GPTSecurityAnalyzer(ss.api_key)
+                analyzer = LLMSecurityAnalyzer(ss.api_key)
                 REPORTS_DIR.mkdir(exist_ok=True)
                 ts = datetime.now().strftime("%Y%m%d_%H%M%S")
                 report_path = REPORTS_DIR / f"report_{ts}.html"

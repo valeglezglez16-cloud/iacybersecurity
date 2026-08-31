@@ -10,6 +10,8 @@ Dos tecnicas:
 """
 import time
 
+from attacks import exploit
+
 KEY = "sql"
 SHARED_SESSION = True   # cada payload necesita reset de cookies
 
@@ -52,7 +54,7 @@ def run(attacker):
         if r is None:
             continue
         if attacker._is_admin_accessible():
-            return attacker._ok(
+            result = attacker._ok(
                 KEY, url,
                 payload=f"username={username}&password={password}",
                 snippet="Acceso a /admin confirmado tras payload SQLi.",
@@ -61,6 +63,9 @@ def run(attacker):
                           "admin_accessible": True,
                           "tried_payloads": len(payloads)},
             )
+            # Saltar el login y leer la tabla de usuarios son severidades
+            # distintas: conviene distinguirlas en el reporte.
+            return exploit.attach(result, exploit.sqli_impact(attacker))
         if r.status_code == 200 and (
             "database_query" in r.text.lower()
             or "login bypass" in r.text.lower()

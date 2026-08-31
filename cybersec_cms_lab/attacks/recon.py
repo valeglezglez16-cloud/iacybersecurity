@@ -31,6 +31,7 @@ from urllib.parse import urlparse
 import requests
 
 from attacks.cve_map import match_cves
+from lab import target_policy
 
 try:
     from bs4 import BeautifulSoup
@@ -230,8 +231,12 @@ def _probe_path(sess, base: str, path: str, timeout: float):
 
 def run_recon(base_url: str, timeout: float = 5.0,
               deep: bool = True,
-              progress_cb=None) -> ReconReport:
-    base = base_url.rstrip("/")
+              progress_cb=None,
+              authorized: bool = False) -> ReconReport:
+    base = target_policy.normalize(base_url).rstrip("/")
+    # RNF-02: hosts externos solo con autorizacion explicita de quien
+    # llama (el dashboard la pide por casilla; la CLI, con --authorized).
+    target_policy.check(base, authorized=authorized, what="el recon")
     p = urlparse(base)
     rep = ReconReport(target=base, timestamp=datetime.now().isoformat(),
                       scheme=p.scheme or "http")
@@ -421,7 +426,7 @@ def run_recon(base_url: str, timeout: float = 5.0,
             if phrase in block_blob:
                 rep.waf = phrase.split("|")[0].strip()[:24]
                 rep.findings.append(
-                    f"WAF detectado por pagina de bloqueo")
+                    "WAF detectado por pagina de bloqueo")
                 break
 
     # ---- 10. CORS misconfig ----
@@ -461,15 +466,16 @@ def run_recon(base_url: str, timeout: float = 5.0,
 if __name__ == "__main__":
     import json
     import sys
-    tgt = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5000"
-    rep = run_recon(tgt, progress_cb=lambda m: print(f"[recon] {m}"))
+    tgt = target_policy.cli_target(sys.argv, what="el recon")
+    rep = run_recon(tgt, progress_cb=lambda m: print(f"[recon] {m}"),
+                    authorized="--authorized" in sys.argv[1:])
     d = rep.to_dict()
     print(json.dumps({
         "server": d["server"], "tech": d["technology"],
         "sec_score": d["security_score"],
         "exposure": d["exposure_score"],
         "sensitive": [s["path"] for s in d["sensitive_exposed"]],
-        "leaks": [l["type"] for l in d["info_leaks"]],
+        "leaks": [leak["type"] for leak in d["info_leaks"]],
         "dangerous_methods": d["dangerous_methods"],
         "waf": d["waf"], "findings": d["findings"][:10],
     }, indent=2, ensure_ascii=False))

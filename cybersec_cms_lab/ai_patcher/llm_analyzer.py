@@ -6,14 +6,14 @@ import json
 import logging
 import os
 import re
+import textwrap
 import traceback
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional
 
-from lab.catalog import CATALOG, DEFAULT_CVSS, cvss_for, Vulnerability
-
+from lab.catalog import CATALOG, DEFAULT_CVSS, Vulnerability, cvss_for
 
 log = logging.getLogger("cybersec.analyzer")
 
@@ -23,6 +23,24 @@ GROQ_API_KEY_RE = re.compile(r"^gsk_[A-Za-z0-9]{40,}$")
 
 def is_valid_groq_key(key: str) -> bool:
     return bool(key and GROQ_API_KEY_RE.match(key))
+
+
+_VALID_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
+
+
+def _clean_severity(value: object, fallback: str = "MEDIUM") -> str:
+    """Restringe la severidad al conjunto conocido.
+
+    La ruta con IA toma la severidad de la respuesta del LLM; acotarla
+    aqui evita que un valor arbitrario del modelo termine como clase CSS
+    o texto sin escapar en el reporte HTML (saneamos nuestro propio
+    output, no solo el del target).
+    """
+    s = str(value or "").strip().upper()
+    if s in _VALID_SEVERITIES:
+        return s
+    fb = str(fallback or "").strip().upper()
+    return fb if fb in _VALID_SEVERITIES else "MEDIUM"
 
 
 try:
@@ -54,7 +72,7 @@ class SecurityAnalysis:
         return asdict(self)
 
 
-class GPTSecurityAnalyzer:
+class LLMSecurityAnalyzer:
 
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.environ.get("GROQ_API_KEY", "")
@@ -70,60 +88,91 @@ class GPTSecurityAnalyzer:
                     log.warning(f"Groq init fallo: {e}")
         self.model = "llama-3.3-70b-versatile"
         self.fallback_model = "llama-3.1-8b-instant"
+        # Parametros del prompt especializado (Anexo D del reporte):
+        # temperatura baja para acotar el no-determinismo del modelo y
+        # dos intentos antes de caer al catalogo de parches predefinidos.
+        self.temperature = 0.2
+        self.max_attempts = 2
+        # Ultimo parche aplicado: ruta del respaldo y detalle, para que
+        # el dashboard los persista en la bitacora de auditoria.
+        self.last_backup_path = ""
+        self.last_patch_report: Dict[str, Any] = {}
+
+    def _call_model(self, prompt: str) -> dict:
+        """Una llamada al modelo. Devuelve el JSON ya parseado.
+
+        Pide `response_format=json_object` para que el modelo no envuelva
+        el objeto en prosa; si el proveedor no soporta el parametro se
+        reintenta sin el, y `_extract_json` sigue cubriendo el caso de
+        una respuesta con texto alrededor.
+        """
+        messages = [
+            {"role": "system", "content":
+             "Eres un experto en seguridad web. Responde SIEMPRE en "
+             "espanol y SOLO con JSON valido, sin texto antes ni despues."},
+            {"role": "user", "content": prompt},
+        ]
+        kwargs = dict(model=self.model, messages=messages,
+                      temperature=self.temperature, max_tokens=2000)
+        try:
+            resp = self.client.chat.completions.create(
+                response_format={"type": "json_object"}, **kwargs)
+        except TypeError:
+            resp = self.client.chat.completions.create(**kwargs)
+        except Exception as e:
+            if "response_format" not in str(e):
+                raise
+            resp = self.client.chat.completions.create(**kwargs)
+        return json.loads(_extract_json(resp.choices[0].message.content))
 
     def analyze_vulnerability(self, attack_result) -> SecurityAnalysis:
         if not self.client:
             return self._fallback_analysis(attack_result)
 
         prompt = self._build_analysis_prompt(attack_result)
-        try:
-            resp = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content":
-                     "Eres un experto en seguridad web. Responde SIEMPRE en "
-                     "espanol y SOLO con JSON valido."},
-                    {"role": "user", "content": prompt},
-                ],
-                temperature=0.3, max_tokens=2000,
-            )
-            text = resp.choices[0].message.content
-            if text.startswith("```json"):
-                text = text[7:]
-            if text.startswith("```"):
-                text = text[3:]
-            if text.endswith("```"):
-                text = text[:-3]
-            data = json.loads(text)
-            key = getattr(attack_result, "key", "")
-            return SecurityAnalysis(
-                vulnerability_name=data.get("vulnerability_name",
-                                            attack_result.attack_type),
-                severity=data.get("severity", attack_result.severity),
-                cvss_score=float(data.get("cvss_score",
-                                          cvss_for(getattr(attack_result, "key", ""),
-                                                   attack_result.severity))),
-                explanation=data.get("explanation", ""),
-                impact=data.get("impact", ""),
-                vulnerable_code=data.get("vulnerable_code",
-                                         getattr(attack_result, "vulnerable_code", "")),
-                fixed_code=data.get("fixed_code", ""),
-                mitigation_steps=data.get("mitigation_steps", []),
-                owasp_category=data.get("owasp_category",
-                                        getattr(attack_result, "owasp", "")),
-                references=data.get("references", []),
-                cwe=data.get("cwe", getattr(attack_result, "cwe", "")),
-                confidence="high",
-                source="ai",
-                key=key,
-                timestamp=datetime.now().isoformat(),
-            )
-        except json.JSONDecodeError as e:
-            log.warning(f"JSON inval. de Groq: {e}")
+        data = None
+        for attempt in range(1, max(1, self.max_attempts) + 1):
+            try:
+                data = self._call_model(prompt)
+                break
+            except (json.JSONDecodeError, ValueError, TypeError) as e:
+                log.warning(f"respuesta no parseable de Groq "
+                            f"(intento {attempt}/{self.max_attempts}): {e}")
+            except Exception as e:
+                log.warning(f"error en Groq "
+                            f"(intento {attempt}/{self.max_attempts}): {e}")
+
+        # Tras `max_attempts` sin JSON valido se recurre al catalogo de
+        # parches predefinidos (RF-12). `source="fallback"` deja claro en
+        # la UI y en el reporte que el parche no lo produjo el modelo.
+        if data is None:
             return self._fallback_analysis(attack_result)
-        except Exception as e:
-            log.warning(f"Error en Groq: {e}")
-            return self._fallback_analysis(attack_result)
+
+        key = getattr(attack_result, "key", "")
+        return SecurityAnalysis(
+            vulnerability_name=data.get("vulnerability_name",
+                                        attack_result.attack_type),
+            severity=_clean_severity(data.get("severity"),
+                                     getattr(attack_result, "severity",
+                                             "MEDIUM")),
+            cvss_score=float(data.get("cvss_score",
+                                      cvss_for(key, attack_result.severity))),
+            explanation=data.get("explanation", ""),
+            impact=data.get("impact", ""),
+            vulnerable_code=data.get("vulnerable_code",
+                                     getattr(attack_result,
+                                             "vulnerable_code", "")),
+            fixed_code=data.get("fixed_code", ""),
+            mitigation_steps=data.get("mitigation_steps", []),
+            owasp_category=data.get("owasp_category",
+                                    getattr(attack_result, "owasp", "")),
+            references=data.get("references", []),
+            cwe=data.get("cwe", getattr(attack_result, "cwe", "")),
+            confidence="high",
+            source="ai",
+            key=key,
+            timestamp=datetime.now().isoformat(),
+        )
 
     def _build_analysis_prompt(self, attack_result) -> str:
         file_context = ""
@@ -208,7 +257,7 @@ Responde SOLO con el JSON, sin texto adicional."""
                 timestamp=datetime.now().isoformat(),
             )
 
-        sev = getattr(attack_result, "severity", "MEDIUM")
+        sev = _clean_severity(getattr(attack_result, "severity", "MEDIUM"))
         return SecurityAnalysis(
             vulnerability_name=getattr(attack_result, "attack_type", "Vulnerabilidad"),
             severity=sev,
@@ -227,113 +276,218 @@ Responde SOLO con el JSON, sin texto adicional."""
             timestamp=datetime.now().isoformat(),
         )
 
+    # Nombres de funcion presentes en un bloque de codigo. Sirve para
+    # exigir que el parche conserve la firma de la funcion intervenida:
+    # un fix que "arregla" borrando el def rompe el target.
+    _DEF_RE = re.compile(r"^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(",
+                         re.MULTILINE)
+
+    @staticmethod
+    def _defs(code: str) -> set:
+        return set(LLMSecurityAnalyzer._DEF_RE.findall(code or ""))
+
     def apply_patch(self, file_path: str, vulnerable_code: str,
                     fixed_code: str,
                     project_root: Optional[str] = None) -> bool:
         """Aplica un parche con matching tolerante (literal -> normalizado -> fuzzy).
 
-        Antes de escribir:
-        - Verifica que `file_path` resuelva dentro de `project_root` si se da
-        - Verifica que `fixed_code` sea Python sintacticamente valido
+        Contrato de seguridad (RNF-09: nada se escribe sin respaldo
+        verificable, y nada queda roto tras escribir):
+
+        1. `file_path` debe resolver dentro de `project_root` si se da.
+        2. `fixed_code` debe ser Python sintacticamente valido.
+        3. El parche debe conservar las firmas `def` del bloque que
+           reemplaza.
+        4. Se escribe un respaldo y se relee para confirmar que quedo
+           identico al original ANTES de tocar el archivo.
+        5. El archivo COMPLETO resultante debe compilar; si no, no se
+           escribe (y si ya se escribio, se revierte desde el respaldo).
+
+        Deja el detalle en `self.last_patch_report` y la ruta del
+        respaldo en `self.last_backup_path`, para que quien llame pueda
+        registrarlos en la bitacora de auditoria.
         """
         import difflib
+
+        self.last_backup_path = ""
+        self.last_patch_report = {"ok": False, "strategy": "", "backup": "",
+                                  "reason": ""}
+
+        def _fail(reason: str) -> bool:
+            if reason:
+                log.error(reason)
+            self.last_patch_report["reason"] = reason
+            return False
+
+        def _drop_backup(path: str):
+            try:
+                Path(path).unlink()
+            except OSError:
+                pass
+            self.last_backup_path = ""
+            self.last_patch_report["backup"] = ""
 
         try:
             target = Path(file_path).resolve()
         except Exception as e:
-            log.error(f"path invalido: {e}")
-            return False
+            return _fail(f"path invalido: {e}")
 
         if project_root:
             try:
                 root = Path(project_root).resolve()
                 if root not in target.parents and target != root:
-                    log.error(f"path fuera del proyecto: {target}")
-                    return False
+                    return _fail(f"path fuera del proyecto: {target}")
             except Exception as e:
-                log.error(f"validacion de path fallo: {e}")
-                return False
+                return _fail(f"validacion de path fallo: {e}")
 
         if not target.is_file():
-            log.error(f"no es archivo: {target}")
-            return False
+            return _fail(f"no es archivo: {target}")
 
-        # Validar sintaxis del fix antes de escribir
+        # Sanity check barato del fix, SIN poder de veto. Los fixes del
+        # catalogo son fragmentos, no modulos: viven indentados dentro de
+        # una funcion, y algunos abren un bloque que se cierra fuera del
+        # fragmento. `ast.parse` sobre el fragmento crudo rechazaba 22 de
+        # los 24 fixes del catalogo, y por eso el boton "Aplicar parche"
+        # no funcionaba para casi ningun escenario. Quien decide es la
+        # validacion del ARCHIVO COMPLETO, mas abajo: es estrictamente
+        # mas fuerte y es la unica que puede juzgar un fragmento.
         try:
-            ast.parse(fixed_code)
+            ast.parse(textwrap.dedent(fixed_code))
         except SyntaxError as e:
-            log.error(f"fixed_code no es Python valido: {e}")
-            return False
+            log.debug(f"fragmento no parsea aislado ({e}); "
+                      f"se valida contra el archivo completo")
 
+        vuln = (vulnerable_code or "").strip("\n")
+        fix = (fixed_code or "").strip("\n")
+        if not vuln:
+            return _fail("vulnerable_code vacio")
+
+        # El fix debe conservar las funciones que interviene.
+        lost = self._defs(vuln) - self._defs(fix)
+        if lost:
+            return _fail(f"el parche elimina la firma de {sorted(lost)}")
+
+        backup_path = ""
+        original = ""
         try:
             with open(target, "r", encoding="utf-8") as f:
                 original = f.read()
 
-            backup_path = f"{target}.backup.{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            # --- Respaldo verificable (RNF-09) ---
+            backup_path = (f"{target}.backup."
+                           f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}")
             with open(backup_path, "w", encoding="utf-8") as f:
                 f.write(original)
+            with open(backup_path, "r", encoding="utf-8") as f:
+                if f.read() != original:
+                    _drop_backup(backup_path)
+                    return _fail("el respaldo no coincide con el original")
+            self.last_backup_path = backup_path
+            self.last_patch_report["backup"] = backup_path
 
-            vuln = (vulnerable_code or "").strip("\n")
-            fix = (fixed_code or "").strip("\n")
-            if not vuln:
-                log.error("vulnerable_code vacio")
-                return False
+            # --- Candidatos, sin escribir todavia ---
+            # Se generan en orden de confianza (literal, normalizado,
+            # fuzzy) y se acepta el PRIMERO cuyo archivo completo
+            # compile. Un match literal puede acertar el texto y aun asi
+            # romper la indentacion del archivo; en ese caso el
+            # normalizado, que reindenta el fix, es el correcto.
+            def _candidates():
+                # 1) Literal
+                if vuln in original:
+                    yield "literal", original.replace(vuln, fix, 1)
 
-            # 1) Literal
-            if vuln in original:
-                with open(target, "w", encoding="utf-8") as f:
-                    f.write(original.replace(vuln, fix, 1))
-                log.info(f"patch literal -> {target}")
-                return True
+                # 2) Normalizado por linea (reindenta el fix)
+                def _norm(s: str) -> str:
+                    return "\n".join(line.strip() for line in s.splitlines()
+                                     if line.strip())
 
-            # 2) Normalizado por linea
-            def _norm(s: str) -> str:
-                return "\n".join(line.strip() for line in s.splitlines()
-                                 if line.strip())
-
-            vuln_norm = _norm(vuln)
-            if vuln_norm:
-                orig_lines = original.splitlines()
-                vuln_lines = [l for l in vuln.splitlines() if l.strip()]
-                window = len(vuln_lines)
-                for i in range(0, len(orig_lines) - window + 1):
-                    chunk = orig_lines[i:i + window]
-                    if _norm("\n".join(chunk)) == vuln_norm:
+                vuln_norm = _norm(vuln)
+                if vuln_norm:
+                    orig_lines = original.splitlines()
+                    vuln_lines = [ln for ln in vuln.splitlines() if ln.strip()]
+                    window = len(vuln_lines)
+                    for i in range(0, len(orig_lines) - window + 1):
+                        chunk = orig_lines[i:i + window]
+                        if _norm("\n".join(chunk)) != vuln_norm:
+                            continue
                         m = re.match(r"^(\s*)", orig_lines[i])
                         indent = m.group(1) if m and orig_lines[i] else ""
                         fix_indented = "\n".join(
-                            (indent + l) if l else l
-                            for l in fix.splitlines()
+                            (indent + ln) if ln else ln
+                            for ln in fix.splitlines()
                         )
-                        new_lines = (orig_lines[:i] + fix_indented.splitlines()
+                        new_lines = (orig_lines[:i]
+                                     + fix_indented.splitlines()
                                      + orig_lines[i + window:])
-                        new_content = "\n".join(new_lines)
-                        if not new_content.endswith("\n"):
-                            new_content += "\n"
-                        with open(target, "w", encoding="utf-8") as f:
-                            f.write(new_content)
-                        log.info(f"patch normalized -> {target}")
-                        return True
+                        content = "\n".join(new_lines)
+                        if not content.endswith("\n"):
+                            content += "\n"
+                        yield "normalized", content
+                        break
 
-            # 3) Fuzzy
-            matcher = difflib.SequenceMatcher(None, original, vuln)
-            ratio = matcher.ratio()
-            if ratio > 0.6:
-                match = matcher.find_longest_match(0, len(original), 0, len(vuln))
-                if match.size > 20:
-                    new_content = (original[:match.a] + fix
-                                   + original[match.a + match.size:])
-                    with open(target, "w", encoding="utf-8") as f:
-                        f.write(new_content)
-                    log.info(f"patch fuzzy ratio={ratio:.2f} -> {target}")
-                    return True
+                # 3) Fuzzy
+                matcher = difflib.SequenceMatcher(None, original, vuln)
+                ratio = matcher.ratio()
+                if ratio > 0.6:
+                    match = matcher.find_longest_match(0, len(original),
+                                                       0, len(vuln))
+                    if match.size > 20:
+                        yield (f"fuzzy({ratio:.2f})",
+                               original[:match.a] + fix
+                               + original[match.a + match.size:])
 
-            log.warning("no se encontro el bloque vulnerable")
-            return False
+            new_content = None
+            strategy = ""
+            found_match = False
+            last_syntax_err = ""
+            for name, content in _candidates():
+                found_match = True
+                # El archivo COMPLETO debe seguir compilando: un fragmento
+                # valido puede producir un archivo invalido (indentacion
+                # rota, bloque partido a la mitad).
+                try:
+                    ast.parse(content)
+                except SyntaxError as e:
+                    last_syntax_err = f"{name}: {e}"
+                    log.debug(f"candidato {name} descartado: {e}")
+                    continue
+                new_content, strategy = content, name
+                break
+
+            if new_content is None:
+                _drop_backup(backup_path)
+                if found_match:
+                    return _fail("el archivo resultante no compila "
+                                 f"({last_syntax_err})")
+                return _fail("no se encontro el bloque vulnerable")
+
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(new_content)
+
+            # Releer del disco y revertir si algo salio mal al escribir.
+            try:
+                with open(target, "r", encoding="utf-8") as f:
+                    ast.parse(f.read())
+            except SyntaxError as e:
+                with open(target, "w", encoding="utf-8") as f:
+                    f.write(original)
+                return _fail(f"archivo roto tras escribir, revertido: {e}")
+
+            log.info(f"patch {strategy} -> {target}")
+            self.last_patch_report.update({"ok": True, "strategy": strategy,
+                                           "reason": ""})
+            return True
         except Exception as e:
-            log.error(f"error aplicando parche: {e}")
+            # Si ya habia respaldo y el archivo pudo quedar a medias,
+            # devolverlo al estado previo.
+            if backup_path and Path(backup_path).is_file() and original:
+                try:
+                    with open(target, "w", encoding="utf-8") as f:
+                        f.write(original)
+                except OSError:
+                    pass
             traceback.print_exc()
-            return False
+            return _fail(f"error aplicando parche: {e}")
 
     def verify_patch_closes(self, key: str, base_url: str,
                             target_file: str = "cms/app.py",
@@ -409,7 +563,7 @@ Responde SOLO con el JSON, sin texto adicional."""
         <span class="badge sev-{sev}">{sev}</span>
         <span class="badge owasp">{_html_esc(a.owasp_category or '-')}</span>
         <span class="badge cwe">{_html_esc(a.cwe or 'CWE-?')}</span>
-        <span class="badge src">{a.source}</span>
+        <span class="badge src">{_html_esc(a.source)}</span>
       </div>
     </div>
     <div class="cvss-box">
@@ -650,6 +804,11 @@ Responde SOLO con el JSON, sin texto adicional."""
         return html
 
 
+# Alias retrocompatible: el analizador usa Groq + Llama 3.3, no GPT de
+# OpenAI. Se conserva el nombre viejo para no romper imports externos.
+GPTSecurityAnalyzer = LLMSecurityAnalyzer
+
+
 _REPORT_CSS = """
 :root {
   --bg: #0d1014;
@@ -865,6 +1024,49 @@ footer { margin-top: 32px; padding-top: 16px;
 """
 
 
+def _extract_json(text: str) -> str:
+    """Extrae el primer objeto JSON balanceado de la respuesta del LLM.
+
+    Tolera fences (```json ... ```), texto introductorio ("Aqui esta el
+    JSON:") o saltos de linea antes/despues del objeto. Si no encuentra
+    un objeto balanceado, devuelve el texto original (json.loads fallara
+    y el caller cae al fallback determinista).
+    """
+    if not text:
+        return ""
+    # Quitar fences de markdown si los hay.
+    fenced = re.search(r"```(?:json)?\s*(.+?)\s*```", text, re.DOTALL)
+    if fenced:
+        text = fenced.group(1)
+    start = text.find("{")
+    if start == -1:
+        return text.strip()
+    # Escanear con conteo de llaves respetando strings y escapes para
+    # cerrar en la llave correcta y no en una anidada.
+    depth = 0
+    in_str = False
+    esc = False
+    for i in range(start, len(text)):
+        ch = text[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        else:
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return text[start:i + 1]
+    return text[start:].strip()
+
+
 def _html_esc(s: Any) -> str:
     if s is None:
         return ""
@@ -889,7 +1091,7 @@ if __name__ == "__main__":
         cwe = "CWE-89"
         key = "sql"
 
-    a = GPTSecurityAnalyzer()
+    a = LLMSecurityAnalyzer()
     analysis = a.analyze_vulnerability(Mock())
     print(f"vuln:    {analysis.vulnerability_name}")
     print(f"source:  {analysis.source}")

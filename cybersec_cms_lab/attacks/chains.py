@@ -25,6 +25,8 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
+from lab import target_policy
+
 try:
     from itsdangerous import URLSafeTimedSerializer  # noqa: F401
     _HAS_ITS = True
@@ -271,15 +273,20 @@ CHAINS = {
 }
 
 
-def run_all_chains(base_url: str, timeout: float = 6.0) -> List[ChainResult]:
+def run_all_chains(base_url: str, timeout: float = 6.0,
+                   authorized: bool = False) -> List[ChainResult]:
+    # RNF-02: hosts externos solo con autorizacion explicita.
+    target_policy.check(base_url, authorized=authorized,
+                        what="las exploit chains")
+    base_url = target_policy.normalize(base_url)
     return [fn(base_url, timeout) for fn in CHAINS.values()]
 
 
 if __name__ == "__main__":
-    import json
     import sys
-    tgt = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5000"
-    for cr in run_all_chains(tgt):
+    tgt = target_policy.cli_target(sys.argv, what="las exploit chains")
+    for cr in run_all_chains(tgt,
+                             authorized="--authorized" in sys.argv[1:]):
         d = cr.to_dict()
         print(f"\n=== {d['chain']} -> "
               f"{'EXITO' if d['success'] else 'no'} ===")

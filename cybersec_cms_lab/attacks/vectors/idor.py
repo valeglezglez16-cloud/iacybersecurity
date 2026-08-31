@@ -1,5 +1,7 @@
 """IDOR: un usuario sin privilegios enumera IDs de paginas y accede a
 recursos privados de otros (notas de admin, secretos)."""
+from attacks import exploit
+
 KEY = "idor"
 SHARED_SESSION = True   # requiere login user
 
@@ -27,7 +29,7 @@ def run(attacker):
             continue
         found = [i for i in INDICATORS if i in r.text]
         if found:
-            return attacker._ok(
+            result = attacker._ok(
                 KEY, url, payload=f"id={pid} (recurso privado de admin)",
                 snippet=f"User normal accedio a id={pid}: {', '.join(found)}",
                 description="El endpoint no verifica propiedad ni rol; un "
@@ -36,6 +38,12 @@ def run(attacker):
                 evidence={"accessed_id": pid, "indicators_found": found,
                           "http_status": r.status_code},
             )
+            # Un IDOR que expone un registro es un bug; uno que expone la
+            # tabla entera es una fuga. La diferencia se mide enumerando.
+            return exploit.attach(result, exploit.idor_impact(
+                attacker,
+                f"{attacker.base_url}/admin/pages/edit/{{id}}",
+                INDICATORS))
     return attacker._fail(KEY, last_url, payload="id enumeration",
                           description="Ningun ID expuso contenido privado "
                                       "(control de acceso efectivo).")

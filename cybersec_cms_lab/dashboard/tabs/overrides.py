@@ -6,7 +6,6 @@ from dashboard.components import posture_color, severity_badge, tab_header
 from lab import persistence as P
 from lab.catalog import CATALOG, KEYS
 
-
 STATE_LABELS = {
     "wontfix": "wontfix",
     "false_positive": "falso positivo",

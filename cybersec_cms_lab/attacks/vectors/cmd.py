@@ -11,8 +11,9 @@ Deteccion robusta sin falsos positivos:
     confirmada. Tras parchear (regex IP + sin shell) no ejecuta -> sin
     delay -> no dispara.
 """
-import re
+import html
 import time
+from urllib.parse import unquote
 
 KEY = "cmd"
 SHARED_SESSION = False
@@ -33,12 +34,35 @@ def _median(xs):
     return s[mid] if n % 2 else (s[mid - 1] + s[mid]) / 2.0
 
 
+def _echo_variants(payload: str) -> list:
+    """Formas en que el payload puede volver reflejado en la pagina.
+
+    El formulario re-pinta el valor enviado, y lo hace ESCAPADO: un
+    payload con `&` reaparece como `&amp;`. Borrar solo la forma cruda
+    dejaba el token del propio payload en el texto y lo contabamos como
+    ejecucion del servidor — un falso positivo que marcaba como
+    vulnerable a un objetivo correctamente parcheado.
+    """
+    raw = str(payload)
+    variants = {
+        raw,
+        raw.replace("%0a", "\n"),
+        html.escape(raw),                 # & -> &amp;   " -> &quot;
+        html.escape(raw, quote=False),
+        html.escape(raw).replace("&#x27;", "'"),
+        unquote(raw),
+        html.escape(unquote(raw)),
+    }
+    # Las mas largas primero: borrar la forma completa antes que sus partes.
+    return sorted((v for v in variants if v), key=len, reverse=True)
+
+
 def _confirmed(text: str, payload: str) -> list:
-    # Quitar el eco del payload (form re-pinta el input) para no
-    # auto-confirmar con el propio payload.
-    cleaned = text.replace(payload, "")
-    # Tambien quitar variantes URL-decodificadas comunes
-    cleaned = cleaned.replace(payload.replace("%0a", "\n"), "")
+    # Quitar el eco del payload en TODAS sus formas antes de buscar
+    # indicadores, para no auto-confirmar con el propio payload.
+    cleaned = text or ""
+    for variant in _echo_variants(payload):
+        cleaned = cleaned.replace(variant, "")
     hits = [s for s in STRONG if s in cleaned]
     if hits:
         return hits

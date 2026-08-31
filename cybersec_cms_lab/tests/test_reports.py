@@ -1,6 +1,5 @@
 """Tests para lab/reports.py (rotacion, listado, paths con timestamp)."""
 import time
-from pathlib import Path
 
 import pytest
 

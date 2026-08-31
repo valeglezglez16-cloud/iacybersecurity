@@ -13,6 +13,7 @@ from attacks.recon import run_recon
 from dashboard import cache as C
 from dashboard.components import severity_badge, tab_header
 from lab import persistence as P
+from lab import target_policy
 
 
 def _bar(pct: int, color: str) -> str:
@@ -47,11 +48,12 @@ def render(ss):
     if not parsed.scheme:
         st.error("URL invalida. Debe incluir http:// o https://")
         return
-    if (parsed.hostname not in ("localhost", "127.0.0.1", "::1")
-            and parsed.hostname
-            and not parsed.hostname.endswith(".lab")):
+    authorized = target_policy.is_local(target)
+    if not authorized:
         st.warning(f"Target externo: {parsed.hostname}.")
-        if not st.checkbox("Confirmo autorizacion explicita para este host"):
+        authorized = st.checkbox(
+            "Confirmo autorizacion explicita para este host")
+        if not authorized:
             return
 
     c1, c2, c3 = st.columns(3)
@@ -71,12 +73,13 @@ def render(ss):
         def _cb(m):
             steps.append(m)
             log.markdown(
-                f"<div class='term-box'><div class='term-content'>"
+                "<div class='term-box'><div class='term-content'>"
                 + "\n".join(f"[recon] {s}" for s in steps[-12:])
                 + "</div></div>", unsafe_allow_html=True)
 
         with st.spinner("Reconociendo target..."):
-            rep = run_recon(target, deep=deep, progress_cb=_cb)
+            rep = run_recon(target, deep=deep, progress_cb=_cb,
+                            authorized=authorized)
         ss["recon_rep"] = rep.to_dict()
         log.empty()
 
@@ -85,18 +88,27 @@ def render(ss):
         _render_report(rep)
 
     if do_attack:
-        with st.spinner("Atacando..."):
-            attacker = CMSAttacker(target, target_file="(target externo)")
-            results = attacker.run_all_attacks()
-            ss.attack_results = results
-            ss.cms_url = target
-            wins = len([r for r in results if r.success])
-            ss.last_run_id = P.save_run(target, results,
-                                         attacker.get_summary())
-            C.invalidate()
-            st.success(f"{wins} hits / {len(results)} · "
-                       f"corrida #{ss.last_run_id}")
-            st.rerun()
+        # Los 12 vectores del catalogo estan escritos contra los endpoints
+        # del lab y solo corren contra el objetivo local (R-04). El recon,
+        # que si acepta hosts autorizados, no habilita la bateria.
+        if not target_policy.is_local(target):
+            st.error("La bateria de los 12 vectores solo corre contra el "
+                     "objetivo local del laboratorio. Para un host "
+                     "externo autorizado usa el fuzzer de la pestana "
+                     "Avanzado.")
+        else:
+            with st.spinner("Atacando..."):
+                attacker = CMSAttacker(target, target_file="(target externo)")
+                results = attacker.run_all_attacks()
+                ss.attack_results = results
+                ss.cms_url = target
+                wins = len([r for r in results if r.success])
+                ss.last_run_id = P.save_run(target, results,
+                                            attacker.get_summary())
+                C.invalidate()
+                st.success(f"{wins} hits / {len(results)} · "
+                           f"corrida #{ss.last_run_id}")
+                st.rerun()
 
     if ss.attack_results and ss.cms_url == target:
         st.markdown('<div class="divider"></div>', unsafe_allow_html=True)

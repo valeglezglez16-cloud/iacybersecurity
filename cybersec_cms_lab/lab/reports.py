@@ -3,8 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional
-
+from typing import List
 
 REPORTS_DIR = Path(__file__).resolve().parent.parent / "reports"
 

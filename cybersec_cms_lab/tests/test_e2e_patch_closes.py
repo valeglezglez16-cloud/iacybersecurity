@@ -10,7 +10,6 @@ Marcado `slow`. Skip si el CMS original esta corriendo en :5000.
 """
 import ast
 import os
-import shutil
 import socket
 import subprocess
 import sys
@@ -19,13 +18,16 @@ from pathlib import Path
 
 import pytest
 
+from tests._procutil import free_port, kill_process_tree
 
 pytestmark = pytest.mark.slow
 
 ROOT = Path(__file__).resolve().parent.parent
 CMS_PATH = ROOT / "cms" / "app.py"
 CMS_BACKUP = ROOT / "cms" / "app.py.test_backup"
-PATCHED_PORT = 5051   # distinto al 5000 para no chocar con un CMS dev
+# Puerto distinto al 5000 para no chocar con un CMS dev. Si esta
+# tomado se cae a uno efimero, en vez de hacer skip del test.
+PATCHED_PORT = free_port(5051)
 
 
 def _port_open(port, timeout=0.4):
@@ -48,7 +50,7 @@ def _wait_port(port, total=15):
 @pytest.fixture(scope="module")
 def patched_cms():
     """Aplica los 12 fixes a una copia de cms/app.py y levanta el CMS."""
-    from lab.catalog import CATALOG, KEYS
+    from lab.catalog import KEYS
 
     # Si el CMS vulnerable original esta corriendo en :5000 lo mas seguro
     # es skip este test (puede tener locks de archivo en Windows).
@@ -117,11 +119,7 @@ def patched_cms():
     yield {"applied": applied, "port": PATCHED_PORT}
 
     # teardown
-    proc.terminate()
-    try:
-        proc.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        proc.kill()
+    kill_process_tree(proc)
     # restaurar archivo original
     CMS_PATH.write_text(original, encoding="utf-8")
     if CMS_BACKUP.exists():

@@ -22,10 +22,10 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements.txt
       - name: Pytest (rápidos) + gate de cobertura
-        run: pytest --cov-fail-under=38
+        run: pytest --cov-fail-under=42
 
   lint:
-    name: Lint / tipos / seguridad (informativo)
+    name: Lint / tipos / seguridad
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,18 +35,18 @@ jobs:
           cache: pip
       - name: Instalar herramientas
         run: pip install ruff black mypy bandit
-      - name: ruff
-        continue-on-error: true
+      # Gates reales: ruff y bandit (severidad alta) ROMPEN el build.
+      - name: ruff (gate)
         run: ruff check .
-      - name: black (check)
+      - name: bandit (gate, severidad alta)
+        run: bandit -q -r attacks lab ai_patcher dashboard -x tests --severity-level high
+      # Informativos: señalan pero no bloquean (se endurecen gradualmente).
+      - name: black (informativo)
         continue-on-error: true
         run: black --check .
-      - name: mypy
+      - name: mypy (informativo)
         continue-on-error: true
-        run: mypy attacks lab ai_patcher || true
-      - name: bandit
-        continue-on-error: true
-        run: bandit -q -r attacks lab ai_patcher dashboard -x tests
+        run: mypy attacks lab ai_patcher
 
   e2e:
     name: E2E (parches cierran ataques)

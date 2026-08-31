@@ -9,11 +9,12 @@ from pathlib import Path
 
 import streamlit as st
 
-from ai_patcher.gpt_analyzer import GPTSecurityAnalyzer
+from ai_patcher.llm_analyzer import LLMSecurityAnalyzer
 from attacks.cms_attacker import CMSAttacker
 from dashboard import cache as C
 from dashboard.components import diff_view, severity_badge, tab_header
 from lab import persistence as P
+from lab import snapshots
 from lab.catalog import CATALOG, KEYS, patch_for
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -45,10 +46,10 @@ def _resolve_target_file(cms_url: str) -> str:
 
 
 def _resolve_path(cms_url: str) -> Path:
-    base_dir = PROJECT_ROOT / "cybersec_cms_lab"
-    raw = ("../tienda_kirby/app.py" if "8000" in cms_url
-           else "../cms/app.py")
-    return (base_dir / raw).resolve()
+    """Path absoluto del archivo del target. Delega en lab.snapshots,
+    que es la fuente unica de verdad de donde vive cada app.py."""
+    return snapshots.resolve_target_path(
+        "kirby" if "8000" in cms_url else "cms")
 
 
 def render(ss):
@@ -180,19 +181,28 @@ def render(ss):
     if st.button("Aplicar parche", key="guided_patch"):
         file_path = _resolve_path(ss.cms_url)
         with st.spinner("Aplicando parche con backup..."):
-            analyzer = GPTSecurityAnalyzer(ss.api_key)
+            analyzer = LLMSecurityAnalyzer(ss.api_key)
             ok = analyzer.apply_patch(
                 str(file_path), pattern, fix,
                 project_root=str(PROJECT_ROOT))
-            P.save_patch(v.name, str(file_path), ok,
-                         before=pattern, after=fix)
+            # El fix del modo guiado viene del catalogo, no del modelo:
+            # source="fallback" lo deja explicito en la bitacora.
+            ss["guided_patch_id"] = P.save_patch(
+                v.name, str(file_path), ok,
+                before=pattern, after=fix,
+                attack_key=key, owasp=v.owasp, cvss=v.cvss,
+                source="fallback",
+                backup_path=analyzer.last_backup_path)
             C.invalidate()
         if ok:
-            st.success("Parche aplicado. Backup creado.")
+            st.success(f"Parche aplicado. Backup en "
+                       f"`{analyzer.last_backup_path}`")
             ss["guided_step"] = max(ss.get("guided_step", 0), 4)
         else:
-            st.error("No se pudo aplicar (¿el bloque vulnerable ya fue "
-                     "modificado? Resetea el lab).")
+            reason = analyzer.last_patch_report.get("reason", "")
+            st.error(f"No se pudo aplicar: {reason or 'motivo desconocido'}. "
+                     "Si el bloque vulnerable ya fue modificado, resetea "
+                     "el lab.")
 
     # ========================== PASO 5: VERIFICAR ====================
     st.markdown("##### 5 · Verificar")
@@ -200,9 +210,14 @@ def render(ss):
                "Debe fallar si el parche es efectivo.")
     if st.button("Verificar cierre", key="guided_verify"):
         with st.spinner(f"Verificando {key}..."):
-            out = GPTSecurityAnalyzer(ss.api_key).verify_patch_closes(
+            out = LLMSecurityAnalyzer(ss.api_key).verify_patch_closes(
                 key, ss.cms_url, target_file=target_file)
         ss["guided_verified"] = out
+        if out["closed"] or out["still_vulnerable"]:
+            # RF-07: el veredicto queda en la bitacora de auditoria.
+            P.update_patch_verification(ss.get("guided_patch_id", 0),
+                                        out["closed"])
+            C.invalidate()
         if out["closed"]:
             ss["guided_step"] = 5
 

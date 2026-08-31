@@ -31,15 +31,37 @@ def severity_badge(sev: str) -> str:
     return f"<span class='sev sev-{sev}'>{sev}</span>"
 
 
+# Bandas cualitativas de CVSS v3.1 (FIRST). El numero solo no le dice
+# nada a quien esta aprendiendo a priorizar: la banda si.
+_CVSS_BANDS = (
+    (9.0, "Critica"),
+    (7.0, "Alta"),
+    (4.0, "Media"),
+    (0.1, "Baja"),
+    (0.0, "Ninguna"),
+)
+
+
+def cvss_band(score: float) -> str:
+    """Nivel cualitativo CVSS v3.1 para una puntuacion 0-10."""
+    s = max(0.0, min(10.0, float(score)))
+    for floor, label in _CVSS_BANDS:
+        if s >= floor:
+            return label
+    return "Ninguna"
+
+
 def cvss_dial(score: float) -> str:
     pct = max(0.0, min(10.0, float(score))) * 10.0
+    band = cvss_band(score)
     return f"""
     <div class='cvss-dial'><div class='cvss-fill' style='width:{pct:.0f}%;'></div></div>
     <div style='display:flex;justify-content:space-between;color:var(--txt-dim);
                 font-size:.65rem;margin-top:6px;letter-spacing:.04em;'>
-      <span>0.0 Low</span>
-      <span style='color:var(--txt);font-weight:600;'>{score:.1f} / 10</span>
-      <span>10.0 Critical</span>
+      <span>0.0 Ninguna</span>
+      <span style='color:var(--txt);font-weight:600;'>{score:.1f} / 10
+        &middot; {band}</span>
+      <span>10.0 Critica</span>
     </div>"""
 
 
@@ -92,17 +114,20 @@ def posture_ring(score: float, label: str = "Posture") -> str:
     color = posture_color(score)
     pct = max(0.0, min(100.0, float(score)))
     R = 86
+    circ = 2 * 3.14159 * R
+    offset = circ * (1 - pct / 100)
     return f"""
     <div class='posture-ring'>
       <svg viewBox='0 0 200 200' width='200' height='200'>
         <circle cx='100' cy='100' r='{R}' fill='none'
                 stroke='var(--bg-input)' stroke-width='8'/>
-        <circle cx='100' cy='100' r='{R}' fill='none'
+        <circle class='ring-value' cx='100' cy='100' r='{R}' fill='none'
                 stroke='{color}' stroke-width='8' stroke-linecap='round'
-                stroke-dasharray='{2 * 3.14159 * R:.1f}'
-                stroke-dashoffset='{2 * 3.14159 * R * (1 - pct/100):.1f}'
+                stroke-dasharray='{circ:.1f}'
+                stroke-dashoffset='{offset:.1f}'
                 transform='rotate(-90 100 100)'
-                style='transition: stroke-dashoffset 1s cubic-bezier(.4,0,.2,1)'/>
+                style='--ring-circumference:{circ:.1f};
+                       --ring-target:{offset:.1f};'/>
       </svg>
       <div class='num' style='color:{color};'>
         {pct:.0f}<small>{label}</small>

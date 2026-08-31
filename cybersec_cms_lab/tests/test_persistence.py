@@ -147,3 +147,55 @@ def test_global_stats(tmp_db):
     assert stats["total_patches"] == 1
     assert stats["patches_ok"] == 1
     assert stats["hits_by_severity"].get("CRITICAL") == 1
+
+
+def test_patch_records_full_traceability(tmp_db):
+    """RF-05: la incidencia guarda escenario, OWASP, CVSS, origen y respaldo."""
+    P = tmp_db
+    pid = P.save_patch("XSS Almacenado", "cms/app.py", True,
+                       before="bad", after="good",
+                       attack_key="xss_stored", owasp="A03:2021 - Injection",
+                       cvss=7.4, source="ai",
+                       backup_path="cms/app.py.backup.20260101_000000")
+    row = P.list_patches()[0]
+    assert row["id"] == pid
+    assert row["attack_key"] == "xss_stored"
+    assert row["owasp"] == "A03:2021 - Injection"
+    assert row["cvss"] == 7.4
+    assert row["source"] == "ai"
+    assert row["backup_path"].endswith("20260101_000000")
+    # Sin verificar todavia: ni mitigado ni no mitigado.
+    assert row["verified"] is None
+
+
+def test_update_patch_verification(tmp_db):
+    """RF-07: el veredicto del re-ataque se persiste."""
+    P = tmp_db
+    pid = P.save_patch("SQLi", "cms/app.py", True, attack_key="sql")
+    assert P.update_patch_verification(pid, True)
+    assert P.list_patches()[0]["verified"] == 1
+    assert P.update_patch_verification(pid, False)
+    assert P.list_patches()[0]["verified"] == 0
+    assert not P.update_patch_verification(9999, True)
+
+
+def test_mitigation_rate_ignores_unverified(tmp_db):
+    """OE-6: un parche sin verificar no cuenta ni a favor ni en contra."""
+    P = tmp_db
+    a = P.save_patch("SQLi", "cms/app.py", True, attack_key="sql")
+    b = P.save_patch("XSS", "cms/app.py", True, attack_key="xss_stored")
+    P.save_patch("IDOR", "cms/app.py", True, attack_key="idor")  # sin verificar
+    P.save_patch("RCE", "cms/app.py", False, attack_key="rce")   # no aplicado
+    P.update_patch_verification(a, True)
+    P.update_patch_verification(b, False)
+
+    m = P.mitigation_rate()
+    assert m["verified"] == 2
+    assert m["mitigated"] == 1
+    assert m["still_vulnerable"] == 1
+    assert m["rate"] == 0.5
+
+
+def test_mitigation_rate_empty(tmp_db):
+    assert tmp_db.mitigation_rate() == {
+        "verified": 0, "mitigated": 0, "still_vulnerable": 0, "rate": 0.0}

@@ -5,7 +5,6 @@ from pathlib import Path
 
 import streamlit as st
 
-
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
@@ -13,16 +12,28 @@ sys.path.insert(0, str(ROOT))
 
 from attacks.cms_attacker import CMSAttacker  # noqa: E402
 from dashboard.components import (  # noqa: E402
-    is_port_open, led, posture_color,
+    is_port_open,
+    led,
+    posture_color,
 )
-from dashboard.theme import CSS  # noqa: E402
 from dashboard.tabs import (  # noqa: E402
-    pipeline, attacks, ai_analysis, patches,
-    report, posture, history, compare, overrides, recon,
-    advanced, playbook, guided,
+    advanced,
+    ai_analysis,
+    attacks,
+    compare,
+    guided,
+    history,
+    overrides,
+    patches,
+    pipeline,
+    playbook,
+    posture,
+    recon,
+    report,
+    validation,
 )
+from dashboard.theme import css  # noqa: E402
 from lab import persistence as P  # noqa: E402
-
 
 st.set_page_config(
     page_title="CyberSec CMS Lab",
@@ -31,7 +42,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 P.init_db()
-st.markdown(CSS, unsafe_allow_html=True)
+st.markdown(css(), unsafe_allow_html=True)
 
 
 # ---- estado ----
@@ -81,9 +92,11 @@ with st.sidebar:
                 "font-weight:500;margin-bottom:6px;'>Target</div>",
                 unsafe_allow_html=True)
     target_options = ["CMS (5000)", "Tienda Kirby (8000)"]
+    # 127.0.0.1 y no localhost: en Windows el segundo resuelve primero a
+    # ::1 y agrega ~2 s a CADA peticion (ver lab.target_policy.normalize).
     target_url_map = {
-        "CMS (5000)": "http://localhost:5000",
-        "Tienda Kirby (8000)": "http://localhost:8000",
+        "CMS (5000)": "http://127.0.0.1:5000",
+        "Tienda Kirby (8000)": "http://127.0.0.1:8000",
     }
     default_target = ("Tienda Kirby (8000)" if "8000" in ss.cms_url
                       else "CMS (5000)")
@@ -106,7 +119,8 @@ with st.sidebar:
                 unsafe_allow_html=True)
 
     if st.button("Refrescar estado", use_container_width=True):
-        is_port_open.clear()  # invalidar cache
+        # `is_port_open` no esta cacheada a proposito (ver components.py):
+        # llamar .clear() sobre ella tiraba el dashboard con AttributeError.
         st.rerun()
 
     # ---- Reset lab: vuelve a vulnerable para re-atacar ----
@@ -133,7 +147,6 @@ with st.sidebar:
         ss.attack_results = []
         ss.analyses = []
         ss.last_run_id = None
-        is_port_open.clear()
         from dashboard import cache as _C
         _C.invalidate()
         if rep.get("ok"):
@@ -218,8 +231,9 @@ GROUPS = [
         ("Parches", patches),
     ]),
     ("Analisis", [
-        ("Reporte", report), ("Posture", posture),
-        ("Comparar", compare), ("Historial", history),
+        ("Validacion", validation), ("Reporte", report),
+        ("Posture", posture), ("Comparar", compare),
+        ("Historial", history),
     ]),
     ("Pentest", [
         ("Recon externo", recon), ("Avanzado", advanced),

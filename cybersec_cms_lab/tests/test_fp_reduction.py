@@ -8,9 +8,8 @@ import re
 
 import pytest
 
-from attacks.recon import _LEAK_PATTERNS
 from attacks import fuzzer
-
+from attacks.recon import _LEAK_PATTERNS
 
 _BS = chr(92)   # backslash, para evitar escaping en literales
 _Q = chr(34)

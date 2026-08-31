@@ -1,15 +1,14 @@
 """Tab Parches. Aplicar fixes con backup automatico y verificar."""
-import os
 from pathlib import Path
 
 import streamlit as st
 
+from ai_patcher.llm_analyzer import LLMSecurityAnalyzer
 from attacks.cms_attacker import CMSAttacker
-from ai_patcher.gpt_analyzer import GPTSecurityAnalyzer
 from dashboard import cache as C
 from dashboard.components import diff_view, tab_header
 from lab import persistence as P
-
+from lab import snapshots
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -40,8 +39,8 @@ def render(ss):
     with cr:
         diff_view(sel_a.fixed_code, "fix", "Despues  ·  seguro")
 
-    default_path = ("../tienda_kirby/app.py" if "8000" in ss.cms_url
-                    else "../cms/app.py")
+    default_path = str(snapshots.resolve_target_path(
+        "kirby" if "8000" in ss.cms_url else "cms"))
     cms_path = st.text_input("Archivo objetivo", value=default_path)
     auto_verify = st.checkbox(
         "Auto-verificar tras aplicar (re-attack)", value=True,
@@ -53,35 +52,36 @@ def render(ss):
         if st.button("Aplicar parche", type="primary",
                      use_container_width=True):
             with st.spinner("Aplicando..."):
-                analyzer = GPTSecurityAnalyzer(ss.api_key)
-                base_dir = PROJECT_ROOT / "cybersec_cms_lab"
-                raw = cms_path.strip()
-                if raw.startswith("../"):
-                    file_path = (base_dir / raw).resolve()
-                elif os.path.isabs(raw):
-                    file_path = Path(raw)
-                else:
-                    cand = base_dir / raw
-                    file_path = cand if cand.exists() else PROJECT_ROOT / raw
+                analyzer = LLMSecurityAnalyzer(ss.api_key)
+                file_path = snapshots.resolve_target_path(cms_path.strip())
 
                 ok = analyzer.apply_patch(
                     str(file_path),
                     sel_a.vulnerable_code,
                     sel_a.fixed_code,
                     project_root=str(PROJECT_ROOT))
-                P.save_patch(sel_a.vulnerability_name, str(file_path), ok,
-                             before=sel_a.vulnerable_code,
-                             after=sel_a.fixed_code)
+                # Bitacora completa de la incidencia (RF-05): escenario,
+                # OWASP, CVSS, origen del fix y ruta del respaldo.
+                patch_id = P.save_patch(
+                    sel_a.vulnerability_name, str(file_path), ok,
+                    before=sel_a.vulnerable_code,
+                    after=sel_a.fixed_code,
+                    attack_key=getattr(sel_a, "key", "") or "",
+                    owasp=sel_a.owasp_category,
+                    cvss=sel_a.cvss_score,
+                    source=sel_a.source,
+                    backup_path=analyzer.last_backup_path)
+                ss["last_patch_id"] = patch_id
                 C.invalidate()
                 if ok:
                     st.success("Parche aplicado correctamente.")
-                    st.info(f"Backup en `{file_path}.backup.*`")
+                    st.info(f"Backup en `{analyzer.last_backup_path}`")
                     ss.last_patched = sel_a.vulnerability_name
                 else:
-                    st.error("No se pudo aplicar el parche. "
-                             "Revisa que el path este dentro del proyecto, "
-                             "que el fix sea Python valido y que el bloque "
-                             "vulnerable exista.")
+                    reason = analyzer.last_patch_report.get("reason", "")
+                    st.error(f"No se pudo aplicar el parche: "
+                             f"{reason or 'motivo desconocido'}")
+                    st.caption("El archivo objetivo quedo intacto.")
 
             attack_key = getattr(sel_a, "key", "") or ""
             if ok and auto_verify and attack_key:
@@ -89,7 +89,7 @@ def render(ss):
                                if "8000" in ss.cms_url else "cms/app.py")
                 with st.spinner(f"Verificando {attack_key} "
                                 f"(esperando reload)..."):
-                    out = GPTSecurityAnalyzer(ss.api_key).verify_patch_closes(
+                    out = LLMSecurityAnalyzer(ss.api_key).verify_patch_closes(
                         attack_key, ss.cms_url, target_file=target_file)
                 res = out.get("result")
                 if res is not None:
@@ -99,6 +99,11 @@ def render(ss):
                             ss.attack_results.append(_AR(**res))
                         except Exception:
                             pass
+                if out["closed"] or out["still_vulnerable"]:
+                    # RF-07: el veredicto se persiste, no solo se muestra.
+                    P.update_patch_verification(ss.get("last_patch_id", 0),
+                                                out["closed"])
+                    C.invalidate()
                 if out["closed"]:
                     st.success("Verificado: la vulnerabilidad quedo "
                                "cerrada (el ataque ya no funciona).")
@@ -169,6 +174,17 @@ def render(ss):
 
     st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
     st.markdown("##### Historial de parches")
+
+    # Tasa de mitigacion sobre parches ya re-verificados (OE-6).
+    rate = P.mitigation_rate()
+    if rate["verified"]:
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Tasa de mitigacion", f"{rate['rate'] * 100:.1f}%",
+                  help="Parches aplicados y re-verificados que cerraron "
+                       "el ataque. Los no verificados no se cuentan.")
+        c2.metric("Cerrados", rate["mitigated"])
+        c3.metric("Aun vulnerables", rate["still_vulnerable"])
+
     patches = C.list_patches(limit=20)
     if not patches:
         st.caption("Sin parches aplicados aun.")
@@ -177,6 +193,20 @@ def render(ss):
             ok_p = bool(p["success"])
             tag = "ok" if ok_p else "fail"
             tag_class = "success" if ok_p else "danger"
+            ver = p.get("verified")
+            if ver is None:
+                ver_chip = "<span class='chip'>sin verificar</span>"
+            elif ver:
+                ver_chip = "<span class='chip success'>mitigado</span>"
+            else:
+                ver_chip = "<span class='chip danger'>sigue abierta</span>"
+            src = p.get("source") or "-"
+            src_label = {"ai": "IA", "fallback": "catalogo"}.get(src, src)
+            meta = [f"<span class='chip'>{p.get('attack_key') or '-'}</span>",
+                    f"<span class='chip'>{p.get('owasp') or '-'}</span>",
+                    f"<span class='chip'>fix: {src_label}</span>",
+                    ver_chip]
+            backup = p.get("backup_path") or ""
             st.markdown(f"""
             <div class='card' style='display:flex;
                                       justify-content:space-between;
@@ -187,6 +217,9 @@ def render(ss):
                   <span style='color:var(--txt-dim);'>·
                   <code>{p['file_path']}</code></span>
                 </div>
+                <div style='margin-top:6px;'>{''.join(meta)}</div>
               </div>
               <span class='chip {tag_class}'>{tag}</span>
             </div>""", unsafe_allow_html=True)
+            if backup:
+                st.caption(f"respaldo: {backup}")

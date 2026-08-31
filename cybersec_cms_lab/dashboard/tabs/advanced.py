@@ -15,14 +15,18 @@ import streamlit as st
 from attacks.chains import run_all_chains
 from attacks.fuzzer import run_fuzzer
 from dashboard.components import severity_badge, tab_header
+from lab import target_policy
 
 
 def _authorized(target: str) -> bool:
-    p = urlparse(target)
-    host = p.hostname or ""
-    local = host in ("localhost", "127.0.0.1", "::1") or host.endswith(".lab")
-    if local:
+    """Casilla de autorizacion para hosts externos.
+
+    La regla de que es "local" vive en lab.target_policy, que es tambien
+    la que aplican los motores; aqui solo se pide la confirmacion.
+    """
+    if target_policy.is_local(target):
         return True
+    host = target_policy.hostname_of(target)
     st.warning(f"Target externo: {host}. Atacar sin autorizacion es ilegal.")
     return st.checkbox(
         "Confirmo que tengo autorizacion explicita y por escrito "
@@ -48,7 +52,8 @@ def render(ss):
     if not target or not urlparse(target).scheme:
         st.info("Introduce una URL valida (http:// o https://).")
         return
-    if not _authorized(target):
+    authorized = _authorized(target)
+    if not authorized:
         return
 
     tab_ch, tab_fz = st.tabs(["Exploit chains", "Fuzzer DAST"])
@@ -63,7 +68,8 @@ def render(ss):
                      use_container_width=True):
             with st.spinner("Encadenando vulnerabilidades..."):
                 ss["adv_chains"] = [c.to_dict()
-                                    for c in run_all_chains(target)]
+                                    for c in run_all_chains(target,
+                                                            authorized=authorized)]
         for cr in ss.get("adv_chains", []):
             ok = cr["success"]
             head_cls = "danger" if ok else ""
@@ -130,7 +136,8 @@ def render(ss):
                 rep = run_fuzzer(target, max_pages=int(max_pages),
                                  fast=fast, delay=float(delay),
                                  respect_robots=respect_robots,
-                                 progress_cb=_cb)
+                                 progress_cb=_cb,
+                                 authorized=authorized)
             ss["adv_fuzz"] = rep.to_dict()
             log.empty()
 

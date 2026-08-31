@@ -40,7 +40,7 @@ El autor no se responsabiliza por el uso indebido del material.
 ```mermaid
 flowchart LR
     C[lab/catalog.py\n12 vulnerabilidades\nFUENTE UNICA] --> A[attacks/\nCMSAttacker]
-    C --> P[ai_patcher/\nGPTSecurityAnalyzer]
+    C --> P[ai_patcher/\nLLMSecurityAnalyzer]
     C --> D[dashboard/\nStreamlit]
     C --> T[tests/]
     A -->|AttackResult| P
@@ -98,6 +98,20 @@ dentro las herramientas reales (no pretenden reemplazar a nuclei/ZAP):
   inyección automática (SQLi error/boolean/time, XSS, cmd, path, SSTI,
   open redirect) con filtros anti-falsos-positivos baseline-aware.
 
+Los tres aplican la política de destino de `lab/target_policy.py`: por
+defecto solo corren contra `localhost`, `127.0.0.1` o un host `.lab`. Un
+host externo exige autorización explícita — la casilla de la pestaña
+Avanzado, o `--authorized` en la CLI:
+
+```bash
+python -m attacks.recon http://localhost:5000
+python -m attacks.fuzzer https://mi-sitio-propio.com --authorized
+```
+
+Los 12 vectores del catálogo (`CMSAttacker`) no admiten esa excepción:
+están escritos contra los endpoints del lab y solo corren contra el
+objetivo local.
+
 ---
 
 ## Quick start
@@ -133,13 +147,41 @@ python start.py --clean         # limpiar estado runtime
 ```bash
 pytest                 # unitarios (rápidos, ~10s)
 pytest -m slow         # e2e: levanta el CMS parcheado y verifica que
-                       # los 12 fixes cierran los ataques (~3-4 min)
+                       # los 12 fixes cierran los ataques (~80s)
 ```
 
 El e2e (`test_e2e_patch_closes.py`) aplica los 12 fixes a una copia de
-`cms/app.py`, valida el AST, levanta el CMS en `:5051` y comprueba que
-los ataques CRITICAL/HIGH ya no funcionan, restaurando el archivo al
-final.
+`cms/app.py`, valida el AST, levanta el CMS en un puerto libre y
+comprueba que los ataques CRITICAL/HIGH ya no funcionan, restaurando el
+archivo al final.
+
+---
+
+## Medición
+
+```bash
+python -m lab.validation --reps 3      # ~80s, ambos targets
+python -m lab.validation --target cms --reps 1   # corrida rápida
+```
+
+Por cada target y repetición: levanta el objetivo **vulnerable** en un
+puerto libre y lanza los 12 vectores (fase A, positivos), aplica los 12
+parches del catálogo, relanza exactamente los mismos vectores (fase B,
+negativos) y comprueba que el objetivo sigue sirviendo sus endpoints.
+
+Emite a `reports/` un `validacion_<ts>.md`, `.json` y `.csv` con la
+matriz por escenario y los indicadores globales: tasa de detección,
+tasa de mitigación, preservación funcional, tiempos y la matriz de
+confusión del detector (precisión / recall / F1). El dashboard los
+muestra en **Análisis → Validación**.
+
+Ataque y verificación se reportan por separado: detectar termina en
+cuanto un payload pega, mientras que verificar el cierre obliga a
+agotar todos los payloads del vector para poder afirmar que ninguno
+funciona.
+
+> El arnés y los e2e modifican `app.py` mientras corren y lo restauran
+> al terminar. No los lances en paralelo entre sí ni junto con `pytest`.
 
 ---
 

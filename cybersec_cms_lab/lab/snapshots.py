@@ -24,19 +24,81 @@ TARGETS: Dict[str, Path] = {
 }
 
 
+def resolve_target_path(target_or_path: str) -> Path:
+    """Path absoluto del archivo a parchar para un target o ruta.
+
+    Fuente unica de verdad: TARGETS. Acepta la clave del target
+    ("cms" | "kirby"), un path relativo tal como aparece en el catalogo
+    ("cms/app.py", "../tienda_kirby/app.py") o un path absoluto.
+
+    Existe porque el proyecto vive en un directorio anidado
+    (<repo>/cybersec_cms_lab/) y resolver "../cms/app.py" a mano desde
+    el dashboard apuntaba fuera del paquete, a un archivo inexistente.
+    """
+    raw = (target_or_path or "").strip()
+    if raw in TARGETS:
+        return TARGETS[raw]
+    if not raw:
+        return TARGETS["cms"]
+    p = Path(raw)
+    if p.is_absolute():
+        return p.resolve()
+    # Relativo: decidir por contenido, no por los ".." del string.
+    kind = "kirby" if "kirby" in raw.lower() else "cms"
+    return TARGETS[kind]
+
+
 def _pristine_path(target: str) -> Path:
     src = TARGETS[target]
     return src.with_suffix(src.suffix + ".pristine")
 
 
-def ensure_pristine(target: str) -> Path:
-    """Crea el .pristine si no existe. Devuelve su path.
+def is_fully_vulnerable(target: str, path: Path = None) -> bool:
+    """True si el archivo contiene los 12 patrones vulnerables del target.
 
-    OJO: solo llamar cuando el codigo esta en estado vulnerable.
+    Es la prueba de que el codigo esta en estado de partida: un archivo
+    parcheado pierde al menos un patron, asi que nunca puede pasar este
+    filtro. Sirve para decidir si es seguro refrescar el .pristine.
+    """
+    src = Path(path) if path is not None else TARGETS.get(target)
+    if src is None or not src.exists():
+        return False
+    try:
+        from lab.catalog import KEYS, patch_for
+        code = src.read_text(encoding="utf-8")
+    except Exception:
+        return False
+    for key in KEYS:
+        pattern = (patch_for(key, target)[0] or "").strip("\n")
+        if not pattern or pattern not in code:
+            return False
+    return True
+
+
+def ensure_pristine(target: str) -> Path:
+    """Crea o refresca el .pristine. Devuelve su path.
+
+    Se crea si no existe. Y se refresca cuando el archivo vivo sigue
+    teniendo los 12 patrones vulnerables pero difiere del snapshot: eso
+    solo pasa cuando el target recibio cambios legitimos (una funcion
+    nueva, una plantilla) despues de haberse tomado el snapshot.
+
+    Sin ese refresco el snapshot se queda atras para siempre —
+    `ensure_pristine` nunca sobreescribia—, con dos efectos: `is_patched`
+    reporta True de forma permanente aunque no haya ningun parche
+    aplicado, y `reset_lab` revierte el target a una version vieja.
+
+    Sigue siendo imposible pisar el snapshot con codigo parcheado: a un
+    archivo parcheado le falta al menos un patron.
     """
     src = TARGETS[target]
     dst = _pristine_path(target)
-    if not dst.exists() and src.exists():
+    if not src.exists():
+        return dst
+    if not dst.exists():
+        shutil.copy2(src, dst)
+        return dst
+    if _sha(src) != _sha(dst) and is_fully_vulnerable(target, src):
         shutil.copy2(src, dst)
     return dst
 

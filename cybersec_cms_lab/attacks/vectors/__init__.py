@@ -7,10 +7,19 @@ Cada vector exporta:
     - run(attacker) -> AttackResult
 """
 from . import (
-    sql, xss_stored, xss_reflected, rce, idor,
-    path, cmd, info, ssrf, ssti, redirect, csrf,
+    cmd,
+    csrf,
+    idor,
+    info,
+    path,
+    rce,
+    redirect,
+    sql,
+    ssrf,
+    ssti,
+    xss_reflected,
+    xss_stored,
 )
-
 
 VECTORS = {
     sql.KEY: sql,

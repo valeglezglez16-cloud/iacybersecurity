@@ -8,15 +8,12 @@ Tablas:
 """
 from __future__ import annotations
 
-import os
 import json
 import sqlite3
 from contextlib import contextmanager
-from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
-
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DB_DIR = BASE_DIR / "database"
@@ -68,13 +65,23 @@ def init_db():
         );
 
         CREATE TABLE IF NOT EXISTS patches (
-            id        INTEGER PRIMARY KEY AUTOINCREMENT,
-            ts        TEXT NOT NULL,
-            vuln_name TEXT NOT NULL,
-            file_path TEXT NOT NULL,
-            success   INTEGER NOT NULL,
-            before    TEXT,
-            after     TEXT
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts          TEXT NOT NULL,
+            vuln_name   TEXT NOT NULL,
+            file_path   TEXT NOT NULL,
+            success     INTEGER NOT NULL,
+            before      TEXT,
+            after       TEXT,
+            -- Trazabilidad de la incidencia (RF-05 / RNF-07): que
+            -- escenario se parcheo, si el fix lo produjo el modelo o el
+            -- catalogo de respaldo, donde quedo el respaldo del archivo
+            -- y si la re-verificacion confirmo la mitigacion (RF-07).
+            attack_key  TEXT,
+            owasp       TEXT,
+            cvss        REAL,
+            source      TEXT,
+            backup_path TEXT,
+            verified    INTEGER
         );
 
         CREATE TABLE IF NOT EXISTS baselines (
@@ -104,6 +111,15 @@ def init_db():
         cols = [r[1] for r in c.execute("PRAGMA table_info(hits)").fetchall()]
         if "attack_key" not in cols:
             c.execute("ALTER TABLE hits ADD COLUMN attack_key TEXT")
+
+        # Migracion: columnas de trazabilidad en patches (DBs viejas)
+        pcols = [r[1]
+                 for r in c.execute("PRAGMA table_info(patches)").fetchall()]
+        for col, decl in (("attack_key", "TEXT"), ("owasp", "TEXT"),
+                          ("cvss", "REAL"), ("source", "TEXT"),
+                          ("backup_path", "TEXT"), ("verified", "INTEGER")):
+            if col not in pcols:
+                c.execute(f"ALTER TABLE patches ADD COLUMN {col} {decl}")
 
 
 def _serialize_evidence(ev: Any) -> str:
@@ -221,16 +237,71 @@ def delete_run(run_id: int):
 # PATCHES
 # ============================================================
 def save_patch(vuln_name: str, file_path: str, success: bool,
-               before: str = "", after: str = "") -> int:
+               before: str = "", after: str = "",
+               attack_key: str = "", owasp: str = "",
+               cvss: Optional[float] = None, source: str = "",
+               backup_path: str = "",
+               verified: Optional[bool] = None) -> int:
+    """Registra una incidencia de parcheo.
+
+    Los campos de trazabilidad (RF-05) son opcionales para no romper a
+    quien ya llamaba con la firma corta. `verified` queda en NULL hasta
+    que la re-verificacion posterior al parche (RF-07) reporta si el
+    ataque dejo de funcionar; entonces se cierra con
+    `update_patch_verification`.
+    """
     init_db()
     with _conn() as c:
         cur = c.execute(
-            "INSERT INTO patches(ts, vuln_name, file_path, success, before, after) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO patches(ts, vuln_name, file_path, success, "
+            "before, after, attack_key, owasp, cvss, source, "
+            "backup_path, verified) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (datetime.now().isoformat(), vuln_name, file_path,
-             1 if success else 0, before, after),
+             1 if success else 0, before, after,
+             attack_key or None, owasp or None, cvss,
+             source or None, backup_path or None,
+             None if verified is None else (1 if verified else 0)),
         )
         return cur.lastrowid
+
+
+def update_patch_verification(patch_id: int, closed: bool) -> bool:
+    """Cierra el ciclo: guarda si el re-ataque confirmo la mitigacion.
+
+    Sin esto, el resultado de RF-07 se mostraba en pantalla y se perdia,
+    de modo que la bitacora no permitia auditar que se mitigo de verdad.
+    """
+    init_db()
+    with _conn() as c:
+        cur = c.execute("UPDATE patches SET verified = ? WHERE id = ?",
+                        (1 if closed else 0, patch_id))
+        return cur.rowcount > 0
+
+
+def mitigation_rate(target_file: str = "") -> Dict[str, Any]:
+    """Tasa de mitigacion sobre los parches ya verificados (OE-6).
+
+    Solo cuenta parches aplicados con exito y re-verificados: un parche
+    sin verificar no puede contarse ni a favor ni en contra.
+    """
+    init_db()
+    sql = ("SELECT verified, COUNT(*) AS n FROM patches "
+           "WHERE success = 1 AND verified IS NOT NULL")
+    params: List[Any] = []
+    if target_file:
+        sql += " AND file_path = ?"
+        params.append(target_file)
+    sql += " GROUP BY verified"
+    with _conn() as c:
+        rows = {int(r["verified"]): int(r["n"])
+                for r in c.execute(sql, params).fetchall()}
+    closed = rows.get(1, 0)
+    still_open = rows.get(0, 0)
+    total = closed + still_open
+    return {"verified": total, "mitigated": closed,
+            "still_vulnerable": still_open,
+            "rate": (closed / total) if total else 0.0}
 
 
 def list_patches(limit: int = 50) -> List[Dict]:

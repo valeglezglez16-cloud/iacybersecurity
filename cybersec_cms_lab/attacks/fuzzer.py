@@ -31,6 +31,7 @@ from urllib.robotparser import RobotFileParser
 import requests
 
 from attacks._reflect import reflect_executable as _reflect_executable
+from lab import target_policy
 
 try:
     from bs4 import BeautifulSoup
@@ -409,8 +410,11 @@ def _test_param(ctx: _Ctx, url: str, param: str,
 def run_fuzzer(base_url: str, timeout: float = 5.0,
                max_pages: int = 25, fast: bool = False,
                delay: float = 0.0, respect_robots: bool = False,
-               progress_cb=None) -> FuzzReport:
-    base = base_url.rstrip("/")
+               progress_cb=None,
+               authorized: bool = False) -> FuzzReport:
+    base = target_policy.normalize(base_url).rstrip("/")
+    # RNF-02: hosts externos solo con autorizacion explicita.
+    target_policy.check(base, authorized=authorized, what="el fuzzer")
     rep = FuzzReport(target=base, timestamp=datetime.now().isoformat())
     sess = requests.Session()
     sess.headers["User-Agent"] = "CyberSec-CMS-Lab Fuzzer (Educational)"
@@ -555,8 +559,9 @@ def run_fuzzer(base_url: str, timeout: float = 5.0,
 if __name__ == "__main__":
     import json
     import sys
-    tgt = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5000"
-    rep = run_fuzzer(tgt, progress_cb=lambda m: print(f"[fuzz] {m}"))
+    tgt = target_policy.cli_target(sys.argv, what="el fuzzer")
+    rep = run_fuzzer(tgt, progress_cb=lambda m: print(f"[fuzz] {m}"),
+                     authorized="--authorized" in sys.argv[1:])
     d = rep.to_dict()
     print(json.dumps({
         "pages": d["pages_crawled"], "params": d["params_tested"],

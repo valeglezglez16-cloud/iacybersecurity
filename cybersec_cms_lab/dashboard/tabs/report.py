@@ -3,7 +3,6 @@ import streamlit as st
 
 from dashboard.components import severity_badge, tab_header
 
-
 SEV_COLORS = {
     "CRITICAL": "#c97064",
     "HIGH":     "#c2a26a",

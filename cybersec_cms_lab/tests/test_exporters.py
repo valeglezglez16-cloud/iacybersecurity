@@ -3,9 +3,11 @@ import json
 from types import SimpleNamespace
 
 from lab.exporters import (
-    export_results_json, export_results_csv,
-    export_analyses_json, export_analyses_csv,
+    export_analyses_csv,
+    export_analyses_json,
     export_markdown,
+    export_results_csv,
+    export_results_json,
 )
 
 

@@ -7,7 +7,6 @@ from typing import Dict, List, Tuple
 from lab import fixes as _fixes
 from lab import vulns as _vulns
 
-
 SEVERITY_WEIGHT = {"CRITICAL": 25, "HIGH": 15, "MEDIUM": 8, "LOW": 3}
 
 # Fallback genericos por severidad cuando no hay CVSS especifico

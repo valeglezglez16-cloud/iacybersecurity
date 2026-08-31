@@ -5,10 +5,14 @@ import re
 import pytest
 
 from lab.catalog import (
-    CATALOG, KEYS, SEVERITY_WEIGHT, DEFAULT_CVSS,
-    VULNERABILITIES, cvss_for, target_file_for,
+    CATALOG,
+    DEFAULT_CVSS,
+    KEYS,
+    SEVERITY_WEIGHT,
+    VULNERABILITIES,
+    cvss_for,
+    target_file_for,
 )
-
 
 URL_RE = re.compile(r"^https?://[^\s]+$")
 

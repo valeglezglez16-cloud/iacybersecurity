@@ -4,11 +4,14 @@ import json
 import streamlit as st
 
 from attacks.cms_attacker import CMSAttacker
+from dashboard import cache as C
 from dashboard.components import (
-    diff_view, severity_badge, severity_icon, tab_header,
+    diff_view,
+    severity_badge,
+    severity_icon,
+    tab_header,
 )
 from lab import exporters as X
-from dashboard import cache as C
 from lab import persistence as P
 from lab.catalog import CATALOG, KEYS
 

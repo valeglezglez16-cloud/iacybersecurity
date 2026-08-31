@@ -1,7 +1,7 @@
 """Tests del analizador (fallback local)."""
 from types import SimpleNamespace
 
-from ai_patcher.gpt_analyzer import GPTSecurityAnalyzer
+from ai_patcher.llm_analyzer import LLMSecurityAnalyzer
 from lab.catalog import CATALOG, DEFAULT_CVSS, KEYS
 
 
@@ -34,7 +34,7 @@ def _mock_attack(key="sql", attack_type="SQL Injection - Login Bypass",
 
 def test_fallback_returns_full_analysis(monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
-    a = GPTSecurityAnalyzer(api_key="")
+    a = LLMSecurityAnalyzer(api_key="")
     a.client = None
     result = a.analyze_vulnerability(_mock_attack())
     assert result.source == "fallback"
@@ -48,7 +48,7 @@ def test_fallback_returns_full_analysis(monkeypatch):
 
 
 def test_fallback_handles_unknown_key(monkeypatch):
-    a = GPTSecurityAnalyzer(api_key="")
+    a = LLMSecurityAnalyzer(api_key="")
     a.client = None
     result = a.analyze_vulnerability(
         _mock_attack(key="", attack_type="Vector Desconocido"))
@@ -64,7 +64,7 @@ def test_default_cvss_ordering():
 
 def test_fallback_covers_all_catalog_keys(monkeypatch):
     """Cada key del catalogo produce un dossier completo."""
-    a = GPTSecurityAnalyzer(api_key="")
+    a = LLMSecurityAnalyzer(api_key="")
     a.client = None
     for key in KEYS:
         result = a.analyze_vulnerability(_mock_attack(key=key))
@@ -74,7 +74,7 @@ def test_fallback_covers_all_catalog_keys(monkeypatch):
 
 
 def test_generate_report_html_structure():
-    a = GPTSecurityAnalyzer(api_key="")
+    a = LLMSecurityAnalyzer(api_key="")
     a.client = None
     analyses = [a.analyze_vulnerability(
         _mock_attack(key=k, attack_type=CATALOG[k].name,

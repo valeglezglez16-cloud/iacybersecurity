@@ -23,6 +23,11 @@ logs/*.log
 *.backup.*
 
 # ===== Artefactos de export (runtime) =====
+# Reportes generados: reproducibles con `python -m lab.validation` y
+# `start.py --demo --report`. Versionarlos solo aporta ruido con sello
+# de tiempo. Si uno concreto sirve como evidencia, agregalo con -f.
+**/reports/
+**/logs/detection_metrics.*
 security_report.html
 attack_results.*
 analyses.*

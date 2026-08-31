@@ -23,8 +23,8 @@ try:
 except ImportError:
     HAS_BS4 = False
 
+from lab import target_policy
 from lab.catalog import CATALOG, KEYS, SEVERITY_WEIGHT, Vulnerability
-
 
 log = logging.getLogger("cybersec.attacker")
 
@@ -120,7 +120,13 @@ class CMSAttacker:
         fast: bool = False,
         parallel: bool = True,
     ):
-        self.base_url = base_url.rstrip("/")
+        # normalize: localhost -> 127.0.0.1. En Windows el primero
+        # resuelve a ::1 y cuesta ~2 s por peticion (ver target_policy).
+        self.base_url = target_policy.normalize(base_url).rstrip("/")
+        # RNF-02 / R-04: los 12 vectores solo corren contra el objetivo
+        # incluido en el paquete. La comprobacion vive aqui y no solo en
+        # el dashboard, para que importar el modulo no la salte.
+        target_policy.check_lab_target(self.base_url)
         self.target_file = target_file
         # fast: para e2e/CI. Recorta payloads, timeout corto, sin retries
         # ni sleeps. El corpus completo (evasiones) es para demo manual.
@@ -364,23 +370,37 @@ class CMSAttacker:
             return 100.0
         return max(0.0, 100.0 - (actual / max_penalty) * 100.0)
 
+    # Sonda de vida: un target recien arrancado (o el servidor de dev
+    # tras un reload) puede tardar en contestar la primera peticion. Un
+    # unico intento con timeout corto lo reportaba como caido, tanto en
+    # el dashboard como en los e2e.
+    HEALTH_TIMEOUT = 6.0
+    HEALTH_ATTEMPTS = 3
+
     def health_check(self) -> Dict[str, Any]:
         endpoints = [("/", 200), ("/login", 200), ("/api/users", None),
                      ("/admin", None), ("/search", 200)]
+        timeout = max(self.timeout, self.HEALTH_TIMEOUT)
         result = {"target": self.base_url, "alive": False,
                   "latency_ms": None, "endpoints": {}, "errors": []}
-        try:
-            t0 = time.time()
-            r = requests.get(self.base_url + "/", timeout=3)
-            result["alive"] = True
-            result["latency_ms"] = int((time.time() - t0) * 1000)
-            result["root_status"] = r.status_code
-        except Exception as e:
-            result["errors"].append(str(e))
+        for attempt in range(self.HEALTH_ATTEMPTS):
+            try:
+                t0 = time.time()
+                r = requests.get(self.base_url + "/", timeout=timeout)
+                result["alive"] = True
+                result["latency_ms"] = int((time.time() - t0) * 1000)
+                result["root_status"] = r.status_code
+                result["errors"] = []
+                break
+            except Exception as e:
+                result["errors"].append(str(e))
+                if attempt < self.HEALTH_ATTEMPTS - 1:
+                    time.sleep(0.5 * (attempt + 1))
+        if not result["alive"]:
             return result
         for path, expected in endpoints:
             try:
-                r = requests.get(self.base_url + path, timeout=3,
+                r = requests.get(self.base_url + path, timeout=timeout,
                                  allow_redirects=False)
                 ok = (expected is None) or (r.status_code == expected)
                 result["endpoints"][path] = {

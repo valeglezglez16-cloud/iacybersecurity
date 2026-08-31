@@ -2,10 +2,12 @@
 import streamlit as st
 
 from attacks.cms_attacker import CMSAttacker
-from dashboard.components import (
-    posture_color, posture_ring, tab_header,
-)
 from dashboard import cache as C
+from dashboard.components import (
+    posture_color,
+    posture_ring,
+    tab_header,
+)
 from lab import persistence as P
 
 

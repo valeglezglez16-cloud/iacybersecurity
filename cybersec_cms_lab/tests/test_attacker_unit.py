@@ -1,5 +1,5 @@
 """Tests unitarios del motor de ataques."""
-from attacks.cms_attacker import CMSAttacker, AttackResult, VULN_CATALOG
+from attacks.cms_attacker import VULN_CATALOG, AttackResult, CMSAttacker
 from lab.catalog import CATALOG, KEYS, SEVERITY_WEIGHT
 
 
@@ -99,3 +99,45 @@ def test_severity_weights():
 def test_run_attack_by_name_unknown():
     a = CMSAttacker("http://localhost:5000")
     assert a.run_attack_by_name("does-not-exist") is None
+
+
+def test_health_check_retries_before_declaring_dead(monkeypatch):
+    """Un blip transitorio no debe reportar el target como caido.
+
+    El dashboard pinta "target offline" con este resultado, y los e2e
+    fallaban por un unico timeout en un arranque lento.
+    """
+    import attacks.cms_attacker as mod
+
+    calls = {"n": 0}
+
+    class _Resp:
+        status_code = 200
+        content = b"ok"
+
+    def _fake_get(url, **kw):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise mod.requests.RequestException("timeout simulado")
+        return _Resp()
+
+    monkeypatch.setattr(mod.requests, "get", _fake_get)
+    monkeypatch.setattr(mod.time, "sleep", lambda *_: None)
+    hc = mod.CMSAttacker("http://localhost:5000").health_check()
+    assert hc["alive"] is True
+    assert hc["errors"] == []
+    assert calls["n"] > 1
+
+
+def test_health_check_gives_up_after_all_attempts(monkeypatch):
+    import attacks.cms_attacker as mod
+
+    def _always_fail(url, **kw):
+        raise mod.requests.RequestException("target caido")
+
+    monkeypatch.setattr(mod.requests, "get", _always_fail)
+    monkeypatch.setattr(mod.time, "sleep", lambda *_: None)
+    a = mod.CMSAttacker("http://localhost:5000")
+    hc = a.health_check()
+    assert hc["alive"] is False
+    assert len(hc["errors"]) == a.HEALTH_ATTEMPTS

@@ -4,12 +4,14 @@ from pathlib import Path
 
 import streamlit as st
 
-from ai_patcher.gpt_analyzer import GPTSecurityAnalyzer
+from ai_patcher.llm_analyzer import LLMSecurityAnalyzer
 from dashboard.components import (
-    cvss_dial, diff_view, severity_badge, tab_header,
+    cvss_dial,
+    diff_view,
+    severity_badge,
+    tab_header,
 )
 from lab import exporters as X
-
 
 REPORTS_DIR = Path(__file__).resolve().parent.parent.parent / "reports"
 
@@ -30,7 +32,7 @@ def render(ss):
         if st.button("Analizar hallazgos", use_container_width=True,
                      type="primary"):
             with st.spinner("Analizando..."):
-                analyzer = GPTSecurityAnalyzer(ss.api_key)
+                analyzer = LLMSecurityAnalyzer(ss.api_key)
                 analyses = []
                 for r in ss.attack_results:
                     if r.success:
@@ -43,7 +45,7 @@ def render(ss):
     with c2:
         if st.button("Generar reporte HTML", use_container_width=True):
             if ss.analyses:
-                analyzer = GPTSecurityAnalyzer(ss.api_key)
+                analyzer = LLMSecurityAnalyzer(ss.api_key)
                 REPORTS_DIR.mkdir(exist_ok=True)
                 ts = datetime.now().strftime("%Y%m%d_%H%M%S")
                 report_file = REPORTS_DIR / f"report_{ts}.html"
@@ -64,6 +66,10 @@ def render(ss):
     if ss.analyses:
         st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
         st.markdown("##### Dossiers")
+        st.caption(
+            "La puntuacion CVSS es una estimacion automatica con fines "
+            "didacticos: sirve para practicar la priorizacion, no "
+            "sustituye una evaluacion formal con el vector base completo.")
         for analysis in ss.analyses:
             src_chip = ("<span class='chip success'>IA</span>"
                         if analysis.source == "ai"

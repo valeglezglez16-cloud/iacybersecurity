@@ -27,7 +27,6 @@ import time
 import webbrowser
 from pathlib import Path
 
-
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BASE_DIR.parent
 LOGS_DIR = BASE_DIR / "logs"
@@ -305,9 +304,9 @@ def run_demo(emit_report: bool = False):
     print()
 
     if emit_report:
-        from ai_patcher.gpt_analyzer import GPTSecurityAnalyzer
+        from ai_patcher.llm_analyzer import LLMSecurityAnalyzer
         from lab.reports import new_report_path, rotate
-        analyzer = GPTSecurityAnalyzer()
+        analyzer = LLMSecurityAnalyzer()
         analyses = []
         for r in a.results:
             if r.success:
@@ -399,8 +398,8 @@ def self_test():
                      (DASHBOARD_PATH, "dashboard/app.py"),
                      (BASE_DIR / "attacks" / "cms_attacker.py",
                       "attacks/cms_attacker.py"),
-                     (BASE_DIR / "ai_patcher" / "gpt_analyzer.py",
-                      "ai_patcher/gpt_analyzer.py"),
+                     (BASE_DIR / "ai_patcher" / "llm_analyzer.py",
+                      "ai_patcher/llm_analyzer.py"),
                      (BASE_DIR / "lab" / "persistence.py",
                       "lab/persistence.py"),
                      (BASE_DIR / "lab" / "catalog.py",
@@ -414,7 +413,7 @@ def self_test():
     sys.path.insert(0, str(BASE_DIR))
     try:
         from attacks.cms_attacker import CMSAttacker, AttackResult  # noqa
-        from ai_patcher.gpt_analyzer import GPTSecurityAnalyzer  # noqa
+        from ai_patcher.llm_analyzer import LLMSecurityAnalyzer  # noqa
         from lab import persistence as P, exporters as X, catalog  # noqa
         P.init_db()
         assert len(catalog.VULNERABILITIES) == 12

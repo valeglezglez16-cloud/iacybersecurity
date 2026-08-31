@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._procutil import kill_process_tree
 
 pytestmark = pytest.mark.slow
 
@@ -53,21 +54,17 @@ def cms_server():
             break
         time.sleep(0.25)
     else:
-        proc.kill()
+        kill_process_tree(proc)
         pytest.skip("CMS no levanto en 15s")
 
     yield "spawned"
-    proc.terminate()
-    try:
-        proc.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        proc.kill()
+    kill_process_tree(proc)
 
 
 def test_e2e_attack_chain(cms_server):
     """Levanta el CMS y ejecuta la cadena completa de ataques."""
+    from ai_patcher.llm_analyzer import LLMSecurityAnalyzer
     from attacks.cms_attacker import CMSAttacker
-    from ai_patcher.gpt_analyzer import GPTSecurityAnalyzer
 
     attacker = CMSAttacker("http://localhost:5000", fast=True,
                            target_file="cms/app.py")
@@ -87,7 +84,7 @@ def test_e2e_attack_chain(cms_server):
     assert sql_hits, "SQL injection no disparo en el lab vulnerable"
 
     # El analyzer fallback debe poder analizar todos los hits
-    analyzer = GPTSecurityAnalyzer(api_key="")
+    analyzer = LLMSecurityAnalyzer(api_key="")
     analyzer.client = None
     for r in successful:
         analysis = analyzer.analyze_vulnerability(r)

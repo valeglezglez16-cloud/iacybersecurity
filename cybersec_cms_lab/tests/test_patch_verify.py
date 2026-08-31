@@ -3,8 +3,8 @@
 Sin servidor real: se mockea CMSAttacker para devolver un AttackResult
 de éxito (vuln abierta) o de fallo (parche efectivo).
 """
+from ai_patcher.llm_analyzer import LLMSecurityAnalyzer
 from attacks.cms_attacker import AttackResult
-from ai_patcher.gpt_analyzer import GPTSecurityAnalyzer
 
 
 def _result(success):
@@ -34,7 +34,7 @@ def _patch_attacker(monkeypatch, result):
 
 def test_verify_reports_closed_when_attack_fails(monkeypatch):
     _patch_attacker(monkeypatch, _result(success=False))
-    out = GPTSecurityAnalyzer(api_key=None).verify_patch_closes(
+    out = LLMSecurityAnalyzer(api_key=None).verify_patch_closes(
         "sql", "http://localhost:5000", wait_reload=0)
     assert out["closed"] is True
     assert out["still_vulnerable"] is False
@@ -43,7 +43,7 @@ def test_verify_reports_closed_when_attack_fails(monkeypatch):
 
 def test_verify_reports_open_when_attack_succeeds(monkeypatch):
     _patch_attacker(monkeypatch, _result(success=True))
-    out = GPTSecurityAnalyzer(api_key=None).verify_patch_closes(
+    out = LLMSecurityAnalyzer(api_key=None).verify_patch_closes(
         "sql", "http://localhost:5000", wait_reload=0)
     assert out["closed"] is False
     assert out["still_vulnerable"] is True
@@ -51,7 +51,7 @@ def test_verify_reports_open_when_attack_succeeds(monkeypatch):
 
 def test_verify_handles_missing_vector(monkeypatch):
     _patch_attacker(monkeypatch, None)
-    out = GPTSecurityAnalyzer(api_key=None).verify_patch_closes(
+    out = LLMSecurityAnalyzer(api_key=None).verify_patch_closes(
         "noexiste", "http://localhost:5000", wait_reload=0)
     assert out["closed"] is False
     assert out["still_vulnerable"] is False

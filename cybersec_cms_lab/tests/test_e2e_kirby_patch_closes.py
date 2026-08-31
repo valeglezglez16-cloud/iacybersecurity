@@ -18,12 +18,14 @@ from pathlib import Path
 
 import pytest
 
+from tests._procutil import free_port, kill_process_tree
+
 pytestmark = pytest.mark.slow
 
 ROOT = Path(__file__).resolve().parent.parent
 KIRBY_PATH = ROOT.parent / "tienda_kirby" / "app.py"
 KIRBY_BACKUP = ROOT.parent / "tienda_kirby" / "app.py.test_backup"
-PATCHED_PORT = 8051
+PATCHED_PORT = free_port(8051)
 
 
 def _port_open(port, timeout=0.4):
@@ -96,11 +98,7 @@ def patched_kirby():
 
     yield {"applied": applied, "port": PATCHED_PORT}
 
-    proc.terminate()
-    try:
-        proc.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        proc.kill()
+    kill_process_tree(proc)
     KIRBY_PATH.write_text(original, encoding="utf-8")
     if KIRBY_BACKUP.exists():
         KIRBY_BACKUP.unlink()
