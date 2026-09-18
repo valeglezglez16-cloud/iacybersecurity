@@ -82,6 +82,25 @@
   (FOUND + contenido confirmado) permite reclamar EXPOSICION CRITICA.
   `test_discovery.py` exige que TODO archivo de `_CRITICAL_FILES`
   tenga firma.
+- `attacks/recon_verify.py` — corroboración de los hallazgos del
+  recon, el equivalente de `verify.py` para rutas. "EXPOSICION
+  CRITICA: /web.config" es la afirmación más fuerte del informe y
+  descansaba en UNA sola petición. Ahora exige reproducirse N veces
+  y superar un control negativo — que aquí es una **ruta aleatoria**
+  a la que se aplica EL MISMO criterio: si el cuerpo de algo que no
+  existe también pasa la firma de `.env`, el servidor devuelve ese
+  contenido para todo. Además guarda EVIDENCIA (`evidence_for`), el
+  fragmento real anclado en la coincidencia de la firma, no los
+  primeros caracteres: en un `web.config` lo interesante está a
+  mitad del archivo.
+  Las fugas (`verify_leak`) solo miden reproducibilidad: no existe
+  "valor benigno de la misma forma" para una URL que provoca un
+  stack trace, y el veredicto deja constancia de que la prueba fue
+  parcial en vez de fingir que fue completa.
+  `run_recon(..., verify_findings=True, verify_reps=3)` por defecto.
+  La etiqueta EXPOSICION CRITICA y el score de exposición cuentan
+  SOLO lo corroborado; los refutados no se borran, quedan con su
+  veredicto.
 - `lab/recon_validation.py` — matriz de confusión del recon, el
   equivalente del arnés del Capítulo IV para un módulo que no tenía
   ground-truth. Levanta `tests/fixtures/control_target.py` en dos

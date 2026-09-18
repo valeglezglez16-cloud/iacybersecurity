@@ -30,7 +30,7 @@ from urllib.parse import urlparse
 
 import requests
 
-from attacks import discovery
+from attacks import discovery, recon_verify, verify
 from attacks.cve_map import match_cves
 from lab import target_policy
 
@@ -153,6 +153,9 @@ class ReconReport:
     unconfirmed: List[Dict[str, Any]] = field(default_factory=list)
     # Como responde el servidor a rutas inexistentes (ffuf -ac).
     calibration: Dict[str, Any] = field(default_factory=dict)
+    # Conteo por estado tras corroborar los hallazgos (vacio si no
+    # se verifico). Ver attacks/recon_verify.py.
+    verdicts: Dict[str, int] = field(default_factory=dict)
     robots_paths: List[str] = field(default_factory=list)
     info_leaks: List[Dict[str, Any]] = field(default_factory=list)
     waf: str = ""
@@ -334,7 +337,9 @@ def _exposure_score(sensitive: int, leaks: int, methods: int,
 def run_recon(base_url: str, timeout: float = 5.0,
               deep: bool = True,
               progress_cb=None,
-              authorized: bool = False) -> ReconReport:
+              authorized: bool = False,
+              verify_findings: bool = True,
+              verify_reps: int = 3) -> ReconReport:
     base = target_policy.normalize(base_url).rstrip("/")
     # RNF-02: hosts externos solo con autorizacion explicita de quien
     # llama (el dashboard la pide por casilla; la CLI, con --authorized).
@@ -494,10 +499,11 @@ def run_recon(base_url: str, timeout: float = 5.0,
             rep.paths_found.append(entrada)
 
             if v.critical_ready and raw in _CRITICAL_FILES:
+                # El hallazgo se registra, pero la etiqueta de EXPOSICION
+                # CRITICA se anade DESPUES de corroborarlo: es la
+                # afirmacion mas fuerte del informe y no puede
+                # descansar en una sola peticion.
                 rep.sensitive_exposed.append(entrada)
-                rep.findings.append(
-                    f"EXPOSICION CRITICA: /{raw} ({v.status}) — "
-                    f"{v.reason}")
             if raw in ("admin", "administrator", "login", "admin/login",
                        "wp-admin", "dashboard", "panel", "phpmyadmin"):
                 cuerpo = getattr(resp, "text", "") or ""
@@ -517,10 +523,9 @@ def run_recon(base_url: str, timeout: float = 5.0,
             er = sess.get(u, timeout=timeout)
             tag = _leak_in(er.text)
             if tag:
+                # El finding se anade tras corroborarlo (bloque 8b).
                 rep.info_leaks.append(
                     {"url": u, "type": tag, "status": er.status_code})
-                rep.findings.append(
-                    f"Fuga de informacion ({tag}) en {u}")
         except requests.RequestException:
             pass
     # dedup leaks por tipo
@@ -532,6 +537,50 @@ def run_recon(base_url: str, timeout: float = 5.0,
         seen.add(lk["type"])
         uniq.append(lk)
     rep.info_leaks = uniq
+
+    # ---- 8b. Corroborar los hallazgos antes de afirmarlos ----
+    # Una sola peticion no basta para poner "EXPOSICION CRITICA" en un
+    # informe. Se relanza cada hallazgo y, en las exposiciones, se manda
+    # ademas un control: una ruta ALEATORIA a la que se aplica el MISMO
+    # criterio. Si el cuerpo de una ruta inventada tambien pasa la firma
+    # del artefacto, el servidor devuelve ese contenido para todo.
+    if verify_findings and (rep.sensitive_exposed or rep.info_leaks):
+        _say(f"verificando {len(rep.sensitive_exposed)} exposicion(es) y "
+             f"{len(rep.info_leaks)} fuga(s)...")
+
+        def _fetch_path(path):
+            try:
+                return sess.get(f"{base}/{path}", timeout=timeout,
+                                allow_redirects=False)
+            except requests.RequestException:
+                return None
+
+        def _fetch_url(u):
+            try:
+                return sess.get(u, timeout=timeout)
+            except requests.RequestException:
+                return None
+
+        rep.verdicts = recon_verify.verify_findings(
+            _fetch_path, _fetch_url,
+            rep.sensitive_exposed, rep.info_leaks,
+            _leak_in, reps=verify_reps, progress=_say)
+
+        descartados = rep.verdicts.get(verify.REFUTED, 0)
+        if descartados:
+            _say(f"verificacion: {descartados} hallazgo(s) refutado(s)")
+
+    # Solo lo corroborado llega al listado de hallazgos. Los refutados NO
+    # se borran de sensitive_exposed/info_leaks: quedan con su veredicto
+    # para que se vea que se descartaron y por que.
+    for item in recon_verify.reportable(rep.sensitive_exposed):
+        raw = (item.get("path") or "").lstrip("/")
+        rep.findings.append(
+            f"EXPOSICION CRITICA: /{raw} ({item.get('status')}) — "
+            f"{item.get('motivo', '')}")
+    for lk in recon_verify.reportable(rep.info_leaks):
+        rep.findings.append(
+            f"Fuga de informacion ({lk.get('type')}) en {lk.get('url')}")
 
     # ---- 9. WAF detection (headers + pagina de bloqueo, NUNCA el HTML) ----
     _say("detectando WAF...")
@@ -580,8 +629,8 @@ def run_recon(base_url: str, timeout: float = 5.0,
 
     # ---- 11. Score de exposicion (0 seguro .. 100 muy expuesto) ----
     rep.exposure_score = _exposure_score(
-        sensitive=len(rep.sensitive_exposed),
-        leaks=len(rep.info_leaks),
+        sensitive=len(recon_verify.reportable(rep.sensitive_exposed)),
+        leaks=len(recon_verify.reportable(rep.info_leaks)),
         methods=len(rep.dangerous_methods),
         security_score=rep.security_score,
         cors_critical=rep.cors.get("verdict") == "wildcard-credentials",

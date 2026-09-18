@@ -206,7 +206,13 @@ def _render_report(rep: dict):
                 f"</div>", unsafe_allow_html=True)
 
     # --- Archivos sensibles expuestos (lo mas grave) ---
-    sens = rep.get("sensitive_exposed", [])
+    # Solo se muestran las exposiciones corroboradas. Las refutadas
+    # quedan mas abajo con su motivo: un informe que esconde lo que
+    # descarto no deja comprobar si esta filtrando de mas.
+    todas_sens = rep.get("sensitive_exposed", [])
+    sens = [x for x in todas_sens
+            if not x.get("verdict") or x["verdict"].get("reportable")]
+    refutadas = [x for x in todas_sens if x not in sens]
     if sens:
         st.markdown("##### Archivos sensibles EXPUESTOS")
         for s in sens:
@@ -310,6 +316,37 @@ def _render_report(rep: dict):
         with st.expander(f"Rutas declaradas en robots/sitemap "
                          f"({len(robots)})"):
             st.code("\n".join(robots), language="text")
+
+    # --- Evidencia de las exposiciones corroboradas ---
+    if sens:
+        with st.expander(f"Evidencia de las exposiciones ({len(sens)})"):
+            st.caption(
+                "Cada hallazgo se relanzo varias veces y se comparo con "
+                "una ruta aleatoria a la que se aplico el mismo criterio. "
+                "Si el control tambien hubiera pasado, el hallazgo se "
+                "habria descartado.")
+            for item in sens:
+                v = item.get("verdict") or {}
+                estado = v.get("status", "sin verificar")
+                st.markdown(
+                    f"**{item.get('path')}** · {estado} · "
+                    f"reproducido {v.get('payload_hits', '-')}/"
+                    f"{v.get('payload_attempts', '-')} · control "
+                    f"{v.get('control_hits', '-')}/"
+                    f"{v.get('control_attempts', '-')}")
+                if item.get("evidence"):
+                    st.code(item["evidence"], language="text")
+
+    if refutadas:
+        with st.expander(f"Exposiciones refutadas ({len(refutadas)})"):
+            st.caption(
+                "Respondieron algo en la primera peticion, pero no "
+                "superaron la verificacion. No se reportan.")
+            for item in refutadas:
+                v = item.get("verdict") or {}
+                st.markdown(f"**{item.get('path')}** · {v.get('status')}")
+                for r in v.get("reasons", []):
+                    st.caption(r)
 
     # --- CORS ---
     cors = rep.get("cors", {})

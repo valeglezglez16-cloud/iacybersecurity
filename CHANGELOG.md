@@ -37,6 +37,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
 - `attacks/discovery.py`: descubrimiento de rutas con auto-calibración
   (ffuf `-ac`), similitud de contenido, matcher compuesto y firmas por
   artefacto. Reemplaza el dir-busting por código de estado.
+- `attacks/recon_verify.py`: las exposiciones y fugas del recon se
+  corroboran antes de afirmarse (reproducibilidad + control con ruta
+  aleatoria) y se guarda la evidencia del cuerpo que lo prueba. La
+  etiqueta EXPOSICION CRITICA y el score de exposición cuentan solo
+  lo verificado.
 - `lab/recon_validation.py` y `tests/fixtures/control_target.py`:
   matriz de confusión del recon contra un objetivo de control con
   ground-truth conocido, en modo limpio y expuesto.

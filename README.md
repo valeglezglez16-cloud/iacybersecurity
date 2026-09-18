@@ -194,6 +194,18 @@ bits. Se normaliza fuera lo que varía (la ruta probada, números largos,
 hex) y se mide Jaccard, que es estable tanto en 20 palabras como en
 20.000.
 
+Y cada exposición se **corrobora** antes de afirmarse: se relanza tres
+veces y se compara con una ruta aleatoria a la que se aplica el mismo
+criterio. Si el cuerpo de algo que no existe también pasa la firma de
+`.env`, el servidor devuelve ese contenido para todo y el hallazgo se
+descarta. El informe guarda el fragmento real que lo prueba:
+
+```
+EXPOSICION CRITICA: /.env (200) — lineas CLAVE=valor
+   reproducido 3/3 · control 0/3
+   DB_HOST=10.0.0.5  DB_PASSWORD=sup3rs3cr3t0  STRIPE_API_KEY=sk_live_...
+```
+
 **Medición.** El recon no tenía ground-truth, así que se construyó uno:
 
 ```bash
