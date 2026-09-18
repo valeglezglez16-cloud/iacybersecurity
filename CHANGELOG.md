@@ -21,6 +21,29 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   (Principiante/Intermedio/Avanzado).
 - Fuzzer: pausa configurable entre requests y soporte de `robots.txt`
   (politeness).
+- Dispersión entre corridas en el arnés de validación: `Dispersion`,
+  `dispersion()` y `format_dispersion_markdown()` en `lab/metrics.py`;
+  `per_run_indicators()` y `dispersion()` en `ValidationReport`. Nueva
+  **Tabla 11** en el reporte Markdown y en `to_dict()`: desviación
+  típica, rango y coeficiente de variación por indicador. La Tabla 10
+  dice cuánto; la 11 dice si ese cuánto se repite.
+- Blindaje de falsos positivos en `recon`, `chains` y `fuzzer`: los
+  criterios de detección se extrajeron a funciones puras y quedaron
+  fijados en `test_recon_fp.py`, `test_chains_fp.py` y
+  `test_fuzzer_fp.py` (antes no tenían ningún test propio).
+- Tests de `_extract_json` (`ai_patcher`): la máquina de estados que
+  recorta el JSON del modelo no tenía cobertura, y al fallar hacía
+  caer al fallback del catálogo en silencio.
+- `attacks/verify.py`: corroboración de hallazgos para objetivos sin
+  ground-truth. Reproducibilidad (N repeticiones), **control negativo**
+  (el mismo campo con un valor benigno) y estabilidad del baseline.
+  Estados `CONFIRMED` / `PROBABLE` / `REFUTED` / `INCONCLUSIVE`.
+- `attacks/remediation.py`: guía de remediación accionable cuando no
+  hay código que parchear — qué cambiar, patrón correcto y cómo
+  verificar el cierre. Derivada del catálogo, sin duplicarlo.
+- `run_fuzzer(verify_findings=True, verify_reps=N)` y
+  `FuzzReport.reportable`; ambos expuestos en el tab Avanzado, con la
+  guía de remediación descargable en Markdown.
 
 ### Changed
 - Reducción de falsos positivos en `fuzzer`, `vectors/sql`,
@@ -28,7 +51,44 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   reflejo en contexto ejecutable, regex de leaks endurecidas).
 - Dashboard: las 12 pestañas se agrupan en 4 secciones (Operación,
   Análisis, Pentest, Config) con sub-pestañas.
+- CI: matriz `ubuntu-latest`/`windows-latest` x Python 3.11/3.13. La
+  lógica Windows-first de `lab/procutil.py` (reloader de Flask,
+  cp1252, `localhost` → `::1`) no se ejecutaba nunca en CI.
+- CI: gate de cobertura de 42 % a 59 %, siguiendo la cobertura real.
+  Un gate muy por debajo del estado actual no protegía nada.
+- CI: `mypy` corría con una configuración rota (`Source file found
+  twice`) y abortaba antes de comprobar nada — el paso «informativo»
+  llevaba tiempo sin dar señal. Con `--explicit-package-bases` ya
+  analiza: 30 errores en 10 archivos, pendientes de saldar.
+- CI y pre-commit: se retira `black`. Reformatearía 93 de 97 archivos,
+  así que nunca iba a pasar; un gate que no puede pasar es ruido.
+  `ruff` se mantiene como gate real de lint.
+- CI: nuevo smoke del arnés de validación (`--reps 1`) con el reporte
+  publicado como artifact. Antes la medición del Capítulo IV solo
+  corría a mano.
 
 ### Fixed
 - Regex de `filesystem-path-leak` en recon: exigía doble backslash y
   nunca matcheaba un stack trace real de Windows.
+- CORS en `recon`: se comparaba el `Access-Control-Allow-Origin` por
+  substring, así que `https://evil.example.com.sitio-propio.com` —un
+  dominio del propio sitio— contaba como reflexión del Origin. Ahora
+  se compara el host resuelto. Un wildcard sin `credentials` deja de
+  reportarse como crítico.
+- Cadenas de explotación: un HTTP 200 con el formulario de login de
+  `/admin` contiene la palabra "admin" y se reportaba como TAKEOVER
+  COMPLETO contra un objetivo bien protegido.
+- `fuzzer`: reimplementaba en versión laxa los criterios ya endurecidos
+  de `vectors/cmd` (eco HTML-escapado) y `vectors/redirect` (host por
+  substring). Ahora los importa en vez de duplicarlos.
+- **Eco URL-encodeado** en `vectors/cmd`: `_echo_variants` no cubría
+  `quote()` / `quote_plus()`, así que el payload devuelto dentro de un
+  href o del cuerpo de un redirect dejaba su propio token y contaba
+  como ejecución. Daba 37 Command Injection falsas en un endpoint que
+  solo respondía HTTP 308.
+- Los cuerpos **3xx** ya no se analizan en busca de ejecución ni de
+  reflexión: los escribe el framework e incluyen la URL pedida.
+- **XSS reflejado solo sobre HTML**: `/api/users` devolvía
+  `application/json` con el marcador almacenado de una petición
+  anterior. Ni era reflexión del parámetro, ni un `<` dentro de un
+  string JSON abre una etiqueta. Daba 37 XSS falsos.

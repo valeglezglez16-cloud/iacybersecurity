@@ -56,6 +56,31 @@
 - Estos 3 módulos son ADITIVOS e independientes de los 12 vectores y
   los fixes: NO afectan la regla atacar+reparar Kirby ni el ciclo
   12→0→12.
+- `attacks/verify.py` — corroboración de hallazgos. Contra los targets
+  del lab el ground-truth se conoce y un FP se ve en la matriz de
+  confusión; contra un host desplegado NO hay con qué contrastar, así
+  que un hallazgo es una afirmación hasta que se corrobora. `judge()`
+  es puro y decide sobre tres señales: reproducibilidad (N veces),
+  CONTROL NEGATIVO (el mismo campo con un valor benigno) y estabilidad
+  del baseline. El orden importa: **el control se evalúa primero**, un
+  hallazgo que se reproduce 3/3 pero cuyo control también dispara 3/3
+  no es reproducible, es un criterio que mide otra cosa. Estados:
+  `CONFIRMED` / `PROBABLE` / `REFUTED` / `INCONCLUSIVE`; solo los dos
+  primeros son `reportable`. `INCONCLUSIVE` ≠ `REFUTED`: no haber
+  podido medir no es haber descartado.
+- `attacks/remediation.py` — lo que reemplaza al parche cuando no hay
+  código fuente. `remediation_for(vuln)` traduce el nombre que reporta
+  el fuzzer a una clave del catálogo y devuelve qué cambiar, el patrón
+  correcto (ILUSTRATIVO: usa las variables del lab) y **cómo verificar
+  el cierre**, con la señal negativa concreta a observar. El catálogo
+  sigue siendo la fuente única: aquí no se duplica severidad, CVSS,
+  OWASP, CWE ni mitigaciones. `test_remediation.py` exige que TODA
+  vuln del catálogo tenga procedimiento de verificación.
+- `run_fuzzer(..., verify_findings=True, verify_reps=3)` corrobora cada
+  hallazgo AL FINAL, nunca durante el barrido (cuesta 2·reps peticiones
+  por hallazgo). Los refutados NO se borran: quedan en `findings` con
+  su veredicto para que se vea qué se descartó y por qué.
+  `FuzzReport.reportable` da la vista filtrada.
 - `lab/target_policy.py` — RNF-02, aplicado en el MOTOR, no solo en la
   UI. `check_lab_target()` (los 12 vectores: solo objetivo local, sin
   excepción) y `check(url, authorized=)` (recon/fuzzer/chains: host
@@ -153,11 +178,22 @@ Regla al ampliar un ataque: medir con `python -m lab.validation --full`.
 La matriz de confusión debe seguir dando **FP = 0**. Ampliar la
 detección sin esa comprobación es como se cuelan los falsos positivos.
 
+Esa medición cubre los 12 vectores contra los targets del lab. Para
+los módulos genéricos (recon/fuzzer/chains) NO hay ground-truth, así
+que la comprobación equivalente es correr el fuzzer con
+`verify_findings=True` contra el CMS vivo y revisar los refutados: si
+aparece un `REFUTED` por control negativo, el criterio está midiendo
+algo de la página. Resetear los datos del target antes (`POST
+/lab/reset`): con la base sucia, el estado de corridas anteriores
+contamina tanto la detección como la verificación.
+
 ## Criterios de exito: lecciones ya pagadas
 
-Cuatro criterios laxos marcaban como vulnerable a un objetivo
-correctamente parcheado. Están fijados en `tests/test_fp_criteria.py`;
-no relajarlos:
+Criterios laxos que marcaban como vulnerable a un objetivo
+correctamente parcheado. Los cuatro primeros están fijados en
+`tests/test_fp_criteria.py` (los 12 vectores); los cuatro siguientes
+en `test_recon_fp.py`, `test_chains_fp.py` y `test_fuzzer_fp.py`.
+No relajarlos:
 
 - **cmd** — el formulario re-pinta el payload HTML-escapado (`&` →
   `&amp;`), así que borrar solo la forma cruda dejaba el token del propio
@@ -171,6 +207,48 @@ no relajarlos:
 - **xss_reflected** — un payload URL-encodeado se refleja intacto porque
   no tiene `<` que escapar. Al enviar variantes de evasión hay que exigir
   el markup ORIGINAL en la respuesta.
+- **recon/CORS** — `"evil.example.com" in acao` matchea aunque el valor
+  sea `https://evil.example.com.sitio-propio.com`, que es un dominio del
+  sitio y no un eco del Origin. Hay que comparar el HOST resuelto contra
+  el Origin probado (`_cors_verdict`). Además, un wildcard SIN credentials
+  no se reporta: es la configuración normal de una API pública.
+- **chains/panel** — la página de login de `/admin` contiene la palabra
+  "admin", así que pedir `200 + "admin" in body` daba TAKEOVER COMPLETO
+  contra un objetivo BIEN protegido. `_is_admin_panel` exige marcadores de
+  panel SIN marcadores de login (un campo `type=password` descarta solo).
+- **fuzzer/cmd** — el fuzzer reimplementaba el criterio de `vectors/cmd`
+  en su versión laxa (borraba solo la forma cruda del eco). Ahora importa
+  `_echo_variants` del vector. No duplicar un criterio ya endurecido:
+  así fue como el fuzzer se quedó con la versión vieja.
+- **fuzzer/redirect** — mismo caso: usaba `"evil.example.com" in location`.
+  Ahora importa `_escapes_origin` de `vectors/redirect`.
+
+Tres más salieron de correr el fuzzer CON verificación contra el CMS
+vivo, que es un escenario distinto al del arnés: ahí el objetivo tiene
+estado acumulado y endpoints que no son HTML. Medido: **81 hallazgos →
+6**, 74 de ellos falsos, sin perder ninguna detección real. Fijadas en
+`tests/test_fp_deployed.py`:
+
+- **eco URL-encodeado** — `_echo_variants` cubría la forma cruda y la
+  HTML-escapada, pero no la URL-encodeada. Flask responde 308 a
+  `/download` y su cuerpo trae la URL pedida con el payload dentro
+  (`?q=127.0.0.1+%3B+echo+TOKEN`): el token del propio payload sobrevive
+  al borrado. Daba **37 Command Injection en un endpoint que solo
+  redirige**. Ahora se borran también `quote()` y `quote_plus()`.
+- **cuerpos 3xx** — los escribe el framework, no la aplicación, e
+  incluyen la URL pedida. Nunca son evidencia de ejecución ni de
+  reflexión (`_is_redirect`). El vector `redirect` es la única
+  excepción: ahí el 3xx ES el hallazgo.
+- **XSS solo sobre HTML** — `/api/users` devuelve `application/json` y
+  contenía el marcador porque una petición anterior registró un usuario
+  con ese nombre: ni era reflexión del parámetro, ni un `<` dentro de un
+  string JSON abre una etiqueta. Daba **37 XSS falsos**.
+  `_parsed_as_html` filtra por Content-Type; sin cabecera asume HTML
+  (conservador: mejor revisar de más que perder un hallazgo real).
+
+Las dos primeras nacen del mismo error: **leer como salida de la
+aplicación algo que no lo era**. Al añadir un criterio, preguntarse
+siempre quién escribió ese byte.
 
 ## Rendimiento: nunca usar `localhost` como target
 

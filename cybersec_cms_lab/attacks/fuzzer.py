@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 import time
+import uuid
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -30,6 +31,7 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 
+from attacks import verify
 from attacks._reflect import reflect_executable as _reflect_executable
 
 # Los criterios de cmd y redirect ya se endurecieron una vez para
@@ -67,6 +69,12 @@ _PT_WEAK = ("root:!", "[fonts]", "[extensions]", "[mci extensions]",
 _SSTI_PROBE = "{{8888*8888}}"
 _SSTI_EXPECT = "78996544"
 
+# Retardo por CTE recursivo. Constante de modulo porque lo usan dos
+# sitios: la deteccion y la verificacion posterior del hallazgo.
+_DELAY_PAYLOAD = ("1' AND 1=(SELECT count(*) FROM (WITH RECURSIVE "
+                  "r(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM r "
+                  "WHERE i<9000000) SELECT i FROM r))-- -")
+
 # Param mining: nombres de parametros comunes de alto valor. Un escaner
 # real prueba estos en CADA endpoint aunque no esten enlazados en el
 # HTML (params ocultos / no documentados).
@@ -96,6 +104,9 @@ class Finding:
     payload: str
     evidence: str
     technique: str
+    # Veredicto de corroboracion (attacks.verify). None = no se
+    # verifico. Campo nuevo al final por compatibilidad.
+    verdict: Optional[dict] = None
 
     def to_dict(self):
         from dataclasses import asdict
@@ -113,6 +124,8 @@ class FuzzReport:
     crawled_urls: List[str] = field(default_factory=list)
     errors: List[str] = field(default_factory=list)
     requests_skipped: int = 0   # omitidos por robots.txt
+    # Conteo por estado tras corroborar (vacio si no se verifico).
+    verdicts: Dict[str, int] = field(default_factory=dict)
 
     def to_dict(self):
         d = {"target": self.target, "timestamp": self.timestamp,
@@ -122,8 +135,22 @@ class FuzzReport:
              "requests_skipped": self.requests_skipped,
              "crawled_urls": self.crawled_urls,
              "errors": self.errors,
+             "verdicts": self.verdicts,
              "findings": [f.to_dict() for f in self.findings]}
         return d
+
+    @property
+    def reportable(self) -> List[Finding]:
+        """Hallazgos que deberian llegar al informe.
+
+        Sin verificacion son todos (no hay motivo para descartar
+        ninguno). Con verificacion, solo los que la superaron: un
+        hallazgo refutado por el control negativo no es un hallazgo.
+        """
+        if not self.verdicts:
+            return list(self.findings)
+        return [f for f in self.findings
+                if not f.verdict or f.verdict.get("reportable")]
 
 
 class _Ctx:
@@ -288,18 +315,51 @@ def _median(xs):
 # ensucia el reporte: acusa de vulnerable a un sitio ajeno.
 
 
-def _cmd_token_executed(text: str, payload: str) -> bool:
+def _parsed_as_html(resp) -> bool:
+    """True si el navegador parsearia la respuesta como HTML.
+
+    Un marcador con markup dentro de application/json no ejecuta nada:
+    el navegador no abre etiquetas dentro de un string JSON. Reclamar
+    XSS ahi es un falso positivo aunque el marcador vuelva intacto.
+
+    Sin Content-Type se asume HTML: es lo conservador — preferimos
+    revisar un hallazgo de mas que perder uno real.
+    """
+    ctype = ""
+    try:
+        ctype = (resp.headers.get("Content-Type") or "").lower()
+    except Exception:
+        return True
+    if not ctype:
+        return True
+    if "html" in ctype or "xml" in ctype:
+        return True
+    # json, javascript, plain, csv, imagenes, binarios...
+    return False
+
+
+def _is_redirect(status: int) -> bool:
+    """3xx: el cuerpo lo escribe el framework, no la aplicacion."""
+    return 300 <= int(status or 0) < 400
+
+
+def _cmd_token_executed(text: str, payload: str,
+                        token: str = "") -> bool:
     """True solo si el token aparece FUERA del eco del payload.
 
     El formulario re-pinta lo enviado y lo hace escapado (`&` vuelve
     como `&amp;`), asi que borrar unicamente la forma cruda dejaba el
     token del propio payload en la pagina y lo contabamos como
     ejecucion. Se borran todas las variantes del eco antes de buscar.
+
+    `token` permite usar un marcador distinto al del barrido: la
+    verificacion usa uno nuevo para que el estado previo del objetivo
+    no pueda darla por buena.
     """
     cleaned = text or ""
     for variant in _echo_variants(payload):
         cleaned = cleaned.replace(variant, "")
-    return _CMDTOK in cleaned
+    return (token or _CMDTOK) in cleaned
 
 
 def _boolean_divergence(len_true: int, len_false: int, len_base: int,
@@ -338,8 +398,9 @@ def _test_param(ctx: _Ctx, url: str, param: str,
     xss = f"<x{_MARK}>'\"`"
     u = _set_param(url, param, xss)
     r = ctx.get(u)
-    if r is not None and f"<x{_MARK}>" in r.text and _reflect_executable(
-            r.text, f"<x{_MARK}>"):
+    if (r is not None and not _is_redirect(r.status_code)
+            and _parsed_as_html(r) and f"<x{_MARK}>" in r.text
+            and _reflect_executable(r.text, f"<x{_MARK}>")):
         return Finding(url, param, "XSS Reflejado", "MEDIUM", xss,
                        f"payload reflejado sin escapar (<x{_MARK}>)",
                        "reflected-marker")
@@ -429,7 +490,11 @@ def _test_param(ctx: _Ctx, url: str, param: str,
     for sep in (";", "|", "&&", "`"):
         pl = f"127.0.0.1 {sep} echo {_CMDTOK}"
         r = ctx.get(_set_param(url, param, pl))
-        if r is not None and _cmd_token_executed(r.text, pl):
+        # El cuerpo de un 3xx lo genera el framework (incluye la URL
+        # pedida, con el payload dentro) y no la aplicacion: no puede
+        # ser evidencia de que se ejecuto nada.
+        if (r is not None and not _is_redirect(r.status_code)
+                and _cmd_token_executed(r.text, pl)):
             return Finding(url, param, "Command Injection", "CRITICAL",
                            pl, f"token {_CMDTOK} ejecutado",
                            "echo-token")
@@ -446,9 +511,7 @@ def _test_param(ctx: _Ctx, url: str, param: str,
                 ctx.get(_set_param(url, param, "1"))
                 base_samples.append(time.time() - t0)
             tb = _median(base_samples)
-            delay = ("1' AND 1=(SELECT count(*) FROM (WITH RECURSIVE "
-                     "r(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM r "
-                     "WHERE i<9000000) SELECT i FROM r))-- -")
+            delay = _DELAY_PAYLOAD
             inj_samples = []
             for _ in range(2):
                 t0 = time.time()
@@ -465,11 +528,148 @@ def _test_param(ctx: _Ctx, url: str, param: str,
     return None
 
 
+# ---------------------------------------------------------------
+# Verificacion de hallazgos (corroboracion)
+# ---------------------------------------------------------------
+# Contra los targets del lab el ground-truth se conoce, asi que un falso
+# positivo se ve en la matriz de confusion. Contra un host desplegado no
+# hay con que contrastar: un hallazgo es una AFIRMACION. Antes de
+# reportarlo se re-prueba N veces con el payload y N veces con un valor
+# benigno de la misma forma (ver attacks/verify.py). Si el control
+# tambien dispara, el criterio media algo propio de la pagina.
+#
+# Coste: 2 * reps peticiones POR HALLAZGO, y solo sobre hallazgos ya
+# detectados. Nunca durante el barrido.
+
+# Para estas dos tecnicas el `payload` del Finding es una etiqueta
+# legible, no un valor enviable: hay que traducirlo.
+_VERIFY_VALUE = {
+    "boolean-blind": "1' AND '1'='2",
+    "time-based": _DELAY_PAYLOAD,
+}
+
+
+def _nonce() -> str:
+    """Marcador irrepetible para una verificacion."""
+    return uuid.uuid4().hex[:8]
+
+
+def _verify_value_for(f: "Finding", nonce: str = "") -> str:
+    """Valor realmente enviable que reproduce ese hallazgo.
+
+    Para las tecnicas basadas en marcador se usa uno NUEVO en cada
+    verificacion. Reutilizar el marcador fijo del barrido hacia que el
+    estado previo del objetivo contaminara la prueba: si una peticion
+    anterior dejo el marcador almacenado (el CMS tiene XSS persistente),
+    la pagina lo devuelve aunque el parametro no lo refleje, y entonces
+    el control benigno tambien dispara. Medido contra el CMS del lab:
+    37 de 81 hallazgos refutados por esa contaminacion.
+    """
+    tech = f.technique
+    if nonce:
+        if tech == "reflected-marker":
+            return f"<x{nonce}>"
+        if tech == "echo-token":
+            return f"127.0.0.1 ; echo {nonce}"
+        if tech == "template-eval":
+            a, b = _ssti_operands(nonce)
+            return "{{" + f"{a}*{b}" + "}}"
+    return _VERIFY_VALUE.get(tech, f.payload)
+
+
+def _ssti_operands(nonce: str):
+    """Par de operandos derivado del nonce, estable para ese nonce.
+
+    El resultado aritmetico hace de marcador, asi que tiene que cambiar
+    entre verificaciones por la misma razon que el resto.
+    """
+    h = int(nonce[:6], 16)
+    a = 1000 + (h % 8000)
+    b = 1000 + ((h // 8000) % 8000)
+    return a, b
+
+
+def _probe_for(ctx, f: "Finding", base_text: str, natural: int,
+               nonce: str = ""):
+    """Devuelve `probe(valor) -> Optional[bool]` para ese hallazgo.
+
+    Re-aplica EXACTAMENTE el mismo criterio que lo detecto. Si se usara
+    uno mas laxo, la verificacion confirmaria cosas que la deteccion no
+    habria encontrado; si se usara uno mas estricto, refutaria hallazgos
+    validos.
+    """
+    tech = f.technique
+    marker = f"<x{nonce}>" if nonce else f"<x{_MARK}>"
+    cmd_token = nonce or _CMDTOK
+    ssti_expect = _SSTI_EXPECT
+    if nonce and tech == "template-eval":
+        a, b = _ssti_operands(nonce)
+        ssti_expect = str(a * b)
+    margin = max(120, natural * 4)
+
+    def probe(value):
+        if tech == "time-based":
+            t0 = time.time()
+            r = ctx.get(_set_param(f.url, f.param, value))
+            elapsed = time.time() - t0
+            if r is None:
+                return None
+            return elapsed > 2.0
+
+        r = ctx.get(_set_param(f.url, f.param, value))
+        if r is None:
+            return None
+        txt = r.text or ""
+
+        if tech == "reflected-marker":
+            if _is_redirect(r.status_code) or not _parsed_as_html(r):
+                return False
+            return marker in txt and _reflect_executable(txt, marker)
+        if tech == "template-eval":
+            return ssti_expect in txt and ssti_expect not in base_text
+        if tech == "error-based":
+            low, base_low = txt.lower(), (base_text or "").lower()
+            return any(sig in low and sig not in base_low
+                       for sig in _SQL_ERRORS)
+        if tech == "file-read":
+            if any(sig in txt for sig in _PT_STRONG):
+                return True
+            weak = [sig for sig in _PT_WEAK
+                    if sig in txt and sig not in base_text]
+            return len(weak) >= 2
+        if tech == "redirect":
+            if r.status_code not in (301, 302, 303, 307, 308):
+                return False
+            return bool(_escapes_origin(f.url, r.headers.get("Location", "")))
+        if tech == "echo-token":
+            if _is_redirect(r.status_code):
+                return False
+            return _cmd_token_executed(txt, value, token=cmd_token)
+        if tech == "boolean-blind":
+            return abs(len(txt) - len(base_text)) > margin
+        return None
+
+    return probe
+
+
+def verify_finding(ctx, f: "Finding", base_text: str = "",
+                   natural: int = 0, reps: int = 3):
+    """Corrobora un hallazgo y le adjunta el veredicto. Lo devuelve."""
+    nonce = _nonce()
+    probe = _probe_for(ctx, f, base_text, natural, nonce)
+    v = verify.corroborate(probe, _verify_value_for(f, nonce),
+                           technique=f.technique, reps=reps)
+    f.verdict = v.to_dict()
+    return v
+
+
 def run_fuzzer(base_url: str, timeout: float = 5.0,
                max_pages: int = 25, fast: bool = False,
                delay: float = 0.0, respect_robots: bool = False,
                progress_cb=None,
-               authorized: bool = False) -> FuzzReport:
+               authorized: bool = False,
+               verify_findings: bool = False,
+               verify_reps: int = 3) -> FuzzReport:
     base = target_policy.normalize(base_url).rstrip("/")
     # RNF-02: hosts externos solo con autorizacion explicita.
     target_policy.check(base, authorized=authorized, what="el fuzzer")
@@ -585,6 +785,30 @@ def run_fuzzer(base_url: str, timeout: float = 5.0,
                 seen_vuln.add(key)
                 rep.findings.append(f)
                 _say(f"  >> {f.vuln} en '{f.param}' ({f.technique})")
+
+    # ---- VERIFICACION: corroborar cada hallazgo antes de reportarlo ----
+    # Se hace al final, sobre hallazgos ya detectados, para no encarecer
+    # el barrido. Los refutados NO se borran: quedan con su veredicto
+    # para que se vea que se descartaron y por que.
+    if verify_findings and rep.findings:
+        _say(f"verificando {len(rep.findings)} hallazgos "
+             f"({verify_reps} repeticiones + control benigno)...")
+        veredictos = []
+        for f in rep.findings:
+            ep_key = f.url.split("?")[0]
+            base_text, natural = _ep_base.get(ep_key, ("", 0))
+            try:
+                v = verify_finding(ctx, f, base_text, natural, verify_reps)
+            except Exception as e:
+                rep.errors.append(f"verificando {f.url} {f.param}: {e}")
+                continue
+            veredictos.append(v)
+            _say(f"  {v.status}: {f.vuln} en '{f.param}'")
+        rep.verdicts = verify.summarize(veredictos)
+        descartados = rep.verdicts.get(verify.REFUTED, 0)
+        if descartados:
+            _say(f"verificacion: {descartados} hallazgo(s) refutado(s) "
+                 f"por el control negativo o por no reproducirse")
 
     # forms POST: probar inyeccion en el primer campo (PoC)
     for fm in forms:

@@ -34,7 +34,7 @@ jobs:
       # sube, nunca baja. Un gate muy por debajo del estado actual no
       # protege nada (se podria borrar un tercio de la suite sin romper CI).
       - name: Pytest (rápidos) + gate de cobertura
-        run: pytest --cov-fail-under=56
+        run: pytest --cov-fail-under=58
 
   lint:
     name: Lint / tipos / seguridad
@@ -46,19 +46,19 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Instalar herramientas
-        run: pip install ruff black mypy bandit
+        run: pip install ruff mypy bandit
       # Gates reales: ruff y bandit (severidad alta) ROMPEN el build.
       - name: ruff (gate)
         run: ruff check .
       - name: bandit (gate, severidad alta)
         run: bandit -q -r attacks lab ai_patcher dashboard -x tests --severity-level high
-      # Informativos: señalan pero no bloquean (se endurecen gradualmente).
-      - name: black (informativo)
-        continue-on-error: true
-        run: black --check .
+      # mypy informativo: señala pero no bloquea, hay ~30 errores por saldar.
+      # --explicit-package-bases es obligatorio: attacks/ y ai_patcher/ no
+      # tienen __init__.py, asi que sin el flag mypy aborta con "source file
+      # found twice" y NO comprueba nada. Estuvo asi hasta que se midio.
       - name: mypy (informativo)
         continue-on-error: true
-        run: mypy attacks lab ai_patcher
+        run: mypy --explicit-package-bases attacks lab ai_patcher
 
   e2e:
     # Solo Linux: los e2e mutan app.py y levantan servidores reales; correrlos
@@ -76,3 +76,15 @@ jobs:
         run: pip install -r requirements.txt
       - name: Pytest e2e (slow)
         run: pytest -m slow --no-cov
+      # Smoke del arnes del Capitulo IV: una repeticion sobre ambos
+      # targets. Sin esto la medicion solo corre cuando alguien se
+      # acuerda, y es el resultado central de la tesis.
+      - name: Validacion (smoke, 1 repeticion)
+        run: python -m lab.validation --reps 1
+      - name: Publicar reporte de validacion
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validacion
+          path: cybersec_cms_lab/reports/validacion_*
+          if-no-files-found: warn

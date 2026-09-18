@@ -13,7 +13,7 @@ Deteccion robusta sin falsos positivos:
 """
 import html
 import time
-from urllib.parse import unquote
+from urllib.parse import quote, quote_plus, unquote
 
 KEY = "cmd"
 SHARED_SESSION = False
@@ -42,6 +42,15 @@ def _echo_variants(payload: str) -> list:
     dejaba el token del propio payload en el texto y lo contabamos como
     ejecucion del servidor — un falso positivo que marcaba como
     vulnerable a un objetivo correctamente parcheado.
+
+    Tambien vuelve URL-ENCODEADO cuando aparece dentro de un href o en
+    el cuerpo que Flask genera para un redirect:
+
+        <a href="/download/?q=127.0.0.1+%3B+echo+TOKEN">
+
+    Ahi el token sobrevive a borrar la forma cruda y la HTML-escapada.
+    Medido contra el CMS del lab: 37 Command Injection "confirmadas" en
+    un endpoint que solo respondia 308.
     """
     raw = str(payload)
     variants = {
@@ -52,6 +61,10 @@ def _echo_variants(payload: str) -> list:
         html.escape(raw).replace("&#x27;", "'"),
         unquote(raw),
         html.escape(unquote(raw)),
+        quote(raw),                       # espacio -> %20,  ; -> %3B
+        quote_plus(raw),                  # espacio -> +
+        html.escape(quote(raw)),
+        html.escape(quote_plus(raw)),
     }
     # Las mas largas primero: borrar la forma completa antes que sus partes.
     return sorted((v for v in variants if v), key=len, reverse=True)

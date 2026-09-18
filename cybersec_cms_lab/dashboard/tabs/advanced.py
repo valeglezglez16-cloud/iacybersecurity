@@ -14,6 +14,7 @@ import streamlit as st
 
 from attacks.chains import run_all_chains
 from attacks.fuzzer import run_fuzzer
+from attacks.remediation import remediation_report
 from dashboard.components import severity_badge, tab_header
 from lab import target_policy
 
@@ -121,6 +122,18 @@ def render(ss):
             respect_robots = st.checkbox(
                 "Respetar robots.txt", value=False,
                 help="Omite las rutas Disallow del robots.txt del sitio.")
+        c6, c7 = st.columns(2)
+        with c6:
+            verify_findings = st.checkbox(
+                "Verificar hallazgos", value=True,
+                help="Re-prueba cada hallazgo N veces y lanza ademas un "
+                     "control benigno. Si el control tambien dispara, el "
+                     "criterio media algo de la pagina y el hallazgo se "
+                     "refuta. Cuesta 2xN peticiones por hallazgo.")
+        with c7:
+            verify_reps = st.number_input(
+                "Repeticiones de verificacion", 1, 10, 3, step=1,
+                disabled=not verify_findings)
         if go:
             log = st.empty()
             steps = []
@@ -137,20 +150,37 @@ def render(ss):
                                  fast=fast, delay=float(delay),
                                  respect_robots=respect_robots,
                                  progress_cb=_cb,
-                                 authorized=authorized)
+                                 authorized=authorized,
+                                 verify_findings=verify_findings,
+                                 verify_reps=int(verify_reps))
             ss["adv_fuzz"] = rep.to_dict()
             log.empty()
 
         rep = ss.get("adv_fuzz")
         if rep and rep.get("target") == target:
+            vd = rep.get("verdicts") or {}
+            todos = rep["findings"]
+            # Sin verificacion no hay motivo para descartar ninguno.
+            mostrados = [f for f in todos
+                         if not vd or not f.get("verdict")
+                         or f["verdict"].get("reportable")]
+            refutados = len(todos) - len(mostrados)
+
             m1, m2, m3, m4 = st.columns(4)
             m1.metric("Paginas", rep["pages_crawled"])
             m2.metric("Params probados", rep["params_tested"])
             m3.metric("Requests", rep["requests_sent"])
-            m4.metric("Hallazgos", len(rep["findings"]))
-            if rep["findings"]:
+            m4.metric("Hallazgos", len(mostrados),
+                      delta=(f"-{refutados} refutados" if refutados else None),
+                      delta_color="off")
+            if refutados:
+                st.caption(
+                    f"{refutados} hallazgo(s) no superaron la verificacion: "
+                    f"no se reprodujeron, o el control benigno disparo el "
+                    f"mismo criterio. Se excluyen del informe.")
+            if mostrados:
                 st.markdown("##### Vulnerabilidades encontradas")
-                for f in rep["findings"]:
+                for f in mostrados:
                     st.markdown(f"""
                     <div class='card'>
                       <div style='display:flex;justify-content:space-between;
@@ -167,13 +197,42 @@ def render(ss):
                            margin-top:4px;'>
                         {f['url']}<br/>payload: <code>{f['payload']}</code>
                         <br/>evidencia: {f['evidence']}
+                        {_verdict_line(f)}
                       </div>
                     </div>""", unsafe_allow_html=True)
             else:
                 st.success("Sin vulnerabilidades detectadas por el "
                            "fuzzer en la superficie crawleada.")
+            if mostrados:
+                md = remediation_report([f["vuln"] for f in mostrados],
+                                        target=target)
+                with st.expander("Guia de remediacion"):
+                    st.caption(
+                        "Contra un host desplegado no hay codigo que "
+                        "parchear: esto es lo que hay que cambiar y como "
+                        "comprobar que quedo cerrado.")
+                    st.markdown(md)
+                    st.download_button(
+                        "Descargar guia (Markdown)", md,
+                        file_name="remediacion.md", mime="text/markdown")
+
             if rep.get("crawled_urls"):
                 with st.expander(
                         f"URLs crawleadas ({len(rep['crawled_urls'])})"):
                     st.code("\n".join(rep["crawled_urls"]),
                             language="text")
+
+
+def _verdict_line(f: dict) -> str:
+    """Linea con el veredicto de corroboracion, si el hallazgo se verifico."""
+    v = f.get("verdict")
+    if not v:
+        return ""
+    color = {"CONFIRMED": "var(--success)", "PROBABLE": "var(--warning)"}.get(
+        v.get("status"), "var(--txt-dim)")
+    return (
+        f"<br/><span style='color:{color};'>{v.get('status')}</span>"
+        f" <span style='color:var(--txt-dim);'>"
+        f"· reproducido {v.get('payload_hits')}/{v.get('payload_attempts')}"
+        f" · control {v.get('control_hits')}/{v.get('control_attempts')}"
+        f"</span>")

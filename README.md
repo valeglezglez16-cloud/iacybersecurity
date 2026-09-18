@@ -114,6 +114,79 @@ objetivo local.
 
 ---
 
+## Auditar un host desplegado
+
+Los 12 vectores solo corren contra el objetivo local: sus parches son
+texto literal de `cms/app.py`, así que no pueden aplicarse a otro
+código. Contra un sitio desplegado el ciclo es distinto —
+**atacar → corroborar → remediar**, sin parche automático:
+
+```bash
+python -m attacks.fuzzer https://midominio.com --authorized
+python -m attacks.recon  https://midominio.com --authorized
+```
+
+Hosts externos exigen autorización explícita (`--authorized` en CLI, la
+casilla en el tab Avanzado). Sin ella, `lab/target_policy.py` rechaza el
+objetivo en el motor, no solo en la UI.
+
+### Por qué hace falta corroborar
+
+Contra los targets del lab el ground-truth se conoce (12 vulnerabilidades
+antes, 0 después), así que un falso positivo aparece en la matriz de
+confusión. Contra un host desplegado **no hay con qué contrastar**: un
+hallazgo es una afirmación hasta que se corrobora. `attacks/verify.py`
+lo hace con tres señales:
+
+| Señal | Qué prueba |
+|---|---|
+| **Reproducibilidad** | El mismo payload, N veces. 1 de 3 no es una vulnerabilidad: es una página inestable. |
+| **Control negativo** | El mismo campo con un valor **benigno**. Si el control también dispara, el criterio mide algo propio de la página, no la inyección. |
+| **Estabilidad del baseline** | Dos peticiones idénticas. Si la página ya cambia sola, cualquier criterio por diferencias baja de confianza. |
+
+El control se evalúa **primero**: un hallazgo que se reproduce 3/3 pero
+cuyo control también dispara 3/3 no es reproducible, es un criterio roto.
+
+Estados: `CONFIRMED`, `PROBABLE`, `REFUTED`, `INCONCLUSIVE`. Solo los dos
+primeros se reportan. `INCONCLUSIVE` no es `REFUTED`: no haber podido
+medir no es haber descartado.
+
+```python
+from attacks.fuzzer import run_fuzzer
+rep = run_fuzzer(url, authorized=True, verify_findings=True, verify_reps=3)
+rep.findings     # todos, con su veredicto
+rep.reportable   # solo los que superaron la verificación
+rep.verdicts     # {"CONFIRMED": 6, "REFUTED": 0, ...}
+```
+
+Efecto medido contra el CMS del lab, con datos reseteados:
+
+| | Hallazgos | Reportables | Falsos |
+|---|---:|---:|---:|
+| Antes | 81 | 44 | **74** |
+| Después | 6 | 6 | **0** |
+
+Sin perder ninguna detección real: `/search?q` y `/preview?template`
+siguen dando XSS; `/fetch?url` resultó ser JSON con un HTTP 500, que no
+es XSS. Los tres criterios que lo causaban están fijados en
+`tests/test_fp_deployed.py`.
+
+### Remediación
+
+Sin código fuente no hay parche, así que el entregable es una guía:
+
+```python
+from attacks.remediation import remediation_report
+print(remediation_report([f.vuln for f in rep.reportable], target=url))
+```
+
+Por vulnerabilidad da qué cambiar, el patrón correcto (ilustrativo: usa
+las variables del lab) y **cómo verificar el cierre**, con la señal
+negativa concreta a observar. El tab Avanzado la muestra y permite
+descargarla en Markdown.
+
+---
+
 ## Quick start
 
 ```bash
@@ -179,6 +252,14 @@ Ataque y verificación se reportan por separado: detectar termina en
 cuanto un payload pega, mientras que verificar el cierre obliga a
 agotar todos los payloads del vector para poder afirmar que ninguno
 funciona.
+
+La **Tabla 11** recalcula cada indicador por corrida individual (target
+x repetición) y lo resume con su desviación típica muestral, su rango y
+su coeficiente de variación. La Tabla 10 dice *cuánto*; la 11 dice si
+ese cuánto **se repite**: una media del 100 % con sigma = 0 sobre N
+corridas es la evidencia de que el resultado no fue suerte. Con una
+sola repetición la desviación no está definida y se reporta 0.0, pero
+el indicador no se marca como estable.
 
 > El arnés y los e2e modifican `app.py` mientras corren y lo restauran
 > al terminar. No los lances en paralelo entre sí ni junto con `pytest`.
