@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Horario de Clases | CETI Río Santiago - Desarrollo de Software</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- SQL.js for SQLite in browser -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+    <style>
+        :root {
+            --bg-dark: #0b0f19;
+            --bg-card: rgba(18, 26, 43, 0.75);
+            --bg-card-hover: rgba(28, 39, 64, 0.85);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --border-glow: rgba(56, 189, 248, 0.3);
+            
+            --primary: #38bdf8;
+            --primary-glow: rgba(56, 189, 248, 0.25);
+            --secondary: #818cf8;
+            --accent-green: #34d399;
+            --accent-purple: #c084fc;
+            --accent-amber: #fbbf24;
+            --accent-rose: #f43f5e;
+            
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+            
+            --font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(56, 189, 248, 0.08) 0px, transparent 50%),
+                radial-gradient(at 100% 0%, rgba(192, 132, 252, 0.08) 0px, transparent 50%),
+                radial-gradient(at 50% 100%, rgba(52, 211, 153, 0.05) 0px, transparent 50%);
+            background-attachment: fixed;
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            min-height: 100vh;
+            line-height: 1.5;
+            padding-bottom: 60px;
+        }
+
+        /* Container */
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 24px;
+        }
+
+        /* Top Header */
+        header {
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(11, 15, 25, 0.8);
+            backdrop-filter: blur(16px);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-inner {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 18px 0;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .brand-icon {
+            width: 46px;
+            height: 46px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            color: #0b0f19;
+            box-shadow: 0 0 20px var(--primary-glow);
+        }
+
+        .brand-text h1 {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            background: linear-gradient(90deg, #fff, #94a3b8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .brand-text p {
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        .student-badge {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            padding: 8px 16px;
+            border-radius: 99px;
+            font-size: 13px;
+        }
+
+        .student-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent-purple), var(--secondary));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            color: #fff;
+            font-size: 13px;
+        }
+
+        /* Hero Banner */
+        .hero {
+            margin: 28px 0;
+            background: linear-gradient(135deg, rgba(30, 41, 59, 0.5), rgba(15, 23, 42, 0.7));
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 24px 32px;
+            backdrop-filter: blur(12px);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background: linear-gradient(to bottom, var(--primary), var(--secondary));
+        }
+
+        .hero-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 24px;
+            align-items: center;
+        }
+
+        .hero-title h2 {
+            font-size: 26px;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 6px;
+        }
+
+        .hero-title p {
+            color: var(--text-muted);
+            font-size: 14px;
+        }
+
+        .hero-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 14px;
+        }
+
+        .tag {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-color);
+            padding: 4px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .tag i {
+            color: var(--primary);
+        }
+
+        /* Quick Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+        }
+
+        .stat-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            transition: all 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--border-glow);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+        }
+
+        .stat-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+
+        .stat-icon.blue { background: rgba(56, 189, 248, 0.12); color: var(--primary); }
+        .stat-icon.purple { background: rgba(192, 132, 252, 0.12); color: var(--accent-purple); }
+        .stat-icon.green { background: rgba(52, 211, 153, 0.12); color: var(--accent-green); }
+        .stat-icon.amber { background: rgba(251, 191, 36, 0.12); color: var(--accent-amber); }
+
+        .stat-info h3 {
+            font-size: 22px;
+            font-weight: 700;
+            color: #fff;
+            line-height: 1.1;
+        }
+
+        .stat-info p {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        /* Section Tabs Header */
+        .nav-tabs {
+            display: flex;
+            gap: 12px;
+            margin: 32px 0 24px 0;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 12px;
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-size: 15px;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: all 0.2s ease;
+        }
+
+        .tab-btn:hover {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .tab-btn.active {
+            color: #0b0f19;
+            background: var(--primary);
+            box-shadow: 0 0 15px var(--primary-glow);
+        }
+
+        /* Tab Contents */
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Schedule Controls */
+        .schedule-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 12px 20px;
+        }
+
+        .day-pills {
+            display: flex;
+            gap: 8px;
+        }
+
+        .day-pill {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid transparent;
+            color: var(--text-muted);
+            padding: 6px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .day-pill:hover {
+            border-color: var(--border-color);
+            color: #fff;
+        }
+
+        .day-pill.active {
+            background: rgba(56, 189, 248, 0.15);
+            border-color: var(--primary);
+            color: var(--primary);
+            font-weight: 600;
+        }
+
+        /* Timetable Grid View */
+        .timetable-container {
+            overflow-x: auto;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+        }
+
+        .timetable {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 900px;
+        }
+
+        .timetable th, .timetable td {
+            padding: 14px 16px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+            border-right: 1px solid var(--border-color);
+        }
+
+        .timetable th {
+            background: rgba(15, 23, 42, 0.9);
+            color: var(--text-muted);
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            font-weight: 600;
+        }
+
+        .timetable tr:last-child td {
+            border-bottom: none;
+        }
+
+        .timetable td:last-child, .timetable th:last-child {
+            border-right: none;
+        }
+
+        .time-col {
+            font-family: var(--font-mono);
+            font-size: 13px;
+            color: var(--primary);
+            font-weight: 600;
+            white-space: nowrap;
+            width: 110px;
+            background: rgba(15, 23, 42, 0.5);
+        }
+
+        /* Subject Slot Cards */
+        .slot-card {
+            background: rgba(30, 41, 59, 0.6);
+            border-left: 4px solid var(--primary);
+            border-radius: 8px;
+            padding: 10px 12px;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .slot-card:hover {
+            transform: scale(1.02);
+            background: rgba(47, 63, 94, 0.8);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            z-index: 2;
+        }
+
+        .slot-card.lab {
+            border-left-color: var(--accent-purple);
+            background: rgba(192, 132, 252, 0.06);
+        }
+
+        .slot-card.aula {
+            border-left-color: var(--accent-green);
+            background: rgba(52, 211, 153, 0.06);
+        }
+
+        .slot-card .subject-name {
+            font-weight: 600;
+            font-size: 13px;
+            color: #fff;
+            margin-bottom: 4px;
+            line-height: 1.3;
+        }
+
+        .slot-card .meta-info {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 6px;
+        }
+
+        .room-badge {
+            background: rgba(255, 255, 255, 0.08);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: var(--font-mono);
+        }
+
+        /* Subject Directory Cards */
+        .subjects-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+            gap: 20px;
+        }
+
+        .materia-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: all 0.3s ease;
+        }
+
+        .materia-card:hover {
+            border-color: var(--border-glow);
+            transform: translateY(-4px);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+        }
+
+        .materia-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 12px;
+        }
+
+        .materia-code {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--primary);
+            background: rgba(56, 189, 248, 0.1);
+            border: 1px solid rgba(56, 189, 248, 0.2);
+            padding: 3px 8px;
+            border-radius: 6px;
+        }
+
+        .rio-badge {
+            font-size: 11px;
+            padding: 3px 10px;
+            border-radius: 99px;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .rio-badge.active {
+            background: rgba(52, 211, 153, 0.15);
+            color: var(--accent-green);
+            border: 1px solid rgba(52, 211, 153, 0.3);
+        }
+
+        .rio-badge.inactive {
+            background: rgba(148, 163, 184, 0.1);
+            color: var(--text-dim);
+        }
+
+        .materia-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 8px;
+        }
+
+        .docente-name {
+            font-size: 13px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .ponderacion-bar {
+            margin-top: 12px;
+        }
+
+        .ponderacion-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+
+        .progress-multi {
+            height: 6px;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 99px;
+            overflow: hidden;
+            display: flex;
+        }
+
+        .progress-seg {
+            height: 100%;
+        }
+
+        .p1 { background: var(--primary); width: 20%; }
+        .p2 { background: var(--secondary); width: 35%; }
+        .p3 { background: var(--accent-purple); width: 45%; }
+
+        /* SQL Console Panel */
+        .sql-panel {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+        }
+
+        .sql-presets {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .preset-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            padding: 6px 14px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .preset-btn:hover {
+            border-color: var(--primary);
+            color: #fff;
+            background: rgba(56, 189, 248, 0.1);
+        }
+
+        .editor-container {
+            position: relative;
+            margin-bottom: 16px;
+        }
+
+        textarea.sql-input {
+            width: 100%;
+            height: 120px;
+            background: rgba(11, 15, 25, 0.9);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 14px 16px;
+            color: var(--primary);
+            font-family: var(--font-mono);
+            font-size: 14px;
+            outline: none;
+            resize: vertical;
+            transition: border-color 0.2s;
+        }
+
+        textarea.sql-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 15px var(--primary-glow);
+        }
+
+        .run-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .btn-run {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            border: none;
+            color: #0b0f19;
+            padding: 10px 24px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-family: inherit;
+            font-size: 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s;
+            box-shadow: 0 4px 15px var(--primary-glow);
+        }
+
+        .btn-run:hover {
+            transform: translateY(-1px);
+            filter: brightness(1.1);
+        }
+
+        /* SQL Result Table */
+        .result-container {
+            overflow-x: auto;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            background: rgba(11, 15, 25, 0.6);
+            max-height: 450px;
+            overflow-y: auto;
+        }
+
+        .sql-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .sql-table th {
+            position: sticky;
+            top: 0;
+            background: rgba(15, 23, 42, 0.95);
+            color: var(--primary);
+            font-family: var(--font-mono);
+            padding: 12px 14px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+            font-weight: 600;
+        }
+
+        .sql-table td {
+            padding: 10px 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            color: var(--text-main);
+        }
+
+        .sql-table tr:hover td {
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .status-msg {
+            font-size: 13px;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .hero-grid { grid-template-columns: 1fr; }
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        @media (max-width: 640px) {
+            .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+            .stats-grid { grid-template-columns: 1fr; }
+            .subjects-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <header>
+        <div class="container header-inner">
+            <div class="brand">
+                <div class="brand-icon">
+                    <i class="fa-solid fa-graduation-cap"></i>
+                </div>
+                <div class="brand-text">
+                    <h1>CETI Plantel Río Santiago</h1>
+                    <p>Desarrollo de Software • 8º Semestre (T-8E1)</p>
+                </div>
+            </div>
+            <div class="student-badge">
+                <div class="student-avatar">IG</div>
+                <div>
+                    <strong style="color: #fff; display: block;">GONZALEZ GONZALEZ ISRAEL V.</strong>
+                    <span style="color: var(--text-muted); font-size: 11px;">Reg. 22300023 • AGO-DIC 2026</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+        
+        <!-- Hero Summary -->
+        <div class="hero">
+            <div class="hero-grid">
+                <div>
+                    <div class="hero-title">
+                        <h2>Horario Oficial de Clases • Semestre 8</h2>
+                        <p>Gestión académica local y consultas en base de datos relational MySQL / SQLite.</p>
+                    </div>
+                    <div class="hero-tags">
+                        <span class="tag"><i class="fa-solid fa-building"></i> Plantel Río Santiago</span>
+                        <span class="tag"><i class="fa-solid fa-clock"></i> Turno Matutino</span>
+                        <span class="tag"><i class="fa-solid fa-database"></i> BD: horario_clases</span>
+                        <span class="tag"><i class="fa-solid fa-laptop-code"></i> 36 Horas / Semana</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Stats -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-icon blue"><i class="fa-solid fa-book-bookmark"></i></div>
+                <div class="stat-info">
+                    <h3>9</h3>
+                    <p>Materias Inscritas</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon purple"><i class="fa-solid fa-chalkboard-user"></i></div>
+                <div class="stat-info">
+                    <h3>36</h3>
+                    <p>Sesiones Semanales</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon green"><i class="fa-solid fa-wifi"></i></div>
+                <div class="stat-info">
+                    <h3>6</h3>
+                    <p>Con Río Virtual</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon amber"><i class="fa-solid fa-flask"></i></div>
+                <div class="stat-info">
+                    <h3>23</h3>
+                    <p>Horas en Lab. Cómputo</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="nav-tabs">
+            <button class="tab-btn active" onclick="switchTab('tab-schedule', this)">
+                <i class="fa-solid fa-calendar-days"></i> Horario Semanal
+            </button>
+            <button class="tab-btn" onclick="switchTab('tab-subjects', this)">
+                <i class="fa-solid fa-layer-group"></i> Directorio de Materias
+            </button>
+            <button class="tab-btn" onclick="switchTab('tab-sql', this)">
+                <i class="fa-solid fa-terminal"></i> Consola SQL Interactiva
+            </button>
+        </div>
+
+        <!-- TAB 1: SCHEDULE VIEW -->
+        <div id="tab-schedule" class="tab-content active">
+            <div class="schedule-controls">
+                <div class="day-pills" id="dayPills">
+                    <button class="day-pill active" onclick="filterDay('Todos', this)">Todos los Días</button>
+                    <button class="day-pill" onclick="filterDay('Lunes', this)">Lunes</button>
+                    <button class="day-pill" onclick="filterDay('Martes', this)">Martes</button>
+                    <button class="day-pill" onclick="filterDay('Miercoles', this)">Miércoles</button>
+                    <button class="day-pill" onclick="filterDay('Jueves', this)">Jueves</button>
+                    <button class="day-pill" onclick="filterDay('Viernes', this)">Viernes</button>
+                </div>
+                <div style="font-size: 13px; color: var(--text-muted);">
+                    <i class="fa-solid fa-circle" style="color: var(--accent-purple); font-size: 10px;"></i> Lab. Cómputo &nbsp;
+                    <i class="fa-solid fa-circle" style="color: var(--accent-green); font-size: 10px;"></i> Aula Teórica
+                </div>
+            </div>
+
+            <div class="timetable-container">
+                <table class="timetable">
+                    <thead>
+                        <tr>
+                            <th style="width: 110px;">Hora</th>
+                            <th>Lunes</th>
+                            <th>Martes</th>
+                            <th>Miércoles</th>
+                            <th>Jueves</th>
+                            <th>Viernes</th>
+                        </tr>
+                    </thead>
+                    <tbody id="timetableBody">
+                        <!-- Dynamic rendered grid -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- TAB 2: SUBJECTS DIRECTORY -->
+        <div id="tab-subjects" class="tab-content">
+            <div class="subjects-grid" id="subjectsGrid">
+                <!-- Dynamic subject cards -->
+            </div>
+        </div>
+
+        <!-- TAB 3: SQL CONSOLE -->
+        <div id="tab-sql" class="tab-content">
+            <div class="sql-panel">
+                <h3 style="margin-bottom: 12px; color: #fff; font-size: 18px;">
+                    <i class="fa-solid fa-database" style="color: var(--primary);"></i> Consultas SQL en Tiempo Real
+                </h3>
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+                    Ejecuta consultas de prueba predefinidas o escribe tus propias instrucciones SQL sobre la base de datos local SQLite.
+                </p>
+
+                <div class="sql-presets">
+                    <button class="preset-btn" onclick="loadQuery(1)">1) Todas las Materias</button>
+                    <button class="preset-btn" onclick="loadQuery(2)">2) Horario Completo</button>
+                    <button class="preset-btn" onclick="loadQuery(3)">3) Horas por Materia</button>
+                    <button class="preset-btn" onclick="loadQuery(4)">4) ¿Qué toca el Lunes?</button>
+                    <button class="preset-btn" onclick="loadQuery(5)">5) Con Río Virtual</button>
+                </div>
+
+                <div class="editor-container">
+                    <textarea id="sqlInput" class="sql-input" placeholder="Escribe tu consulta SQL aquí..."></textarea>
+                </div>
+
+                <div class="run-bar">
+                    <button class="btn-run" onclick="executeSQL()">
+                        <i class="fa-solid fa-play"></i> Ejecutar Consulta
+                    </button>
+                    <div id="statusMsg" class="status-msg">Base de datos lista.</div>
+                </div>
+
+                <div class="result-container" id="resultContainer">
+                    <table class="sql-table" id="resultTable">
+                        <!-- Results -->
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Application Script -->
+    <script>
+        // Database dataset in memory
+        const materiasData = [
+            { clave: '18MPEDS0831', materia: 'PROGRAMACIÓN AVANZADA II', docente: 'MARTINEZ RANGEL PEDRO ULISES', grupo: 'T-8E1', p1: 20, p2: 35, p3: 45, rio: '233bMCLDS0802_B26' },
+            { clave: '18MPEDS0832', materia: 'PROGRAMACIÓN WEB II', docente: 'PINTO GARCIA MONSERRAT', grupo: 'T-8E1', p1: 20, p2: 35, p3: 45, rio: '18MPEDS0832_26B' },
+            { clave: '18MPEDS0833', materia: 'SEGURIDAD EN SOFTWARE', docente: 'DIAZ RODRIGUEZ MARIA LUISA', grupo: 'T-8E1', p1: 20, p2: 35, p3: 45, rio: '18MPEDS0833_26B' },
+            { clave: '18MPEDS0834', materia: 'SISTEMAS MULTIMEDIA', docente: 'DIAZ MORENO ERIKA', grupo: 'T-8E1', p1: 20, p2: 35, p3: 45, rio: '18MPEDS0834_26B' },
+            { clave: '18MPEDS0835', materia: 'SEGURIDAD EN INFRAESTRUCTURA DE TI', docente: 'HERNANDEZ VELAZQUEZ JUAN CARLOS', grupo: 'T-8E1', p1: 20, p2: 35, p3: 45, rio: null },
+            { clave: '18MPEDS0836', materia: 'SISTEMAS INTELIGENTES', docente: 'BRAVO LOPEZ RAMON', grupo: 'T-8E1', p1: 20, p2: 35, p3: 45, rio: 'SI_2018_26B' },
+            { clave: '18MPEDS0837', materia: 'PROYECTO INTEGRADOR DE DESARROLLO DE SW II', docente: 'RODRIGUEZ ALVAREZ PEDRO', grupo: 'T-8E1', p1: 20, p2: 35, p3: 45, rio: 'Proyecto 2_26B' },
+            { clave: '18MDEMCC0833', materia: 'EMPRENDIMIENTO II', docente: 'RIVAS ALFARO MARIA GABRIELA', grupo: 'T-8E', p1: 20, p2: 35, p3: 45, rio: null },
+            { clave: 'TUT201', materia: 'ORIENTACION Y TUTORIA', docente: 'MARTINEZ RANGEL PEDRO ULISES', grupo: 'T-8E1', p1: 20, p2: 35, p3: 45, rio: null }
+        ];
+
+        const horariosData = [
+            // Lunes
+            { clave: '18MPEDS0836', dia: 'Lunes', inicio: '08:20', fin: '09:10', ed: 'A', salon: 'A206 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0836', dia: 'Lunes', inicio: '09:10', fin: '10:00', ed: 'A', salon: 'A206 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0832', dia: 'Lunes', inicio: '10:50', fin: '11:40', ed: 'A', salon: 'A206 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0834', dia: 'Lunes', inicio: '11:40', fin: '12:30', ed: 'A', salon: 'A206 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0834', dia: 'Lunes', inicio: '12:30', fin: '13:20', ed: 'A', salon: 'A206 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0837', dia: 'Lunes', inicio: '13:20', fin: '14:10', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MPEDS0835', dia: 'Lunes', inicio: '14:10', fin: '15:00', ed: 'C', salon: 'C206 - AULA' },
+            // Martes
+            { clave: '18MDEMCC0833', dia: 'Martes', inicio: '07:30', fin: '08:20', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MDEMCC0833', dia: 'Martes', inicio: '08:20', fin: '09:10', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MDEMCC0833', dia: 'Martes', inicio: '09:10', fin: '10:00', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MPEDS0832', dia: 'Martes', inicio: '10:50', fin: '11:40', ed: 'A', salon: 'A206 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0837', dia: 'Martes', inicio: '11:40', fin: '12:30', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MPEDS0837', dia: 'Martes', inicio: '12:30', fin: '13:20', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MPEDS0833', dia: 'Martes', inicio: '13:20', fin: '14:10', ed: 'A', salon: 'A106 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0833', dia: 'Martes', inicio: '14:10', fin: '15:00', ed: 'A', salon: 'A106 - LAB CÓMPUTO' },
+            // Miércoles
+            { clave: '18MDEMCC0833', dia: 'Miercoles', inicio: '07:30', fin: '08:20', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MDEMCC0833', dia: 'Miercoles', inicio: '08:20', fin: '09:10', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MDEMCC0833', dia: 'Miercoles', inicio: '09:10', fin: '10:00', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MPEDS0832', dia: 'Miercoles', inicio: '10:50', fin: '11:40', ed: 'A', salon: 'A106 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0831', dia: 'Miercoles', inicio: '12:30', fin: '13:20', ed: 'A', salon: 'A206 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0831', dia: 'Miercoles', inicio: '13:20', fin: '14:10', ed: 'A', salon: 'A206 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0834', dia: 'Miercoles', inicio: '14:10', fin: '15:00', ed: 'C', salon: 'C209 - LAB CÓMPUTO' },
+            // Jueves
+            { clave: '18MPEDS0837', dia: 'Jueves', inicio: '07:30', fin: '08:20', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MPEDS0837', dia: 'Jueves', inicio: '08:20', fin: '09:10', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MPEDS0831', dia: 'Jueves', inicio: '09:10', fin: '10:00', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MPEDS0833', dia: 'Jueves', inicio: '10:50', fin: '11:40', ed: 'C', salon: 'C208 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0832', dia: 'Jueves', inicio: '11:40', fin: '12:30', ed: 'A', salon: 'A106 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0832', dia: 'Jueves', inicio: '12:30', fin: '13:20', ed: 'A', salon: 'A106 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0836', dia: 'Jueves', inicio: '13:20', fin: '14:10', ed: 'C', salon: 'C208 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0836', dia: 'Jueves', inicio: '14:10', fin: '15:00', ed: 'C', salon: 'C208 - LAB CÓMPUTO' },
+            // Viernes
+            { clave: '18MPEDS0831', dia: 'Viernes', inicio: '09:10', fin: '10:00', ed: 'A', salon: 'A106 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0831', dia: 'Viernes', inicio: '10:00', fin: '10:50', ed: 'A', salon: 'A106 - LAB CÓMPUTO' },
+            { clave: '18MPEDS0834', dia: 'Viernes', inicio: '11:40', fin: '12:30', ed: 'A', salon: 'A205 - LAB CÓMPUTO' },
+            { clave: 'TUT201',      dia: 'Viernes', inicio: '12:30', fin: '13:20', ed: 'C', salon: 'C109 - AULA' },
+            { clave: '18MPEDS0835', dia: 'Viernes', inicio: '13:20', fin: '14:10', ed: 'C', salon: 'C206 - AULA' },
+            { clave: '18MPEDS0835', dia: 'Viernes', inicio: '14:10', fin: '15:00', ed: 'C', salon: 'C206 - AULA' }
+        ];
+
+        let db = null;
+
+        // Init SQL.js Database in Browser
+        async function initDatabase() {
+            try {
+                const SQL = await initSqlJs({
+                    locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/${file}`
+                });
+                db = new SQL.Database();
+                
+                db.run(`
+                    CREATE TABLE materias (
+                        clave VARCHAR(20) PRIMARY KEY,
+                        materia VARCHAR(150),
+                        docente VARCHAR(100),
+                        grupo VARCHAR(10),
+                        "1_parcial" DECIMAL(5,2),
+                        "2_parcial" DECIMAL(5,2),
+                        "3_parcial" DECIMAL(5,2),
+                        rio_virtual VARCHAR(100)
+                    );
+                    CREATE TABLE horarios (
+                        id_horario INTEGER PRIMARY KEY AUTOINCREMENT,
+                        clave VARCHAR(20),
+                        dia TEXT,
+                        hora_inicio TIME,
+                        hora_fin TIME,
+                        edificio CHAR(1),
+                        salon VARCHAR(60)
+                    );
+                    CREATE VIEW v_horario_completo AS
+                    SELECT h.dia, h.hora_inicio, h.hora_fin, m.materia, m.docente, m.clave, m.grupo, h.edificio, h.salon,
+                           m."1_parcial" || '/' || m."2_parcial" || '/' || m."3_parcial" AS ponderacion,
+                           m.rio_virtual
+                    FROM horarios h JOIN materias m ON m.clave = h.clave;
+                `);
+
+                materiasData.forEach(m => {
+                    db.run(`INSERT INTO materias VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, 
+                        [m.clave, m.materia, m.docente, m.grupo, m.p1, m.p2, m.p3, m.rio]);
+                });
+
+                horariosData.forEach(h => {
+                    db.run(`INSERT INTO horarios (clave, dia, hora_inicio, hora_fin, edificio, salon) VALUES (?, ?, ?, ?, ?, ?)`,
+                        [h.clave, h.dia, h.inicio, h.fin, h.ed, h.salon]);
+                });
+
+                document.getElementById('statusMsg').innerText = "Base de datos local en memoria lista (SQLite 3.x)";
+                loadQuery(1);
+            } catch (err) {
+                console.error("SQL Init error:", err);
+                document.getElementById('statusMsg').innerText = "Error cargando motor SQL: " + err.message;
+            }
+        }
+
+        // Tab Switcher
+        function switchTab(tabId, el) {
+            document.querySelectorAll('.tab-content').forEach(tc => tc.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            
+            document.getElementById(tabId).classList.add('active');
+            el.classList.add('active');
+        }
+
+        // Render Timetable
+        function renderTimetable(selectedDay = 'Todos') {
+            const tbody = document.getElementById('timetableBody');
+            tbody.innerHTML = '';
+
+            const timeSlots = [
+                '07:30 - 08:20', '08:20 - 09:10', '09:10 - 10:00',
+                '10:50 - 11:40', '11:40 - 12:30', '12:30 - 13:20',
+                '13:20 - 14:10', '14:10 - 15:00'
+            ];
+
+            const days = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes'];
+
+            timeSlots.forEach(slot => {
+                const [start, end] = slot.split(' - ');
+                const tr = document.createElement('tr');
+                
+                // Time column
+                const tdTime = document.createElement('td');
+                tdTime.className = 'time-col';
+                tdTime.innerText = slot;
+                tr.appendChild(tdTime);
+
+                days.forEach(day => {
+                    const td = document.createElement('td');
+                    if (selectedDay !== 'Todos' && selectedDay !== day) {
+                        td.style.opacity = '0.2';
+                    }
+
+                    const session = horariosData.find(h => h.dia === day && h.inicio === start);
+                    if (session) {
+                        const mat = materiasData.find(m => m.clave === session.clave);
+                        const isLab = session.salon.includes('LABORATORIO') || session.salon.includes('LAB');
+                        
+                        td.innerHTML = `
+                            <div class="slot-card ${isLab ? 'lab' : 'aula'}">
+                                <div class="subject-name">${mat ? mat.materia : session.clave}</div>
+                                <div class="meta-info">
+                                    <span><i class="fa-solid fa-user-tile"></i> ${mat ? mat.docente.split(' ')[0] : ''}</span>
+                                    <span class="room-badge">${session.salon.split('-')[0].trim()}</span>
+                                </div>
+                            </div>
+                        `;
+                    }
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+        }
+
+        function filterDay(day, el) {
+            document.querySelectorAll('.day-pill').forEach(p => p.classList.remove('active'));
+            el.classList.add('active');
+            renderTimetable(day);
+        }
+
+        // Render Subjects Cards
+        function renderSubjects() {
+            const grid = document.getElementById('subjectsGrid');
+            grid.innerHTML = '';
+
+            materiasData.forEach(m => {
+                const totalSesiones = horariosData.filter(h => h.clave === m.clave).length;
+                const card = document.createElement('div');
+                card.className = 'materia-card';
+                card.innerHTML = `
+                    <div>
+                        <div class="materia-header">
+                            <span class="materia-code">${m.clave}</span>
+                            <span class="rio-badge ${m.rio ? 'active' : 'inactive'}">
+                                <i class="fa-solid fa-globe"></i> ${m.rio ? 'Río Virtual' : 'Sin Aula Virtual'}
+                            </span>
+                        </div>
+                        <h4 class="materia-title">${m.materia}</h4>
+                        <div class="docente-name">
+                            <i class="fa-solid fa-chalkboard-user" style="color: var(--primary);"></i> ${m.docente}
+                        </div>
+                    </div>
+                    <div>
+                        <div style="font-size: 12px; color: var(--text-muted); display: flex; justify-content: space-between; margin-top: 10px;">
+                            <span>Grupo: <strong>${m.grupo}</strong></span>
+                            <span>Sesiones: <strong>${totalSesiones}/semana</strong></span>
+                        </div>
+                        <div class="ponderacion-bar">
+                            <div class="ponderacion-labels">
+                                <span>Ponderación</span>
+                                <span>20% / 35% / 45%</span>
+                            </div>
+                            <div class="progress-multi">
+                                <div class="progress-seg p1" title="1er Parcial 20%"></div>
+                                <div class="progress-seg p2" title="2do Parcial 35%"></div>
+                                <div class="progress-seg p3" title="3er Parcial 45%"></div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        // Preset SQL Queries
+        const presets = {
+            1: "SELECT * FROM materias;",
+            2: "SELECT * FROM v_horario_completo ORDER BY CASE dia WHEN 'Lunes' THEN 1 WHEN 'Martes' THEN 2 WHEN 'Miercoles' THEN 3 WHEN 'Jueves' THEN 4 WHEN 'Viernes' THEN 5 END, hora_inicio;",
+            3: "SELECT m.materia, COUNT(*) AS sesiones FROM materias m JOIN horarios h ON h.clave = m.clave GROUP BY m.clave, m.materia ORDER BY sesiones DESC;",
+            4: "SELECT hora_inicio, hora_fin, materia, docente, salon FROM v_horario_completo WHERE dia = 'Lunes' ORDER BY hora_inicio;",
+            5: "SELECT materia, clave, rio_virtual FROM materias WHERE rio_virtual IS NOT NULL;"
+        };
+
+        function loadQuery(num) {
+            document.getElementById('sqlInput').value = presets[num];
+            executeSQL();
+        }
+
+        function executeSQL() {
+            if (!db) return;
+            const sql = document.getElementById('sqlInput').value.trim();
+            const table = document.getElementById('resultTable');
+            const statusMsg = document.getElementById('statusMsg');
+            table.innerHTML = '';
+
+            try {
+                const res = db.exec(sql);
+                if (res.length === 0) {
+                    statusMsg.innerText = "Consulta ejecutada correctamente (0 filas devueltas).";
+                    return;
+                }
+
+                const columns = res[0].columns;
+                const values = res[0].values;
+
+                // Header
+                let thHtml = '<tr>' + columns.map(c => `<th>${c}</th>`).join('') + '</tr>';
+                table.innerHTML = thHtml;
+
+                // Rows
+                values.forEach(row => {
+                    let trHtml = '<tr>' + row.map(v => `<td>${v !== null ? v : '<i style="color:var(--text-dim)">NULL</i>'}</td>`).join('') + '</tr>';
+                    table.innerHTML += trHtml;
+                });
+
+                statusMsg.innerText = `Éxito: ${values.length} fila(s) devuelta(s).`;
+            } catch (err) {
+                statusMsg.innerText = "Error SQL: " + err.message;
+            }
+        }
+
+        // Initialize on Load
+        window.addEventListener('DOMContentLoaded', () => {
+            renderTimetable();
+            renderSubjects();
+            initDatabase();
+        });
+    </script>
+</body>
+</html>
