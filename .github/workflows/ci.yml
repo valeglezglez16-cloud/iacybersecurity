@@ -81,10 +81,16 @@ jobs:
       # acuerda, y es el resultado central de la tesis.
       - name: Validacion (smoke, 1 repeticion)
         run: python -m lab.validation --reps 1
+      # Matriz de confusion del recon contra el objetivo de control.
+      # Sale con codigo 1 si aparece cualquier falso positivo.
+      - name: Validacion del recon (FP = 0)
+        run: python -m lab.recon_validation
       - name: Publicar reporte de validacion
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: validacion
-          path: cybersec_cms_lab/reports/validacion_*
+          path: |
+            cybersec_cms_lab/reports/validacion_*
+            cybersec_cms_lab/reports/recon_*
           if-no-files-found: warn

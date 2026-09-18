@@ -56,6 +56,40 @@
 - Estos 3 módulos son ADITIVOS e independientes de los 12 vectores y
   los fixes: NO afectan la regla atacar+reparar Kirby ni el ciclo
   12→0→12.
+- `attacks/discovery.py` — descubrimiento de rutas sin falsos
+  positivos. El dir-busting ingenuo ("si no es 404, existe") era la
+  mayor fuente de FP del proyecto: **94 falsos** contra un SPA con
+  ruta catch-all. Cuatro técnicas, tomadas de las herramientas del
+  sector:
+  · `calibrate()` pide rutas ALEATORIAS y aprende la respuesta de
+    "no encontrado" de ESE servidor (ffuf `-ac`).
+  · `fingerprint()` + `similar()` comparan contenido, no tamaño.
+    **No usar simhash**: medido, dos páginas de error idénticas salvo
+    la ruta daban hamming = 8 sobre 64 bits, muy por encima del
+    umbral 3 de feroxbuster, que asume páginas grandes. Se normaliza
+    fuera la ruta probada, los números largos y el hex, y se mide
+    Jaccard (estable a cualquier longitud).
+  · `classify_path()` es un matcher compuesto (nuclei
+    `matchers-condition: and`): NO-es-404 Y status de existencia Y,
+    si la ruta tiene firma, que el contenido la cumpla.
+  · `_SIGNATURES` valida el CUERPO del artefacto: un `.env` real
+    tiene `CLAVE=valor`, `.git/HEAD` empieza por `ref: refs/`. Si el
+    cuerpo es HTML es la página de la app, no el archivo.
+  Regla: la firma es puerta EXTRA, no requisito universal. Una ruta
+  sin firma que difiere de la calibración EXISTE (`FOUND`, con
+  `content_verified=False`); exigir firma a todo tiraba `/debug` y
+  `/api/users`, que son hallazgos reales. Solo `critical_ready`
+  (FOUND + contenido confirmado) permite reclamar EXPOSICION CRITICA.
+  `test_discovery.py` exige que TODO archivo de `_CRITICAL_FILES`
+  tenga firma.
+- `lab/recon_validation.py` — matriz de confusión del recon, el
+  equivalente del arnés del Capítulo IV para un módulo que no tenía
+  ground-truth. Levanta `tests/fixtures/control_target.py` en dos
+  modos: LIMPIO (no expone nada → todo hallazgo es FP) y `--exposed`
+  (sirve .env, .git/HEAD, backup.sql reales → lo que falte es FN).
+  Hacen falta los dos: un recon que no reporte nada tendría FP = 0 y
+  sería inútil. CLI: `python -m lab.recon_validation`. Medido:
+  TP=9, FP=0, FN=0, TN=109.
 - `attacks/verify.py` — corroboración de hallazgos. Contra los targets
   del lab el ground-truth se conoce y un FP se ve en la matriz de
   confusión; contra un host desplegado NO hay con qué contrastar, así
@@ -178,6 +212,10 @@ Regla al ampliar un ataque: medir con `python -m lab.validation --full`.
 La matriz de confusión debe seguir dando **FP = 0**. Ampliar la
 detección sin esa comprobación es como se cuelan los falsos positivos.
 
+Para el RECON la comprobación es `python -m lab.recon_validation`, que
+sí tiene ground-truth propio (el objetivo de control). **FP debe seguir
+dando 0 y FN también**: medir solo FP premia a un escáner ciego.
+
 Esa medición cubre los 12 vectores contra los targets del lab. Para
 los módulos genéricos (recon/fuzzer/chains) NO hay ground-truth, así
 que la comprobación equivalente es correr el fuzzer con
@@ -249,6 +287,17 @@ estado acumulado y endpoints que no son HTML. Medido: **81 hallazgos →
 Las dos primeras nacen del mismo error: **leer como salida de la
 aplicación algo que no lo era**. Al añadir un criterio, preguntarse
 siempre quién escribió ese byte.
+
+Y una más, la mayor de todas, en el recon. Fijada en
+`tests/test_discovery.py` y `tests/test_e2e_recon_fp.py`:
+
+- **dir-busting sin calibrar** — `_probe_path` contaba cualquier
+  200/301/302/401/403 como "existe". Contra un SPA con ruta catch-all
+  las 40 entradas de la wordlist "existían" y los 13 archivos críticos
+  salían como EXPOSICION CRITICA. Medido contra el objetivo de control:
+  **94 falsos positivos → 0**, sin perder detección real. Nunca
+  concluir de un código de estado: hay que calibrar primero contra
+  rutas aleatorias y después exigir contenido.
 
 ## Rendimiento: nunca usar `localhost` como target
 

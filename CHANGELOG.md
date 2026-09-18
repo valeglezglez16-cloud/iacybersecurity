@@ -34,6 +34,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
 - Tests de `_extract_json` (`ai_patcher`): la máquina de estados que
   recorta el JSON del modelo no tenía cobertura, y al fallar hacía
   caer al fallback del catálogo en silencio.
+- `attacks/discovery.py`: descubrimiento de rutas con auto-calibración
+  (ffuf `-ac`), similitud de contenido, matcher compuesto y firmas por
+  artefacto. Reemplaza el dir-busting por código de estado.
+- `lab/recon_validation.py` y `tests/fixtures/control_target.py`:
+  matriz de confusión del recon contra un objetivo de control con
+  ground-truth conocido, en modo limpio y expuesto.
+- Recon: la pestaña muestra la calibración y las rutas descartadas con
+  su motivo, para poder auditar si filtra de más.
 - `attacks/verify.py`: corroboración de hallazgos para objetivos sin
   ground-truth. Reproducibilidad (N repeticiones), **control negativo**
   (el mismo campo con un valor benigno) y estabilidad del baseline.
@@ -88,6 +96,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   solo respondía HTTP 308.
 - Los cuerpos **3xx** ya no se analizan en busca de ejecución ni de
   reflexión: los escribe el framework e incluyen la URL pedida.
+- **Dir-busting sin calibrar** en `recon`: contaba cualquier
+  200/301/302/401/403 como "existe". Contra un SPA con ruta catch-all
+  las 40 entradas de la wordlist "existían" y los 13 archivos críticos
+  salían como EXPOSICION CRITICA. Medido contra el objetivo de control:
+  **94 falsos positivos → 0**, sin perder detección real.
 - **XSS reflejado solo sobre HTML**: `/api/users` devolvía
   `application/json` con el marcador almacenado de una petición
   anterior. Ni era reflexión del parámetro, ni un `<` dentro de un

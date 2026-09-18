@@ -171,6 +171,51 @@ siguen dando XSS; `/fetch?url` resultó ser JSON con un HTTP 500, que no
 es XSS. Los tres criterios que lo causaban están fijados en
 `tests/test_fp_deployed.py`.
 
+### Recon: por qué no inventa hallazgos
+
+El dir-busting ingenuo —"si no es 404, existe"— es la mayor fuente de
+falsos positivos de cualquier escáner. Contra un SPA servido con
+`try_files $uri /index.html`, **cada** ruta devuelve HTTP 200.
+
+`attacks/discovery.py` aplica cuatro técnicas tomadas de las
+herramientas del sector:
+
+| Técnica | Referencia | Qué resuelve |
+|---|---|---|
+| Auto-calibración con rutas aleatorias | [ffuf `-ac`](https://github.com/ffuf/ffuf/issues/353) | Aprende la respuesta de "no encontrado" de *ese* servidor |
+| Similitud de contenido | [feroxbuster](https://epi052.github.io/feroxbuster-docs/docs/examples/filter-similar/) | La página catch-all aunque cambie de tamaño |
+| Matcher compuesto (AND) | [nuclei](https://github.com/projectdiscovery/nuclei-templates/wiki/How-to-Write-Unique-Matchers-in-Nuclei-Templates) | Nunca concluir por el código de estado solo |
+| Firma de contenido del artefacto | nuclei templates | Un `.env` real tiene `CLAVE=valor`, no HTML |
+
+Sobre la similitud hay un detalle medido: feroxbuster usa simhash con
+distancia de Hamming ≤ 3, pero ese umbral asume páginas grandes. Aquí
+dos páginas de error idénticas salvo la ruta daban hamming = 8 sobre 64
+bits. Se normaliza fuera lo que varía (la ruta probada, números largos,
+hex) y se mide Jaccard, que es estable tanto en 20 palabras como en
+20.000.
+
+**Medición.** El recon no tenía ground-truth, así que se construyó uno:
+
+```bash
+python -m lab.recon_validation
+```
+
+Levanta `tests/fixtures/control_target.py` —un SPA con catch-all que
+además repite la ruta pedida y menciona "admin" y "API_KEY"— en dos
+modos: limpio (no expone nada) y `--exposed` (sirve `.env`, `.git/HEAD`,
+`backup.sql` reales).
+
+| | Realmente expuesto | Realmente ausente |
+|---|---|---|
+| reporta | TP = 9 | **FP = 0** |
+| no reporta | FN = 0 | TN = 109 |
+
+Antes de calibrar: **94 falsos positivos** contra el objetivo limpio.
+Hacen falta los dos modos: un recon que no reportara nada tendría FP = 0
+y sería inútil.
+
+---
+
 ### Remediación
 
 Sin código fuente no hay parche, así que el entregable es una guía:

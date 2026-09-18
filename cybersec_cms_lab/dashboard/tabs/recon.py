@@ -258,6 +258,21 @@ def _render_report(rep: dict):
                     f"SameSite={c['samesite']}</span>",
                     unsafe_allow_html=True)
 
+    # --- Calibracion: como responde el servidor a lo que no existe ---
+    cal = rep.get("calibration") or {}
+    if cal.get("samples"):
+        estados = ", ".join(str(x) for x in cal.get("statuses", []))
+        if cal.get("catch_all"):
+            st.caption(
+                f"Calibracion: el servidor responde **{estados}** a rutas "
+                f"inexistentes (catch-all). Los hallazgos se filtran "
+                f"comparando el contenido, no el codigo de estado — sin "
+                f"esto toda la wordlist saldria como 'encontrada'.")
+        else:
+            st.caption(
+                f"Calibracion: el servidor responde {estados} a rutas "
+                f"inexistentes ({cal['samples']} muestras aleatorias).")
+
     # --- Paths descubiertos + robots ---
     paths = rep.get("paths_found", [])
     if paths:
@@ -266,10 +281,30 @@ def _render_report(rep: dict):
                 cls = ("success" if 200 <= pf["status"] < 300
                        else "warning" if 300 <= pf["status"] < 400
                        else "danger")
+                verificado = pf.get("contenido_verificado")
+                sello = (" · contenido confirmado" if verificado
+                         else " · existe")
                 st.markdown(
                     f"<span class='chip {cls}'>{pf['path']} · "
-                    f"{pf['status']} · {pf['size']}B</span>",
+                    f"{pf['status']} · {pf['size']}B{sello}</span>",
                     unsafe_allow_html=True)
+                if pf.get("motivo"):
+                    st.caption(pf["motivo"])
+
+    # --- Rutas descartadas: por que NO se reportan ---
+    # Se muestran a proposito. Un informe que solo ensena lo que
+    # encontro no deja comprobar si esta filtrando de mas.
+    descartadas = rep.get("unconfirmed", [])
+    if descartadas:
+        with st.expander(f"Descartadas por contenido ({len(descartadas)})"):
+            st.caption(
+                "Respondieron algo, pero el cuerpo no corresponde al "
+                "artefacto buscado. Reportarlas seria un falso positivo.")
+            for pf in descartadas:
+                st.markdown(
+                    f"<span class='chip'>{pf['path']} · {pf['status']}</span>",
+                    unsafe_allow_html=True)
+                st.caption(pf.get("motivo", ""))
     robots = rep.get("robots_paths", [])
     if robots:
         with st.expander(f"Rutas declaradas en robots/sitemap "

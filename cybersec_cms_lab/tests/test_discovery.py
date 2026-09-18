@@ -1,0 +1,320 @@
+"""Descubrimiento de rutas: la logica anti-falsos-positivos, sin red.
+
+El dir-busting ingenuo —"si no es 404, existe"— daba 94 falsos
+positivos contra el objetivo de control (un SPA con ruta catch-all).
+Cada regla que lo cerro se fija aqui.
+
+La medicion end-to-end vive en `python -m lab.recon_validation`.
+"""
+import pytest
+
+from attacks.discovery import (
+    FOUND,
+    NOT_FOUND,
+    PROTECTED,
+    UNCONFIRMED,
+    Calibration,
+    calibrate,
+    classify_path,
+    content_confirms,
+    fingerprint,
+    looks_like_admin_panel,
+    looks_like_html,
+    looks_like_not_found,
+    normalize_body,
+    signature_for,
+    similar,
+    similarity,
+    summarize,
+)
+from attacks.recon import _CRITICAL_FILES
+
+SPA = ("<!DOCTYPE html><html><head><title>Tienda</title></head>"
+       "<body><nav>Inicio Productos</nav><h1>Bienvenido</h1>"
+       "<p>La ruta {ruta} no existe. Configura tu admin y tu API_KEY.</p>"
+       "<footer>Tienda 2026</footer></body></html>")
+
+
+class _Resp:
+    def __init__(self, text="", status=200, ctype="text/html", location=None):
+        self.text = text
+        self.status_code = status
+        self.headers = {"Content-Type": ctype}
+        if location:
+            self.headers["Location"] = location
+
+
+def _spa(ruta):
+    return _Resp(SPA.format(ruta=ruta))
+
+
+# ---------------------------------------------------------------
+# Huella: normalizar lo que varia entre peticiones equivalentes
+# ---------------------------------------------------------------
+def test_normalize_quita_la_ruta_probada():
+    """La pagina de error repite la ruta pedida, asi que sin quitarla
+    dos errores equivalentes parecen paginas distintas."""
+    limpio = normalize_body("no existe: /abc123xyz", "abc123xyz")
+    assert "abc123xyz" not in limpio
+
+
+def test_normalize_quita_numeros_largos_y_hex():
+    """Timestamps y tokens CSRF cambian en cada peticion."""
+    limpio = normalize_body("id=1758231044 token=a3f9c2e81b4d")
+    assert "1758231044" not in limpio
+    assert "a3f9c2e81b4d" not in limpio
+
+
+def test_dos_paginas_de_error_son_la_misma():
+    a = fingerprint(SPA.format(ruta="/abc123def"), "abc123def")
+    b = fingerprint(SPA.format(ruta="/xyz789ghi"), "xyz789ghi")
+    assert similarity(a, b) == 1.0
+    assert similar(a, b)
+
+
+def test_la_pagina_real_difiere_de_la_de_error():
+    """Comparten cabecera, menu y pie, pero no son la misma pagina.
+    Si el umbral las fusionara, el recon se volveria ciego."""
+    err = fingerprint(SPA.format(ruta="/nada"))
+    real = fingerprint("<!DOCTYPE html><html><head><title>Tienda</title>"
+                       "</head><body><nav>Inicio Productos</nav>"
+                       "<h1>Panel de control</h1><table>"
+                       "<tr><td>Pedidos pendientes</td><td>42</td></tr>"
+                       "</table><footer>Tienda 2026</footer></body></html>")
+    assert not similar(err, real)
+
+
+def test_un_archivo_no_se_parece_a_la_pagina_de_error():
+    err = fingerprint(SPA.format(ruta="/env"))
+    env = fingerprint("DB_PASSWORD=x\nAPI_KEY=y\n")
+    assert similarity(err, env) < 0.2
+
+
+def test_similitud_de_cuerpos_vacios():
+    assert similarity(fingerprint(""), fingerprint("")) == 1.0
+
+
+# ---------------------------------------------------------------
+# Calibracion
+# ---------------------------------------------------------------
+def test_calibra_servidor_sano():
+    cal = calibrate(lambda p: _Resp("no encontrado", status=404), samples=3)
+    assert cal.samples == 3
+    assert cal.statuses == {404}
+    assert cal.catch_all is False
+
+
+def test_calibra_servidor_con_catch_all():
+    cal = calibrate(lambda p: _spa(p), samples=3)
+    assert cal.statuses == {200}
+    assert cal.catch_all is True
+
+
+def test_calibracion_usa_rutas_distintas_cada_vez():
+    vistas = []
+    calibrate(lambda p: (vistas.append(p), _Resp("x"))[1], samples=4)
+    assert len(set(vistas)) == 4
+
+
+def test_calibracion_tolera_fallos_de_red():
+    cal = calibrate(lambda p: None, samples=3)
+    assert cal.samples == 0
+    assert cal.catch_all is False
+
+
+def test_to_dict_es_serializable():
+    import json
+    cal = calibrate(lambda p: _spa(p), samples=2)
+    json.dumps(cal.to_dict())      # los frozenset no deben filtrarse
+
+
+# ---------------------------------------------------------------
+# Deteccion del "no encontrado"
+# ---------------------------------------------------------------
+def test_404_siempre_es_no_encontrado():
+    assert looks_like_not_found(_Resp("x", status=404), Calibration()) is True
+
+
+def test_catch_all_se_reconoce_por_contenido():
+    """El caso que daba 94 falsos positivos: 200 para todo."""
+    cal = calibrate(lambda p: _spa(p), samples=3)
+    assert looks_like_not_found(_spa("/admin"), cal, probe="admin") is True
+    assert looks_like_not_found(_spa("/.env"), cal, probe=".env") is True
+
+
+def test_contenido_distinto_no_es_no_encontrado():
+    cal = calibrate(lambda p: _spa(p), samples=3)
+    real = _Resp("DB_PASSWORD=secreto\nAPI_KEY=abc\n", ctype="text/plain")
+    assert looks_like_not_found(real, cal, probe=".env") is False
+
+
+def test_redireccion_siempre_al_mismo_sitio_es_no_encontrado():
+    cal = calibrate(
+        lambda p: _Resp("", status=302, location="/inicio"), samples=3)
+    resp = _Resp("", status=302, location="/inicio")
+    assert looks_like_not_found(resp, cal, probe="admin") is True
+
+
+def test_sin_calibracion_no_se_adivina():
+    """Sin muestras no hay con que comparar: no se afirma nada."""
+    assert looks_like_not_found(_Resp("x", status=200), Calibration()) is False
+
+
+# ---------------------------------------------------------------
+# Firmas de contenido
+# ---------------------------------------------------------------
+def test_env_con_html_no_es_un_env():
+    """El corazon del problema: 200 + HTML no es el archivo."""
+    ok, motivo = content_confirms(".env", SPA.format(ruta="/.env"))
+    assert ok is False
+    assert "HTML" in motivo
+
+
+def test_env_real_se_confirma():
+    ok, motivo = content_confirms(".env", "DB_PASSWORD=x\nAPI_KEY=y\n")
+    assert ok is True and "CLAVE=valor" in motivo
+
+
+def test_git_head_exige_el_formato_de_git():
+    assert content_confirms(".git/HEAD", "ref: refs/heads/main")[0] is True
+    assert content_confirms(".git/HEAD", "cualquier texto")[0] is False
+
+
+def test_git_config_exige_secciones():
+    assert content_confirms(".git/config", "[core]\n\tbare = false")[0] is True
+
+
+def test_dump_sql_exige_sentencias():
+    assert content_confirms("backup.sql", "CREATE TABLE x (id INT);")[0] is True
+    assert content_confirms("backup.sql", "hola mundo")[0] is False
+
+
+def test_htpasswd_exige_usuario_y_hash():
+    assert content_confirms(".htpasswd", "admin:$apr1$abc12345")[0] is True
+    assert content_confirms(".htpasswd", "solo texto")[0] is False
+
+
+def test_cuerpo_vacio_no_confirma():
+    assert content_confirms(".env", "")[0] is False
+    assert content_confirms(".env", "   ")[0] is False
+
+
+def test_artefacto_que_si_es_html_lo_permite():
+    """phpinfo y server-status SON html: no se les puede aplicar la
+    regla de 'si es html, es la pagina de la app'."""
+    # Salida real de phpinfo(): una tabla, no un <h1>.
+    real = ('<html><body><table><tr class="h"><td>PHP Version </td>'
+            '<td class="v">8.1.2</td></tr></table></body></html>')
+    assert content_confirms("phpinfo.php", real)[0] is True
+    # Una pagina que solo MENCIONA la frase no es phpinfo.
+    assert content_confirms(
+        "phpinfo.php", "<p>consulta tu PHP Version aqui</p>")[0] is False
+
+
+def test_looks_like_html():
+    assert looks_like_html("<!DOCTYPE html><html>") is True
+    assert looks_like_html("<body class=x>") is True
+    assert looks_like_html("DB_PASSWORD=x") is False
+
+
+def test_todo_archivo_critico_tiene_firma():
+    """Invariante: si un archivo puede reclamarse como EXPOSICION
+    CRITICA, tiene que haber forma de confirmar su contenido. Sin firma
+    volveria a bastar un 200, que es de donde venian los falsos."""
+    faltan = [f for f in _CRITICAL_FILES if signature_for(f) is None]
+    assert faltan == [], f"criticos sin firma de contenido: {faltan}"
+
+
+# ---------------------------------------------------------------
+# Veredicto compuesto
+# ---------------------------------------------------------------
+def test_catch_all_no_produce_hallazgos():
+    cal = calibrate(lambda p: _spa(p), samples=3)
+    for ruta in (".env", ".git/HEAD", "admin", "backup.sql", "phpmyadmin"):
+        v = classify_path(ruta, _spa("/" + ruta), cal)
+        assert v.state == NOT_FOUND, f"{ruta} deberia descartarse"
+        assert v.exposed is False
+
+
+def test_archivo_real_expuesto_se_confirma():
+    cal = calibrate(lambda p: _spa(p), samples=3)
+    resp = _Resp("DB_PASSWORD=secreto\n", ctype="text/plain")
+    v = classify_path(".env", resp, cal)
+    assert v.state == FOUND
+    assert v.content_verified is True
+    assert v.critical_ready is True
+
+
+def test_ruta_con_firma_que_no_cumple_queda_sin_confirmar():
+    """Servidor sano (404 para lo inexistente) que devuelve 200 en /.env
+    pero con HTML: existe algo, pero no es el .env."""
+    cal = calibrate(lambda p: _Resp("nope", status=404), samples=3)
+    v = classify_path(".env", _Resp(SPA.format(ruta="/.env")), cal)
+    assert v.state == UNCONFIRMED
+    assert v.critical_ready is False
+
+
+def test_ruta_sin_firma_que_difiere_del_404_si_existe():
+    """/debug y /console no tienen firma posible, pero si difieren de la
+    respuesta calibrada existen de verdad. Exigirles firma tiraba
+    hallazgos reales del CMS."""
+    cal = calibrate(lambda p: _Resp("nope", status=404), samples=3)
+    v = classify_path("debug", _Resp("<h1>Werkzeug Debugger</h1>"), cal)
+    assert v.state == FOUND
+    assert v.content_verified is False      # existe, pero no confirmado
+    assert v.critical_ready is False        # no se reclama como critico
+
+
+def test_401_y_403_significan_que_existe_pero_protegido():
+    cal = calibrate(lambda p: _Resp("nope", status=404), samples=3)
+    for status in (401, 403):
+        v = classify_path("admin", _Resp("Denegado", status=status), cal)
+        assert v.state == PROTECTED
+        assert v.exposed is False
+
+
+def test_500_no_prueba_existencia():
+    cal = calibrate(lambda p: _Resp("nope", status=404), samples=3)
+    v = classify_path("admin", _Resp("boom", status=500), cal)
+    assert v.state == NOT_FOUND
+
+
+def test_sin_respuesta_no_es_hallazgo():
+    v = classify_path("admin", None, Calibration())
+    assert v.state == NOT_FOUND
+
+
+def test_summarize_cuenta_por_estado():
+    cal = calibrate(lambda p: _Resp("nope", status=404), samples=3)
+    vs = [classify_path("debug", _Resp("<h1>Debug</h1>"), cal),
+          classify_path("admin", _Resp("x", status=403), cal),
+          classify_path(".env", _Resp(SPA.format(ruta="/.env")), cal),
+          classify_path("nada", _Resp("nope", status=404), cal)]
+    got = summarize(vs)
+    assert got[FOUND] == 1 and got[PROTECTED] == 1
+    assert got[UNCONFIRMED] == 1 and got[NOT_FOUND] == 1
+
+
+# ---------------------------------------------------------------
+# Paneles de administracion
+# ---------------------------------------------------------------
+def test_panel_exige_formulario_de_acceso():
+    """Que /admin devuelva 200 no prueba que haya un panel."""
+    assert looks_like_admin_panel(SPA.format(ruta="/admin")) is False
+
+
+def test_panel_con_campo_de_contrasena_si_cuenta():
+    assert looks_like_admin_panel(
+        '<form><input type="password" name="pass"></form>') is True
+
+
+def test_panel_por_producto_conocido():
+    assert looks_like_admin_panel("<title>phpMyAdmin</title>") is True
+    assert looks_like_admin_panel("Django administration") is True
+
+
+@pytest.mark.parametrize("cuerpo", [
+    "", "<h1>Hola</h1>", "<p>El admin del sitio escribe aqui</p>",
+])
+def test_panel_no_dispara_con_menciones_sueltas(cuerpo):
+    assert looks_like_admin_panel(cuerpo) is False

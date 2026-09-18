@@ -30,6 +30,7 @@ from urllib.parse import urlparse
 
 import requests
 
+from attacks import discovery
 from attacks.cve_map import match_cves
 from lab import target_policy
 
@@ -146,6 +147,12 @@ class ReconReport:
     dangerous_methods: List[str] = field(default_factory=list)
     paths_found: List[Dict[str, Any]] = field(default_factory=list)
     sensitive_exposed: List[Dict[str, Any]] = field(default_factory=list)
+    # Rutas que respondieron algo pero cuyo contenido NO confirma el
+    # artefacto. Se guardan aparte: no son hallazgos, pero verlas
+    # explica por que se descartaron.
+    unconfirmed: List[Dict[str, Any]] = field(default_factory=list)
+    # Como responde el servidor a rutas inexistentes (ffuf -ac).
+    calibration: Dict[str, Any] = field(default_factory=dict)
     robots_paths: List[str] = field(default_factory=list)
     info_leaks: List[Dict[str, Any]] = field(default_factory=list)
     waf: str = ""
@@ -438,29 +445,67 @@ def run_recon(base_url: str, timeout: float = 5.0,
             pass
     rep.robots_paths = sorted(set(rep.robots_paths))[:40]
 
-    # ---- 7. Directory busting (paralelo) ----
+    # ---- 7. Directory busting (calibrado) ----
+    # El dir-busting ingenuo —"si no es 404, existe"— era la mayor
+    # fuente de falsos positivos de todo el recon: contra un SPA con
+    # ruta catch-all las 40 entradas de la wordlist "existian" y cada
+    # archivo critico salia como exposicion grave. Medido contra el
+    # objetivo de control (tests/fixtures/control_target.py): 94 falsos
+    # positivos. Ahora se calibra primero y se exige contenido.
     if deep:
+        _say("calibrando respuesta de 'no encontrado'...")
+
+        def _fetch(path):
+            try:
+                return sess.get(f"{base}/{path}", timeout=timeout,
+                                allow_redirects=False)
+            except requests.RequestException:
+                return None
+
+        cal = discovery.calibrate(_fetch, samples=3)
+        rep.calibration = cal.to_dict()
+        if cal.catch_all:
+            _say(f"el servidor responde {sorted(cal.statuses)} a rutas "
+                 f"inexistentes (catch-all): se filtrara por contenido")
+
         _say("directory busting (wordlist alto valor)...")
-        wl = _WORDLIST
+        respuestas = []
         with ThreadPoolExecutor(max_workers=12) as pool:
-            futs = {pool.submit(_probe_path, sess, base, w, timeout): w
-                    for w in wl}
+            futs = {pool.submit(_fetch, w): w for w in _WORDLIST}
             for fut in as_completed(futs):
-                res = fut.result()
-                if res:
-                    rep.paths_found.append(res)
-                    raw = res["path"].lstrip("/")
-                    if (raw in _CRITICAL_FILES
-                            and res["status"] in (200, 301, 302)):
-                        rep.sensitive_exposed.append(res)
-                        rep.findings.append(
-                            f"EXPOSICION CRITICA: /{raw} "
-                            f"({res['status']})")
-                    if raw in ("admin", "administrator", "login",
-                               "admin/login", "wp-admin", "dashboard",
-                               "panel", "phpmyadmin"):
-                        rep.admin_panels.append(res["path"])
+                respuestas.append((futs[fut], fut.result()))
+
+        for raw, resp in respuestas:
+            v = discovery.classify_path(raw, resp, cal)
+            if v.state == discovery.NOT_FOUND:
+                continue
+            entrada = {"path": v.path if v.path.startswith("/")
+                       else "/" + v.path,
+                       "status": v.status, "size": v.size,
+                       "ctype": v.ctype, "estado": v.state,
+                       "motivo": v.reason,
+                       "contenido_verificado": v.content_verified}
+            # UNCONFIRMED no se reporta: responde algo, pero nada prueba
+            # que sea el artefacto. Es justo el caso que inflaba el
+            # informe contra cualquier SPA.
+            if v.state == discovery.UNCONFIRMED:
+                rep.unconfirmed.append(entrada)
+                continue
+            rep.paths_found.append(entrada)
+
+            if v.critical_ready and raw in _CRITICAL_FILES:
+                rep.sensitive_exposed.append(entrada)
+                rep.findings.append(
+                    f"EXPOSICION CRITICA: /{raw} ({v.status}) — "
+                    f"{v.reason}")
+            if raw in ("admin", "administrator", "login", "admin/login",
+                       "wp-admin", "dashboard", "panel", "phpmyadmin"):
+                cuerpo = getattr(resp, "text", "") or ""
+                if (v.state == discovery.PROTECTED
+                        or discovery.looks_like_admin_panel(cuerpo)):
+                    rep.admin_panels.append(entrada["path"])
         rep.paths_found.sort(key=lambda x: x["path"])
+        rep.unconfirmed.sort(key=lambda x: x["path"])
 
     # ---- 8. Fuga de informacion en errores ----
     _say("forzando errores (leak de stack traces)...")
