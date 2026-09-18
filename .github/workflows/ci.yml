@@ -11,18 +11,30 @@ defaults:
 
 jobs:
   test:
-    name: Tests rápidos + cobertura
-    runs-on: ubuntu-latest
+    # El lab se desarrolla en Windows y buena parte de lab/procutil.py existe
+    # por particularidades de esa plataforma (reloader de Flask que sobrevive
+    # a terminate(), cp1252, localhost -> ::1). Correr solo en Linux dejaba
+    # ese codigo sin ejecutar nunca en CI.
+    name: Tests ${{ matrix.os }} / py${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Instalar dependencias
         run: pip install -r requirements.txt
+      # El gate va un punto por debajo de la cobertura real: sube cuando
+      # sube, nunca baja. Un gate muy por debajo del estado actual no
+      # protege nada (se podria borrar un tercio de la suite sin romper CI).
       - name: Pytest (rápidos) + gate de cobertura
-        run: pytest --cov-fail-under=42
+        run: pytest --cov-fail-under=56
 
   lint:
     name: Lint / tipos / seguridad
@@ -49,6 +61,9 @@ jobs:
         run: mypy attacks lab ai_patcher
 
   e2e:
+    # Solo Linux: los e2e mutan app.py y levantan servidores reales; correrlos
+    # en paralelo en cuatro runners multiplicaria el tiempo sin cubrir nada
+    # que los tests rapidos + la matriz no cubran ya.
     name: E2E (parches cierran ataques)
     runs-on: ubuntu-latest
     steps:

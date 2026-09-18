@@ -229,6 +229,101 @@ def _probe_path(sess, base: str, path: str, timeout: float):
     return None
 
 
+# ---------------------------------------------------------------
+# Criterios de deteccion (puros)
+# ---------------------------------------------------------------
+# Aislados a proposito de run_recon: mientras vivian dentro de la
+# funcion de red no habia forma de fijarlos en un test, y un criterio
+# laxo aqui contamina todo el reporte igual que en los 12 vectores.
+# Ver tests/test_recon_fp.py.
+
+
+def _header_blob(headers) -> str:
+    """Aplana cabeceras a "clave:valor" minusculas y sin espacios.
+
+    SOLO cabeceras: el cuerpo nunca entra. Un <script src=cloudflare>
+    en el HTML no es un WAF, y meter el body daba ese falso positivo.
+    """
+    return " ".join(f"{k}:{v}".lower().replace(" ", "")
+                    for k, v in headers.items())
+
+
+def _waf_from_headers(hdr_blob: str) -> str:
+    """Nombre del WAF segun firmas de cabecera, o "" si no hay."""
+    for waf_name, sigs in _WAF_HEADER_SIGNS.items():
+        if any(s in hdr_blob for s in sigs):
+            return waf_name
+    return ""
+
+
+def _waf_from_block_page(block_blob: str) -> str:
+    """Nombre del WAF segun la PAGINA DE BLOQUEO, o "".
+
+    Solo se alimenta del cuerpo cuando la respuesta fue 403/406/419/429
+    ante un payload: una pagina normal nunca llega aqui.
+    """
+    if not block_blob:
+        return ""
+    for phrase in _WAF_BLOCK_PHRASES:
+        if phrase in block_blob:
+            return phrase.split("|")[0].strip()[:24]
+    return ""
+
+
+def _leak_in(text: str) -> str:
+    """Primer tipo de fuga presente en el texto, o "" si ninguna."""
+    for pat, tag in _LEAK_PATTERNS:
+        if re.search(pat, text, re.IGNORECASE):
+            return tag
+    return ""
+
+
+def _cors_verdict(acao: str, acac: str, probe_origin: str) -> str:
+    """Clasifica la politica CORS observada.
+
+    Devuelve "wildcard-credentials", "reflects-origin" o "".
+
+    La reflexion se decide comparando el HOST del Access-Control-Allow-
+    Origin con el del Origin probado, no por substring. Un `in` matchea
+    "https://evil.example.com.sitio-real.com", que NO es una reflexion
+    sino un dominio propio que contiene al nuestro: es la misma trampa
+    que ya costo un falso positivo en el vector de open redirect.
+
+    Un wildcard SIN credentials no se reporta: es la configuracion
+    normal de cualquier API publica, no una mala configuracion.
+    """
+    acao = (acao or "").strip()
+    if not acao:
+        return ""
+    if acao == "*":
+        return ("wildcard-credentials"
+                if str(acac).strip().lower() == "true" else "")
+    try:
+        got = urlparse(acao).hostname
+        want = urlparse(probe_origin).hostname
+    except ValueError:
+        return ""
+    if got and want and got.lower() == want.lower():
+        return "reflects-origin"
+    return ""
+
+
+def _exposure_score(sensitive: int, leaks: int, methods: int,
+                    security_score: int, cors_critical: bool,
+                    scheme: str) -> int:
+    """Score de exposicion 0 (sano) .. 100 (muy expuesto)."""
+    exposure = 0
+    exposure += min(40, sensitive * 20)
+    exposure += min(20, leaks * 10)
+    exposure += min(15, methods * 8)
+    exposure += max(0, 15 - int(security_score / 100 * 15))
+    if cors_critical:
+        exposure += 10
+    if scheme != "https":
+        exposure += 5
+    return min(100, exposure)
+
+
 def run_recon(base_url: str, timeout: float = 5.0,
               deep: bool = True,
               progress_cb=None,
@@ -375,14 +470,12 @@ def run_recon(base_url: str, timeout: float = 5.0,
     for u in probes:
         try:
             er = sess.get(u, timeout=timeout)
-            for pat, tag in _LEAK_PATTERNS:
-                if re.search(pat, er.text, re.IGNORECASE):
-                    rep.info_leaks.append(
-                        {"url": u, "type": tag,
-                         "status": er.status_code})
-                    rep.findings.append(
-                        f"Fuga de informacion ({tag}) en {u}")
-                    break
+            tag = _leak_in(er.text)
+            if tag:
+                rep.info_leaks.append(
+                    {"url": u, "type": tag, "status": er.status_code})
+                rep.findings.append(
+                    f"Fuga de informacion ({tag}) en {u}")
         except requests.RequestException:
             pass
     # dedup leaks por tipo
@@ -399,16 +492,12 @@ def run_recon(base_url: str, timeout: float = 5.0,
     _say("detectando WAF...")
     # solo pares "header:valor" (sin body) para evitar falsos positivos
     # por CDN links o substrings cortos en el HTML
-    hdr_blob = " ".join(
-        f"{k}:{v}".lower().replace(" ", "")
-        for k, v in r.headers.items())
+    hdr_blob = _header_blob(r.headers)
     block_blob = ""
     try:
         mal = sess.get(base + "/?q=<script>alert(1)</script>"
                        "%27%20OR%201=1--", timeout=timeout)
-        hdr_blob += " " + " ".join(
-            f"{k}:{v}".lower().replace(" ", "")
-            for k, v in mal.headers.items())
+        hdr_blob += " " + _header_blob(mal.headers)
         if mal.status_code in (403, 406, 419, 429):
             block_blob = mal.text[:1200].lower()
             rep.findings.append(
@@ -416,48 +505,42 @@ def run_recon(base_url: str, timeout: float = 5.0,
     except requests.RequestException:
         pass
 
-    for waf_name, sigs in _WAF_HEADER_SIGNS.items():
-        if any(s in hdr_blob for s in sigs):
-            rep.waf = waf_name
-            rep.findings.append(f"WAF detectado por cabecera: {waf_name}")
-            break
-    if not rep.waf and block_blob:
-        for phrase in _WAF_BLOCK_PHRASES:
-            if phrase in block_blob:
-                rep.waf = phrase.split("|")[0].strip()[:24]
-                rep.findings.append(
-                    "WAF detectado por pagina de bloqueo")
-                break
+    rep.waf = _waf_from_headers(hdr_blob)
+    if rep.waf:
+        rep.findings.append(f"WAF detectado por cabecera: {rep.waf}")
+    else:
+        rep.waf = _waf_from_block_page(block_blob)
+        if rep.waf:
+            rep.findings.append("WAF detectado por pagina de bloqueo")
 
     # ---- 10. CORS misconfig ----
     _say("probando CORS...")
     try:
+        probe_origin = "https://evil.example.com"
         cr = sess.get(base + "/", timeout=timeout,
-                      headers={"Origin": "https://evil.example.com"})
+                      headers={"Origin": probe_origin})
         acao = cr.headers.get("Access-Control-Allow-Origin", "")
         acac = cr.headers.get("Access-Control-Allow-Credentials", "")
         rep.cors = {"allow_origin": acao, "allow_credentials": acac}
-        if acao == "*" and acac.lower() == "true":
+        verdict = _cors_verdict(acao, acac, probe_origin)
+        rep.cors["verdict"] = verdict
+        if verdict == "wildcard-credentials":
             rep.findings.append(
                 "CORS critico: wildcard '*' con credentials")
-        elif "evil.example.com" in acao:
+        elif verdict == "reflects-origin":
             rep.findings.append(
                 "CORS critico: refleja Origin arbitrario")
     except requests.RequestException:
         pass
 
     # ---- 11. Score de exposicion (0 seguro .. 100 muy expuesto) ----
-    exposure = 0
-    exposure += min(40, len(rep.sensitive_exposed) * 20)
-    exposure += min(20, len(rep.info_leaks) * 10)
-    exposure += min(15, len(rep.dangerous_methods) * 8)
-    exposure += max(0, 15 - int(rep.security_score / 100 * 15))
-    if rep.cors.get("allow_origin") in ("*",) and \
-            str(rep.cors.get("allow_credentials")).lower() == "true":
-        exposure += 10
-    if rep.scheme != "https":
-        exposure += 5
-    rep.exposure_score = min(100, exposure)
+    rep.exposure_score = _exposure_score(
+        sensitive=len(rep.sensitive_exposed),
+        leaks=len(rep.info_leaks),
+        methods=len(rep.dangerous_methods),
+        security_score=rep.security_score,
+        cors_critical=rep.cors.get("verdict") == "wildcard-credentials",
+        scheme=rep.scheme)
     _say("recon completo.")
     return rep
 

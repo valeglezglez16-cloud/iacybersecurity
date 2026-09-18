@@ -94,6 +94,53 @@ def _flask_sign_session(secret: str, payload: dict) -> Optional[str]:
         return None
 
 
+# ---------------------------------------------------------------
+# Criterio de exito de las cadenas (puro)
+# ---------------------------------------------------------------
+# Una cadena solo puede declarar TAKEOVER si de verdad aterrizo en el
+# panel. El criterio anterior pedia HTTP 200 + la palabra "admin" en el
+# cuerpo, y eso marca como exito a un objetivo BIEN protegido que
+# responde 200 con el formulario de login: la propia pagina de login de
+# /admin contiene la palabra "admin". Ver tests/test_chains_fp.py.
+
+# Un campo de contrasena es la senal mas clara de que seguimos fuera:
+# un panel ya autenticado no pide credenciales para mostrarse.
+_LOGIN_MARKERS = (
+    'type="password"', "type='password'", "type=password",
+    'name="password"', "name='password'",
+    "iniciar sesion", "iniciar sesión", "inicia sesion",
+    "acceso denegado", "credenciales invalidas", "credenciales inválidas",
+)
+
+# Senales de que la pagina ES el panel.
+_PANEL_MARKERS = ("dashboard", "admin", "panel")
+
+
+def _looks_like_login(body: str) -> bool:
+    """True si la pagina es (o contiene) un formulario de acceso."""
+    low = (body or "").lower()
+    return any(m in low for m in _LOGIN_MARKERS)
+
+
+def _is_admin_panel(status: int, url: str, body: str) -> bool:
+    """Criterio unico de "estoy dentro del panel".
+
+    Exige las tres cosas: 200, que la URL final no sea el login (util
+    cuando se siguen redirecciones) y que el cuerpo tenga marcadores de
+    panel SIN marcadores de login. La ultima condicion es la que evita
+    el falso positivo: sin ella, cualquier 200 que mencione "admin"
+    -incluido el propio formulario de acceso- contaba como takeover.
+    """
+    if status != 200:
+        return False
+    if "login" in (url or "").lower():
+        return False
+    low = (body or "").lower()
+    if not any(m in low for m in _PANEL_MARKERS):
+        return False
+    return not _looks_like_login(low)
+
+
 def chain_flask_session_forge(base_url: str,
                               timeout: float = 6.0) -> ChainResult:
     """Path Traversal/SSTI/debug -> SECRET_KEY -> cookie admin forjada."""
@@ -175,11 +222,7 @@ def chain_flask_session_forge(base_url: str,
         res.steps.append(ChainStep("acceso a /admin", False, str(e)))
         return res
 
-    got_admin = (adm.status_code == 200
-                 and "login" not in (adm.url or "").lower()
-                 and ("dashboard" in adm.text.lower()
-                      or "admin" in adm.text.lower()
-                      or "panel" in adm.text.lower()))
+    got_admin = _is_admin_panel(adm.status_code, adm.url, adm.text)
     if got_admin:
         res.steps.append(ChainStep(
             "acceso a /admin SIN credenciales", True,
@@ -252,7 +295,7 @@ def chain_disclosure_to_takeover(base_url: str,
         res.steps.append(ChainStep("reuso de credencial", False, str(e)))
         return res
 
-    if adm.status_code == 200 and "login" not in (adm.url or "").lower():
+    if _is_admin_panel(adm.status_code, adm.url, adm.text):
         res.steps.append(ChainStep(
             "reuso de credencial -> sesion autenticada", True,
             f"Login exitoso como '{target[0]}' con la contrasena filtrada",

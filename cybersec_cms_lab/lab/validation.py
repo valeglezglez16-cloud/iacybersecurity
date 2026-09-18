@@ -43,7 +43,13 @@ from typing import Any, Callable, Dict, List, Optional
 
 from lab import procutil, snapshots
 from lab.catalog import CATALOG, KEYS, patch_for
-from lab.metrics import DetectionMetrics, confusion_from_runs
+from lab.metrics import (
+    DetectionMetrics,
+    Dispersion,
+    confusion_from_runs,
+    dispersion,
+    format_dispersion_markdown,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -157,6 +163,62 @@ class ValidationReport:
             "ms_analisis_max": max(ms_analisis) if ms_analisis else 0,
         }
 
+    # ---------- dispersion entre corridas ----------
+    def per_run_indicators(self) -> List[Dict[str, Any]]:
+        """Los mismos indicadores de Tabla 10, pero por corrida suelta.
+
+        `indicators()` agrega todos los escenarios de todas las
+        repeticiones en un solo promedio. Para poder hablar de
+        estabilidad hace falta el valor de CADA corrida por separado:
+        esta lista es la serie sobre la que se calcula la dispersion.
+        """
+        out: List[Dict[str, Any]] = []
+        for r in self.runs:
+            if not r.ok or not r.scenarios:
+                continue
+            scen = r.scenarios
+            det = [s for s in scen if s.explotable_antes]
+            aplicados = [s for s in scen if s.parche_aplicado]
+            mitigados = [s for s in aplicados if s.mitigado_despues]
+            ms_atk = [s.ms_ataque for s in det]
+            ms_ver = [s.ms_verificacion for s in aplicados]
+            out.append({
+                "target": r.target,
+                "rep": r.rep,
+                "tasa_deteccion": _pct(len(det), len(scen)),
+                "tasa_aplicacion_parche": _pct(len(aplicados), len(det)),
+                "tasa_mitigacion": _pct(len(mitigados), len(aplicados)),
+                "preservacion_funcional": 100.0 if r.funcional_ok else 0.0,
+                "ms_ataque_medio": (round(statistics.mean(ms_atk), 1)
+                                    if ms_atk else 0.0),
+                "ms_verificacion_medio": (round(statistics.mean(ms_ver), 1)
+                                          if ms_ver else 0.0),
+            })
+        return out
+
+    # Indicador -> unidad, para la tabla de dispersion.
+    DISPERSION_FIELDS = {
+        "tasa_deteccion": "%",
+        "tasa_aplicacion_parche": "%",
+        "tasa_mitigacion": "%",
+        "preservacion_funcional": "%",
+        "ms_ataque_medio": "ms",
+        "ms_verificacion_medio": "ms",
+    }
+
+    def dispersion(self) -> Dict[str, Dispersion]:
+        """Desviacion tipica y rango de cada indicador entre corridas.
+
+        Sin esto el capitulo solo puede afirmar una media. Con esto
+        puede afirmar que la media se repite: sigma = 0 sobre N
+        corridas es la evidencia de que el resultado no fue suerte.
+        """
+        filas = self.per_run_indicators()
+        if not filas:
+            return {}
+        return {campo: dispersion([f[campo] for f in filas])
+                for campo in self.DISPERSION_FIELDS}
+
     def confusion(self) -> Dict[str, int]:
         """Suma las matrices de confusion de todas las corridas."""
         total = {"tp": 0, "fp": 0, "tn": 0, "fn": 0}
@@ -172,6 +234,9 @@ class ValidationReport:
             "reps": self.reps,
             "targets": self.targets,
             "indicadores": self.indicators(),
+            "dispersion": {k: v.to_dict()
+                           for k, v in self.dispersion().items()},
+            "por_corrida": self.per_run_indicators(),
             "confusion": self.confusion(),
             "runs": [asdict(r) for r in self.runs],
         }
@@ -423,6 +488,9 @@ def _si_no(hits: int, reps: int) -> str:
     return f"Parcial ({hits}/{reps})"
 
 
+_DISPERSION_SLOT = "<<dispersion>>"
+
+
 def export_markdown(report: ValidationReport) -> str:
     ind = report.indicators()
     conf = report.confusion()
@@ -506,6 +574,15 @@ def export_markdown(report: ValidationReport) -> str:
         "negativo cuesta mas que encontrar un positivo, y el umbral de "
         "cinco segundos del RNF-05 aplica a la deteccion.",
         "",
+        "## Tabla 11. Dispersion entre corridas",
+        "",
+        "Cada indicador recalculado por corrida individual (target x "
+        "repeticion) y resumido con su desviacion tipica muestral, su "
+        "rango y su coeficiente de variacion. La media de la Tabla 10 "
+        "dice cuanto; esta tabla dice si ese cuanto se repite.",
+        "",
+        _DISPERSION_SLOT,
+        "",
         "## Matriz de confusion del detector",
         "",
         "Ground-truth: los escenarios en estado vulnerable son los "
@@ -542,6 +619,12 @@ def export_markdown(report: ValidationReport) -> str:
         for r in failed:
             lines.append(f"- {r.target} rep {r.rep}: {r.error}")
         lines.append("")
+
+    disp = report.dispersion()
+    tabla = (format_dispersion_markdown(
+        disp, ValidationReport.DISPERSION_FIELDS)
+        if disp else "_Sin corridas validas para calcular dispersion._")
+    lines = [tabla if ln == _DISPERSION_SLOT else ln for ln in lines]
     return "\n".join(lines)
 
 

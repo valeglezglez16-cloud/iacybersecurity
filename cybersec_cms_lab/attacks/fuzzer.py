@@ -31,6 +31,13 @@ from urllib.robotparser import RobotFileParser
 import requests
 
 from attacks._reflect import reflect_executable as _reflect_executable
+
+# Los criterios de cmd y redirect ya se endurecieron una vez para
+# cerrar falsos positivos reales (ver tests/test_fp_criteria.py). Se
+# importan en lugar de reimplementarlos: duplicar la comprobacion es
+# exactamente como el fuzzer se habia quedado con la version laxa.
+from attacks.vectors.cmd import _echo_variants
+from attacks.vectors.redirect import _escapes_origin
 from lab import target_policy
 
 try:
@@ -273,6 +280,55 @@ def _median(xs):
     return s[mid] if n % 2 else (s[mid - 1] + s[mid]) / 2.0
 
 
+# ---------------------------------------------------------------
+# Criterios de confirmacion (puros)
+# ---------------------------------------------------------------
+# Aislados para poder fijarlos en tests/test_fuzzer_fp.py. El fuzzer
+# corre contra objetivos arbitrarios, asi que un criterio laxo no solo
+# ensucia el reporte: acusa de vulnerable a un sitio ajeno.
+
+
+def _cmd_token_executed(text: str, payload: str) -> bool:
+    """True solo si el token aparece FUERA del eco del payload.
+
+    El formulario re-pinta lo enviado y lo hace escapado (`&` vuelve
+    como `&amp;`), asi que borrar unicamente la forma cruda dejaba el
+    token del propio payload en la pagina y lo contabamos como
+    ejecucion. Se borran todas las variantes del eco antes de buscar.
+    """
+    cleaned = text or ""
+    for variant in _echo_variants(payload):
+        cleaned = cleaned.replace(variant, "")
+    return _CMDTOK in cleaned
+
+
+def _boolean_divergence(len_true: int, len_false: int, len_base: int,
+                        natural: int) -> bool:
+    """SQLi booleana: TRUE y FALSE divergen mas que el ruido de la pagina.
+
+    Muchas paginas cambian de tamano entre peticiones (tokens CSRF,
+    timestamps, anuncios). `natural` es esa varianza medida en vivo; el
+    margen se calcula sobre ella para no confundir ruido con senal.
+    """
+    margin = max(120, natural * 4)
+    true_like_base = abs(len_true - len_base) <= margin // 2
+    false_diverges = abs(len_false - len_base) > margin
+    return (abs(len_true - len_false) > margin
+            and (true_like_base or false_diverges))
+
+
+def _time_based_confirms(base_median: float, injected_min: float) -> bool:
+    """SQLi temporal: el PEOR caso inyectado sigue muy sobre el baseline.
+
+    Se usa el minimo de las muestras inyectadas (el caso mas
+    conservador) contra la mediana del baseline, y se exigen las dos
+    condiciones -diferencia absoluta y factor- para que un pico de red
+    aislado no alcance por si solo.
+    """
+    return (injected_min - base_median > 2.0
+            and injected_min > base_median * 2.5 + 1.0)
+
+
 def _test_param(ctx: _Ctx, url: str, param: str,
                 base_text: str) -> Optional[Finding]:
     # ---- XSS reflejado ----
@@ -327,9 +383,7 @@ def _test_param(ctx: _Ctx, url: str, param: str,
     if rt is not None and rf is not None and rt.status_code == 200:
         lt, lf, lb = len(rt.text), len(rf.text), len(base_text)
         margin = max(120, natural * 4)
-        true_like_base = abs(lt - lb) <= margin // 2
-        false_diverges = abs(lf - lb) > margin
-        if abs(lt - lf) > margin and (true_like_base or false_diverges):
+        if _boolean_divergence(lt, lf, lb, natural):
             return Finding(url, param, "SQL Injection", "CRITICAL",
                            "OR '1'='1  vs  AND '1'='2",
                            f"TRUE({lt}B)/FALSE({lf}B) divergen "
@@ -362,16 +416,20 @@ def _test_param(ctx: _Ctx, url: str, param: str,
     r = ctx.get(_set_param(url, param, "https://evil.example.com"))
     if r is not None and r.status_code in (301, 302, 303, 307, 308):
         loc = r.headers.get("Location", "")
-        if "evil.example.com" in loc:
+        # `"evil.example.com" in loc` matchea aunque el host vaya
+        # dentro del path propio (/%5C/evil...). Hay que resolver el
+        # Location como lo haria el navegador y comparar el host.
+        host = _escapes_origin(url, loc)
+        if host:
             return Finding(url, param, "Open Redirect", "MEDIUM",
                            "https://evil.example.com",
-                           f"Location: {loc}", "redirect")
+                           f"Location: {loc} -> host {host}", "redirect")
 
     # ---- Command injection (eco token) ----
     for sep in (";", "|", "&&", "`"):
         pl = f"127.0.0.1 {sep} echo {_CMDTOK}"
         r = ctx.get(_set_param(url, param, pl))
-        if r is not None and _CMDTOK in r.text.replace(pl, ""):
+        if r is not None and _cmd_token_executed(r.text, pl):
             return Finding(url, param, "Command Injection", "CRITICAL",
                            pl, f"token {_CMDTOK} ejecutado",
                            "echo-token")
@@ -397,7 +455,7 @@ def _test_param(ctx: _Ctx, url: str, param: str,
                 ctx.get(_set_param(url, param, delay))
                 inj_samples.append(time.time() - t0)
             ti = min(inj_samples)   # el caso mas conservador
-            if ti - tb > 2.0 and ti > tb * 2.5 + 1.0:
+            if _time_based_confirms(tb, ti):
                 return Finding(url, param, "SQL Injection", "CRITICAL",
                                "WITH RECURSIVE (delay)",
                                f"latencia base~{tb:.2f}s "

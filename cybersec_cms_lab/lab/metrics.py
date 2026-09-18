@@ -18,8 +18,9 @@ modulo es puro (no hace IO ni red): recibe los resultados ya corridos.
 """
 from __future__ import annotations
 
+import statistics
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Dict, Iterable, Optional, Sequence
 
 
 def _key_of(r: Any) -> str:
@@ -144,4 +145,76 @@ def format_metrics_markdown(m: DetectionMetrics) -> str:
         f"(positivos={m.support_pos}, negativos={m.support_neg}, "
         f"total={m.total})",
     ]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------
+# Dispersion entre repeticiones
+# ---------------------------------------------------------------
+# Un promedio solo no dice si el resultado es estable. "Tasa de
+# deteccion 100 %" con tres repeticiones puede ser 100/100/100 o
+# 100/100/100 por casualidad sobre un detector ruidoso: la media no
+# los distingue. Reportar sigma y el rango convierte "lo medi" en "lo
+# medi y se repite".
+
+
+@dataclass
+class Dispersion:
+    """Resumen estadistico de un indicador a lo largo de N corridas."""
+
+    n: int = 0
+    mean: float = 0.0
+    stdev: float = 0.0
+    minimum: float = 0.0
+    maximum: float = 0.0
+    cv: float = 0.0            # coeficiente de variacion, en %
+
+    @property
+    def estable(self) -> bool:
+        """Sin varianza observada: todas las corridas dieron lo mismo."""
+        return self.n > 1 and self.stdev == 0.0
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["estable"] = self.estable
+        return d
+
+
+def dispersion(values: Iterable[float], ndigits: int = 2) -> Dispersion:
+    """Media, desviacion tipica muestral, rango y CV de una serie.
+
+    Con una sola observacion la desviacion muestral no esta definida
+    (statistics.stdev exige n >= 2); se reporta 0.0 y `estable` queda en
+    False, porque una corrida unica no evidencia estabilidad.
+    """
+    xs = [float(v) for v in values]
+    if not xs:
+        return Dispersion()
+    mean = statistics.mean(xs)
+    sd = statistics.stdev(xs) if len(xs) > 1 else 0.0
+    return Dispersion(
+        n=len(xs),
+        mean=round(mean, ndigits),
+        stdev=round(sd, ndigits),
+        minimum=round(min(xs), ndigits),
+        maximum=round(max(xs), ndigits),
+        cv=round((sd / mean * 100) if mean else 0.0, ndigits),
+    )
+
+
+def format_dispersion_markdown(rows: Dict[str, Dispersion],
+                               unidades: Optional[Dict[str, str]] = None) -> str:
+    """Tabla Markdown de dispersion, lista para la memoria."""
+    unidades = unidades or {}
+    lines = [
+        "| Indicador | n | Media | Desv. tipica | Min | Max | CV |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for name, d in rows.items():
+        u = unidades.get(name, "")
+        suf = f" {u}" if u else ""
+        lines.append(
+            f"| {name} | {d.n} | {d.mean:.2f}{suf} | {d.stdev:.2f}{suf} | "
+            f"{d.minimum:.2f}{suf} | {d.maximum:.2f}{suf} | {d.cv:.2f} % |"
+        )
     return "\n".join(lines)
