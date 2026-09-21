@@ -94,6 +94,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
 - **RDAP en el recon de dominio**: caducidad del dominio y candado de
   transferencia (estado EPP), vía el bootstrap de IANA. Cubre
   T1596.002 y T1590.001. Cobertura de Reconnaissance 7/11 → 9/11.
+- **Quién emplea estas técnicas** (`attack_map.ADVERSARIOS`): grupos
+  (G####) y software ofensivo (S####) que ATT&CK asocia a T1190,
+  leídos de la tabla "Procedure Examples" de la ficha. Aparecen en el
+  anexo de cobertura. Es cita para el marco teórico, **no
+  implementación**: un test recorre `attacks/` y `lab/` y falla si uno
+  de esos identificadores aparece fuera del mapa.
 
 ### Changed
 - **El prompt del analizador manda el bloque vulnerable, no el
@@ -101,6 +107,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   Antes agotaba el límite por minuto de la cuenta en una sola llamada
   y el modelo se quedaba sin respuesta para cerrar el JSON, así que
   el 100 % de los parches salía del catálogo local.
+- **Un 429 por minuto ya no descarta el modelo**: Groq devuelve el
+  mismo código para el límite por minuto (transitorio, "reintenta en
+  5,3 s") y para el diario (ese modelo no atiende hasta mañana).
+  Tratarlos igual descartó `gpt-oss-20b` a mitad de una corrida y
+  sirvió el resto desde un modelo peor. Ahora se separan por el
+  mensaje: solo el diario degrada; el de por minuto espera lo que pide
+  la API y reintenta con el mismo modelo.
 - Tres límites del plan gratuito, cada uno con su remedio: espaciador
   para los tokens por minuto, cambio automático de modelo cuando uno
   agota su cuota diaria, y reintento sin modo JSON estricto cuando el

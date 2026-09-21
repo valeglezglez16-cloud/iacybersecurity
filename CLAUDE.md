@@ -224,6 +224,13 @@
   versión contaba las dos cosas y daba 100 %. Medido hoy: **9/11
   (81,8 %)**, y la lista de aplicables incluye a propósito lo que NO
   se cubre.
+  `ADVERSARIOS` cita los grupos (G####) y el software (S####) que
+  ATT&CK asocia a cada técnica, leídos de la tabla "Procedure
+  Examples" de la ficha. Es lo que contesta a "esto, ¿quién lo usa?"
+  en la defensa. Es **cita, no implementación**: `test_attack_map.py`
+  recorre `attacks/` y `lab/` y falla si alguno de esos
+  identificadores aparece fuera de `attack_map.py`, para que nadie
+  confunda el marco teórico con emular al actor.
 - `lab/detection.py` — el eslabón que faltaba: atacar → **detectar** →
   parchear → verificar. Una regla Sigma por vector, con su etiqueta
   ATT&CK (de `attack_map`) y su severidad (del catálogo). **Cada regla
@@ -277,6 +284,15 @@
     `GROQ_TPM`.
   · **TPD (200.000/día, por modelo)** — `_bajar_de_modelo()` pasa al
     siguiente de `MODEL_PREFERENCE` en vez de rendirse al catálogo.
+    **Los dos llegan como 429 y NO significan lo mismo**: la
+    diferencia está en el mensaje (`per day` frente a `try again in
+    5.3s`). `_es_cuota_diaria()` los separa y solo el diario degrada;
+    el de por minuto espera `_espera_sugerida()` y reintenta con el
+    MISMO modelo. Medido: tratar un TPM como cuota agotada descartó
+    `gpt-oss-20b`, que habría respondido seis segundos después, y
+    sirvió el resto de la corrida desde un modelo peor. Un 429 sin
+    detalle se lee como transitorio: reintentar cuesta una espera,
+    degradar cuesta toda la corrida.
   · **modo JSON estricto** — los modelos pequeños fallan
     `json_validate_failed`; se reintenta sin `response_format` y
     `_extract_json` recorta el objeto.
