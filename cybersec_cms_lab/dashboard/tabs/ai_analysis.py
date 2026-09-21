@@ -9,12 +9,30 @@ from dashboard import cache as C
 from dashboard.components import (
     cvss_dial,
     diff_view,
+    esc,
     severity_badge,
     tab_header,
 )
+from lab import attack_map
 from lab import exporters as X
 
 REPORTS_DIR = Path(__file__).resolve().parent.parent.parent / "reports"
+
+
+def _attack_chips(key: str) -> str:
+    """Tecnicas ATT&CK del vector, con enlace a su ficha.
+
+    El dossier decia QUE es la vulnerabilidad (OWASP, CWE) pero no a
+    que tecnica adversaria corresponde, que es lo que pregunta
+    cualquiera que lea el informe. Sale de `lab/attack_map.py`.
+    """
+    tecnicas = attack_map.techniques_for(key or "")
+    if not tecnicas:
+        return ""
+    return "".join(
+        f"<a class='chip info' href='{t.url}' target='_blank' "
+        f"rel='noopener' title='{esc(t.name)} · {esc(t.tactic)}'>"
+        f"{esc(t.tid)}</a>" for t in tecnicas)
 
 
 def render(ss):
@@ -110,8 +128,9 @@ def render(ss):
                     {analysis.vulnerability_name}
                   </div>
                   <div style='margin-top:8px;'>
-                    <span class='chip'>{analysis.owasp_category or '-'}</span>
-                    <span class='chip'>{analysis.cwe or '-'}</span>
+                    <span class='chip'>{esc(analysis.owasp_category) or '-'}</span>
+                    <span class='chip'>{esc(analysis.cwe) or '-'}</span>
+                    {_attack_chips(analysis.key)}
                     {severity_badge(analysis.severity)}
                   </div>
                 </div>

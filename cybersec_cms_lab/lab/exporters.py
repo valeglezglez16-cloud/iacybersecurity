@@ -64,14 +64,29 @@ def export_analyses_csv(analyses: Iterable[Any]) -> str:
     if not rows:
         return ""
     fields = ["timestamp", "vulnerability_name", "severity", "cvss_score",
-              "owasp_category", "cwe", "source", "confidence",
-              "explanation", "impact"]
+              "owasp_category", "cwe", "attack_ids", "attack_tactics",
+              "source", "confidence", "explanation", "impact"]
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore")
     w.writeheader()
     for r in rows:
+        # La capa adversaria se resuelve al exportar, no se guarda en
+        # el dossier: la fuente unica es `lab/attack_map.py`.
+        tecnicas = _tecnicas_de(r.get("key", ""))
+        r = dict(r)
+        r["attack_ids"] = "; ".join(t.tid for t in tecnicas)
+        r["attack_tactics"] = "; ".join(sorted({t.tactic for t in tecnicas}))
         w.writerow({k: r.get(k, "") for k in fields})
     return buf.getvalue()
+
+
+def _tecnicas_de(key: str):
+    """Tecnicas ATT&CK de un vector. Vacio si no hay mapeo."""
+    try:
+        from lab import attack_map
+        return attack_map.techniques_for(key or "")
+    except Exception:
+        return []
 
 
 # ============================================================
