@@ -1,0 +1,48 @@
+# Tema nativo de Streamlit.
+#
+# dashboard/theme.css estiliza lo que es HTML propio (tarjetas, chips,
+# consola, severidades), pero los widgets nativos —casilla, radio,
+# slider, spinner, enlaces— se pintan con el color primario del tema y
+# no hay CSS que los alcance de forma estable: sus clases son hashes de
+# emotion que cambian en cada version. Por eso el acento se declara
+# aqui: es el unico sitio donde Streamlit lo lee de verdad.
+#
+# Los valores son los mismos tokens del CSS. Si cambias uno alli,
+# cambialo aqui.
+#
+# Ojo: esto se lee al ARRANCAR el servidor. Tras editarlo hay que
+# reiniciar el dashboard (start.py) para verlo.
+
+[theme]
+base = "dark"
+
+# Azul de sistema: el color de "esto se puede tocar".
+primaryColor = "#0a84ff"
+linkColor = "#0a84ff"
+
+# Lienzo negro y superficie elevada, como los tokens --bg y --bg-elev.
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#1c1c1e"
+textColor = "#f5f5f7"
+borderColor = "#2a2a2d"
+
+codeBackgroundColor = "#101012"
+codeTextColor = "#c9ced6"
+
+# Esquinas amplias y botones en capsula.
+baseRadius = "large"
+buttonRadius = "full"
+
+# Los campos se distinguen por relleno, no por contorno.
+showWidgetBorder = false
+showSidebarBorder = true
+
+baseFontSize = 15
+
+# Paleta de graficas: el azul de acento primero y despues los colores
+# de estado del proyecto, desaturados. Sin esto plotly usa su paleta
+# por defecto, que es la unica cosa saturada que quedaba en pantalla.
+chartCategoricalColors = [
+  "#0a84ff", "#6a9c78", "#c2a26a", "#c97064",
+  "#94a0b3", "#6b8aaf", "#b86b6b", "#8b939e",
+]

@@ -222,10 +222,20 @@
   crudo): el `<pre>` inyectado dispara el bug `removeChild` de
   Streamlit. No reintroducir animaciones CSS `infinite` ni
   `animation` global en `.stMarkdown` (causaban lag por repaint).
-- `dashboard/theme.css` — tema. Tokens de superficie, borde, texto,
-  elevación (`--sh-*`) y movimiento (`--ease`, `--dur`). El fondo son
-  tres capas ESTÁTICAS (rejilla 34px + dos halos radiales) con
-  `background-attachment: fixed`: da profundidad sin repintar.
+- `dashboard/theme.css` — tema, lenguaje visual tipo Apple. Tokens de
+  superficie, borde, texto, elevación (`--sh-*`), movimiento
+  (`--ease`, `--dur`), radios (`--radius*`) y tipografía
+  (`--font-ui`, `--font-mono`). Tres decisiones lo definen:
+  · la jerarquía la hace la SUPERFICIE (escala de grises de iOS en
+    oscuro: `#000` → `#1c1c1e` → `#2c2c2e`), no el borde; los
+    separadores son 1px por ALFA (6-22 % de blanco);
+  · el COLOR es funcional: azul de sistema `#0a84ff` solo para lo
+    interactivo; las severidades conservan la paleta desaturada
+    porque significan algo y el Python las usa en línea;
+  · el ESPACIO es el ornamento. La rejilla de 34px y los halos
+    radiales se quitaron: daban profundidad, pero también textura, y
+    la textura es lo que separa un panel de instrumento de una
+    interfaz limpia. Queda un único degradado casi invisible.
   Reglas fijadas en `tests/test_theme.py`, no relajarlas:
   · nada de `infinite` ni `animation` global en `.stMarkdown`;
   · todo keyframe definido debe usarse, y toda `animation` existir;
@@ -240,6 +250,15 @@
   `[data-testid="stIconMaterial"]`: si no, los iconos del sidebar pierden
   la fuente Material y el chevron sale como el texto literal
   `keyboard_arrow_right` encima del label.
+- `.streamlit/config.toml` — tema NATIVO de Streamlit. Los widgets
+  propios (casilla, radio, slider, spinner, enlaces) se pintan con
+  `primaryColor` y sus clases son hashes de emotion que cambian en
+  cada versión: no hay CSS estable que los alcance, así que el acento,
+  los radios y el tamaño base se declaran ahí. Mismos valores que los
+  tokens del CSS — si cambias uno, cambia el otro. **Se lee al
+  arrancar**: tras editarlo hay que reiniciar el dashboard. `theme.css`
+  lleva un respaldo con `:has(input:checked)` para que el rojo por
+  defecto no aparezca mientras tanto.
 - `dashboard/theme.py` — `css()` relee `theme.css` cuando cambia su
   mtime. Antes era una constante de módulo y, como Streamlit cachea los
   módulos entre reruns, editar el CSS no hacía nada hasta reiniciar el
@@ -404,9 +423,12 @@ a 0.66 s (RNF-05 pasa de incumplirse a cumplirse con holgura).
 
 ## Convenciones
 
-- Tema visual: paleta neutra (greys cálidos, severidades desaturadas).
-  Cyan #00f0ff, magenta y demás neones quedaron fuera.
-- Tipografía: Inter para UI, JetBrains Mono para código.
+- Tema visual: neutro (negro + grises de sistema, severidades
+  desaturadas) con un único acento azul `#0a84ff` reservado a lo
+  interactivo. Cyan #00f0ff, magenta y demás neones quedaron fuera.
+- Tipografía: SF donde exista y Inter en el resto (`--font-ui`),
+  JetBrains Mono para código (`--font-mono`). Semibold en vez de bold
+  e interletrado negativo en los tamaños grandes.
 - Idioma de UI: español. Logs internos: inglés breve.
 - Severidad: `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`.
 - OWASP: `A01:2021`. CWE: `CWE-89`.

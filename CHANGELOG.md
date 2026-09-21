@@ -77,6 +77,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   guía de remediación descargable en Markdown.
 
 ### Changed
+- Rediseño del dashboard con lenguaje visual tipo Apple: lienzo negro
+  con la escala de grises del sistema, separadores de 1px por alfa,
+  esquinas amplias, botones en cápsula, tipografía semibold con
+  interletrado negativo y un único acento azul `#0a84ff` reservado a
+  lo interactivo. Fuera la rejilla de fondo, los halos radiales y los
+  filetes degradados: el espacio pasa a ser el ornamento. Las
+  severidades mantienen su paleta desaturada porque significan algo.
+- Nuevo `.streamlit/config.toml` con el tema nativo (acento, radios,
+  tamaño base, paleta de gráficas): los widgets propios de Streamlit
+  no se pueden estilar de forma estable desde CSS.
 - Reducción de falsos positivos en `fuzzer`, `vectors/sql`,
   `vectors/cmd` y `recon` (baseline-aware, medianas para time-based,
   reflejo en contexto ejecutable, regex de leaks endurecidas).

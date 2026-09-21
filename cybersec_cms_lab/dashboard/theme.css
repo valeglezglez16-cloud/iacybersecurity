@@ -3,36 +3,57 @@
 
 /* ==============================================================
    TOKENS
-   Paleta neutra: greys calidos y severidades desaturadas. Sin
-   neones (ver CLAUDE.md). El color se reserva para el estado;
-   todo lo demas es escala de grises, que es lo que hace que un
-   panel se lea como instrumento y no como videojuego.
+   Lenguaje visual estilo Apple: lienzo negro, superficies grises
+   elevadas, separadores de un pixel por ALFA, esquinas amplias,
+   un unico color de acento para lo interactivo y el resto en
+   escala de grises.
+
+   Tres decisiones que definen el estilo:
+
+   · La jerarquia la hace la SUPERFICIE, no el borde. En modo
+     oscuro Apple no dibuja cajas: sube el gris. El borde es una
+     linea de un pixel al 6-10 % de blanco, casi invisible, que
+     solo define el canto.
+   · El COLOR es funcional. Azul = se puede tocar. Las severidades
+     conservan la paleta desaturada del proyecto porque significan
+     algo (y el Python las usa en linea). Nada mas lleva color.
+   · El ESPACIO es el ornamento. Donde antes habia rejilla, halos y
+     filetes degradados, ahora hay aire.
    ============================================================== */
 :root {
-  /* Superficies: cuatro niveles, separacion perceptible pero corta */
-  --bg:           #0b0e12;
-  --bg-elev:      #12161c;
-  --bg-elev-2:    #181d24;
-  --bg-elev-3:    #1f252d;
-  --bg-input:     #0e1217;
-  --bg-code:      #080b0e;
+  /* Superficies: la escala de gris de iOS en modo oscuro. El
+     contenido flota sobre el lienzo en vez de dibujarse dentro. */
+  --bg:           #000000;
+  --bg-elev:      #1c1c1e;
+  --bg-elev-2:    #2c2c2e;
+  --bg-elev-3:    #3a3a3c;
+  --bg-input:     #1c1c1e;
+  --bg-code:      #101012;
 
-  /* Bordes: tres pesos para jerarquia sin recurrir al color */
-  --border:       #232931;
-  --border-soft:  #1a1f26;
-  --border-hi:    #38414e;
+  /* Separadores por alfa, no por color solido: se posan sobre
+     cualquier superficie sin ensuciarla ni pesar. */
+  --border:       rgba(255,255,255,.10);
+  --border-soft:  rgba(255,255,255,.06);
+  --border-hi:    rgba(255,255,255,.22);
 
-  /* Texto. --txt-dim subio de #6c727d a #7f8792 para pasar el
-     minimo de contraste AA en textos pequenos sobre --bg. */
-  --txt:          #e8eaed;
-  --txt-mid:      #aab1bb;
-  --txt-dim:      #7f8792;
-  --txt-faint:    #5b626c;
+  /* Texto: blanco roto y tres niveles por opacidad, como los
+     labelColor del sistema. --txt-dim queda en .56 sobre negro
+     (~5.6:1), por encima del minimo AA para texto pequeno. */
+  --txt:          #f5f5f7;
+  --txt-mid:      rgba(235,235,245,.75);
+  --txt-dim:      rgba(235,235,245,.56);
+  --txt-faint:    rgba(235,235,245,.34);
 
-  --accent:       #8b939e;
-  --accent-2:     #b6bdc6;
-  --accent-soft:  #2a3038;
+  /* Acento unico. Azul de sistema en su variante oscura: es el
+     color de "esto se puede tocar", y no se usa para nada mas. */
+  --accent:       #0a84ff;
+  --accent-2:     #409cff;
+  --accent-soft:  rgba(10,132,255,.16);
+  --accent-ring:  rgba(10,132,255,.32);
 
+  /* Estado. Paleta desaturada del proyecto, sin tocar: estos
+     valores tambien viven en linea en el Python de las pestanas
+     (ver dashboard/tabs), asi que cambiarlos aqui los desalinea. */
   --info:         #6b8aaf;
   --success:      #6a9c78;
   --warning:      #c2a26a;
@@ -40,51 +61,70 @@
   --critical:     #c97064;
   --medium-c:     #94a0b3;
 
-  /* Elevacion. Sombras muy abiertas y de baja opacidad: en un tema
-     oscuro una sombra dura se ve sucia, una difusa se lee como aire. */
-  --sh-1: 0 1px 2px rgba(0,0,0,.28);
-  --sh-2: 0 2px 6px rgba(0,0,0,.32), 0 8px 24px rgba(0,0,0,.22);
-  --sh-3: 0 4px 12px rgba(0,0,0,.38), 0 16px 40px rgba(0,0,0,.28);
+  /* Elevacion. Sobre negro una sombra apenas se lee, asi que es
+     muy suave y muy abierta: sugiere separacion, no dibuja un
+     contorno. */
+  --sh-1: 0 1px 1px rgba(0,0,0,.50);
+  --sh-2: 0 6px 20px rgba(0,0,0,.45);
+  --sh-3: 0 20px 60px rgba(0,0,0,.55);
 
-  /* Movimiento. Curva de desaceleracion: arranca rapido y frena
-     suave, que es como se mueven las cosas fisicas. `ease` a secas
-     se siente flojo en comparacion. */
-  --ease:      cubic-bezier(.22, .61, .36, 1);
+  /* Movimiento. La curva sale casi plana al final: el elemento
+     llega y se posa, sin rebote ni frenada brusca. */
+  --ease:      cubic-bezier(.32, .72, 0, 1);
   --ease-out:  cubic-bezier(.16, 1, .3, 1);
-  --dur-fast:  .14s;
-  --dur:       .26s;
-  --dur-slow:  .42s;
+  --dur-fast:  .18s;
+  --dur:       .30s;
+  --dur-slow:  .45s;
 
-  --radius:    10px;
-  --radius-sm: 6px;
+  /* Esquinas amplias y consistentes. Una sola familia de radios
+     hace que toda la interfaz parezca cortada por la misma mano. */
+  --radius:      16px;
+  --radius-sm:   10px;
+  --radius-lg:   22px;
+  --radius-pill: 980px;
+
+  /* Tipografia: SF donde exista (macOS/iOS), Inter en el resto.
+     Son dos grotescas de metrica parecida, asi que el diseno no
+     se mueve entre plataformas. */
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Display',
+             'SF Pro Text', 'Inter', system-ui, 'Segoe UI Variable',
+             'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
 }
 
 /* ==============================================================
-   FONDO
-   Tres capas estaticas: rejilla fina, dos halos radiales y el
-   color base. Da profundidad sin ornamento y sin coste: no hay
-   animacion, y `fixed` evita repintar al hacer scroll.
+   LIENZO
+   Negro plano. Antes habia una rejilla de 34 px y dos halos
+   radiales: daban profundidad, pero tambien textura, y la textura
+   es justo lo que separa un panel "de instrumento" de una
+   interfaz limpia. Queda un unico degradado altisimo y casi
+   invisible para que el negro no sea una pared.
    ============================================================== */
 .stApp {
   background-color: var(--bg) !important;
   background-image:
-    /* rejilla de instrumento, casi imperceptible */
-    linear-gradient(rgba(255,255,255,.016) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,.016) 1px, transparent 1px),
-    /* halo frio arriba-izquierda */
-    radial-gradient(900px 600px at 12% -8%,
-                    rgba(122,142,170,.10), transparent 60%),
-    /* halo calido abajo-derecha, para que el gris no sea plano */
-    radial-gradient(800px 560px at 92% 108%,
-                    rgba(170,150,122,.07), transparent 62%);
-  background-size: 34px 34px, 34px 34px, 100% 100%, 100% 100%;
+    radial-gradient(1200px 520px at 50% -18%,
+                    rgba(255,255,255,.045), transparent 70%);
   background-attachment: fixed;
   color: var(--txt);
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-ui);
   font-weight: 400;
+  font-size: 15px;
+  line-height: 1.47;
+  letter-spacing: -0.003em;
   font-feature-settings: 'cv11', 'ss03';
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
+
+/* Ritmo de pagina: margen superior generoso y aire abajo. El
+   espacio en blanco es el recurso de composicion principal. */
+.block-container,
+[data-testid="stAppViewBlockContainer"] {
+  padding-top: 3.1rem !important;
+  padding-bottom: 4.5rem !important;
+}
+[data-testid="stVerticalBlock"] { gap: 0.9rem; }
 
 /* Preservar la fuente de los iconos Material que Streamlit usa
    en expanders, selectboxes y dropdowns. Sin esto se ven como
@@ -120,33 +160,48 @@
 
 /* ==============================================================
    TIPOGRAFIA
+   Semibold en vez de bold, interletrado NEGATIVO en los tamanos
+   grandes y positivo solo en las etiquetas diminutas. Es lo que
+   hace que un titular se lea "solido" sin tener que engordarlo.
    ============================================================== */
 h1, h2, h3, h4, h5, h6 {
-  font-family: 'Inter', system-ui, sans-serif;
-  font-weight: 600; letter-spacing: -0.015em; color: var(--txt);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  letter-spacing: -0.021em;
+  color: var(--txt);
 }
-code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
+h2 { font-size: 1.55rem; line-height: 1.2; }
+h3 { font-size: 1.28rem; line-height: 1.25; }
+h5 { font-size: 0.95rem; letter-spacing: -0.01em; margin-top: 1.9rem; }
+p, li, label, .stMarkdown { color: var(--txt-mid); }
+
+code, pre, .mono { font-family: var(--font-mono); }
 
 .app-title {
-  font-family: 'Inter', sans-serif; font-weight: 700;
-  font-size: 2.05rem; letter-spacing: -0.028em;
-  color: var(--txt); margin: 0; line-height: 1.08;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 2.3rem;
+  letter-spacing: -0.032em;
+  color: var(--txt);
+  margin: 0;
+  line-height: 1.06;
 }
 .app-sub {
-  color: var(--txt-dim); font-size: 0.78rem;
-  letter-spacing: 0.14em; text-transform: uppercase;
-  margin-top: 7px; font-weight: 500;
+  color: var(--txt-dim);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-top: 9px;
+  font-weight: 500;
 }
 
-/* Filete degradado: se desvanece a los lados en vez de cortar en
-   seco. Un borde plano de lado a lado parte la pagina; este la
-   separa sin romperla. */
+/* Separador: un pixel al 8 % de blanco, de lado a lado. El filete
+   degradado anterior llamaba la atencion sobre si mismo; un
+   separador no deberia verse, solo notarse. */
 .divider {
   height: 1px; width: 100%; border: 0;
-  background: linear-gradient(90deg,
-              transparent, var(--border) 12%,
-              var(--border) 88%, transparent);
-  margin: 22px 0 26px 0;
+  background: var(--border-soft);
+  margin: 30px 0 34px 0;
 }
 
 /* ==============================================================
@@ -157,7 +212,7 @@ code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
    causaba lag por repaint (ver CLAUDE.md).
    ============================================================== */
 @keyframes fadeUp {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: none; }
 }
 @keyframes fadeIn {
@@ -165,7 +220,7 @@ code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
   to   { opacity: 1; }
 }
 @keyframes slideInLeft {
-  from { opacity: 0; transform: translateX(-14px); }
+  from { opacity: 0; transform: translateX(-10px); }
   to   { opacity: 1; transform: none; }
 }
 @keyframes pulseSoft {
@@ -221,210 +276,275 @@ code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
   }
 }
 
-/* Foco visible y coherente en todo lo interactivo. Sin esto,
+/* Foco visible y coherente en todo lo interactivo: anillo azul de
+   dos pixeles separado del elemento, como el del sistema. Sin esto,
    navegar con teclado es adivinar donde estas. */
 :focus-visible {
-  outline: 2px solid var(--accent-2);
-  outline-offset: 2px;
-  border-radius: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 
 /* ==============================================================
    TABS
+   Subrayado fino en el activo y relleno tenue al pasar. Sin cajas,
+   sin mayusculas, sin bordes: la pestana seleccionada se distingue
+   por peso y color, que es suficiente.
    ============================================================== */
 .stTabs [data-baseweb="tab-list"] {
-  gap: 2px; background: transparent; border: none;
-  border-bottom: 1px solid var(--border); padding: 0;
-  margin-bottom: 24px; flex-wrap: wrap;
+  gap: 4px; background: transparent; border: none;
+  border-bottom: 1px solid var(--border-soft); padding: 0;
+  margin-bottom: 30px; flex-wrap: wrap;
 }
 .stTabs [data-baseweb="tab"] {
-  background: transparent !important; border-radius: 0 !important;
+  background: transparent !important;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0 !important;
   color: var(--txt-dim) !important;
-  padding: 11px 18px !important;
-  font-family: 'Inter', sans-serif !important;
-  font-weight: 500 !important; font-size: 0.82rem !important;
-  letter-spacing: 0; text-transform: none;
+  padding: 10px 16px !important;
+  font-family: var(--font-ui) !important;
+  font-weight: 500 !important; font-size: 0.83rem !important;
+  letter-spacing: -0.006em; text-transform: none;
   border-bottom: 2px solid transparent !important;
   transition: color var(--dur-fast) var(--ease),
+              background-color var(--dur-fast) var(--ease),
               border-color var(--dur-fast) var(--ease);
 }
 .stTabs [data-baseweb="tab"]:hover {
   color: var(--txt) !important;
-  border-bottom-color: var(--border-hi) !important;
+  background: rgba(255,255,255,.05) !important;
 }
 .stTabs [aria-selected="true"] {
   color: var(--txt) !important;
-  border-bottom-color: var(--accent-2) !important;
+  border-bottom-color: var(--accent) !important;
   font-weight: 600 !important;
 }
+.stTabs [data-baseweb="tab-highlight"],
+.stTabs [data-baseweb="tab-border"] { display: none !important; }
 
 /* ==============================================================
    CONTROLES
+   Botones en capsula: relleno solido, sin borde y sin desplazarse
+   al pasar. Un boton del sistema no salta, cambia de tono.
    ============================================================== */
-.stButton > button {
+.stButton > button,
+.stDownloadButton > button,
+.stFormSubmitButton > button {
   background: var(--bg-elev-2); color: var(--txt);
-  border: 1px solid var(--border); border-radius: var(--radius-sm);
-  font-family: 'Inter', sans-serif; font-weight: 500;
-  font-size: 0.82rem; padding: 8px 18px;
-  box-shadow: var(--sh-1);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-ui); font-weight: 500;
+  font-size: 0.85rem; letter-spacing: -0.006em;
+  padding: 9px 20px; box-shadow: none;
   transition: background-color var(--dur-fast) var(--ease),
               border-color var(--dur-fast) var(--ease),
-              transform var(--dur-fast) var(--ease),
-              box-shadow var(--dur-fast) var(--ease);
+              opacity var(--dur-fast) var(--ease);
 }
-.stButton > button:hover {
-  background: var(--bg-elev-3); border-color: var(--border-hi);
-  transform: translateY(-1px); box-shadow: var(--sh-2);
+.stButton > button:hover,
+.stDownloadButton > button:hover,
+.stFormSubmitButton > button:hover {
+  background: var(--bg-elev-3); border-color: var(--border);
+  color: var(--txt); transform: none;
 }
-.stButton > button:active {
-  transform: translateY(0); box-shadow: var(--sh-1);
-}
-.stButton > button[kind="primary"] {
-  background: var(--accent-2); color: #10141a;
-  border-color: transparent; font-weight: 600;
-}
-.stButton > button[kind="primary"]:hover {
-  background: #c8ced6; border-color: transparent;
-}
+.stButton > button:active,
+.stDownloadButton > button:active { opacity: .78; }
 
+.stButton > button[kind="primary"],
+.stFormSubmitButton > button[kind="primary"] {
+  background: var(--accent); color: #fff;
+  border-color: transparent; font-weight: 590;
+}
+.stButton > button[kind="primary"]:hover,
+.stFormSubmitButton > button[kind="primary"]:hover {
+  background: var(--accent-2); border-color: transparent; color: #fff;
+}
+.stButton > button:disabled { opacity: .38; }
+
+/* Campos: relleno suave y anillo azul al enfocar, sin bordes duros. */
 .stTextInput > div > div > input,
 .stSelectbox > div > div,
 .stTextArea > div > div > textarea,
-.stNumberInput > div > div > input {
+.stNumberInput > div > div > input,
+[data-baseweb="input"], [data-baseweb="select"] > div {
   background: var(--bg-input) !important;
-  border: 1px solid var(--border) !important;
+  border: 1px solid var(--border-soft) !important;
   border-radius: var(--radius-sm) !important;
   color: var(--txt) !important;
-  font-family: 'Inter', sans-serif !important;
+  font-family: var(--font-ui) !important;
+  font-size: 0.88rem !important;
   transition: border-color var(--dur-fast) var(--ease),
-              box-shadow var(--dur-fast) var(--ease);
+              box-shadow var(--dur-fast) var(--ease),
+              background-color var(--dur-fast) var(--ease);
 }
+.stTextInput > div > div > input:hover,
+.stTextArea > div > div > textarea:hover { background: var(--bg-elev-2) !important; }
 .stTextInput > div > div > input:focus,
-.stTextArea > div > div > textarea:focus {
-  border-color: var(--border-hi) !important;
-  box-shadow: 0 0 0 3px rgba(182, 189, 198, .10) !important;
+.stTextArea > div > div > textarea:focus,
+.stNumberInput > div > div > input:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 4px var(--accent-ring) !important;
+}
+input::placeholder, textarea::placeholder { color: var(--txt-faint) !important; }
+
+/* Casillas, radios e interruptores en el azul del sistema.
+
+   El color de estos widgets sale del tema NATIVO (.streamlit/config.toml,
+   primaryColor); sus clases son hashes de emotion que cambian con cada
+   version de Streamlit, asi que no hay selector estable al que
+   agarrarse. Esto es la red de seguridad para que el rojo por defecto
+   no aparezca mientras el servidor no se reinicia: se busca el estado
+   marcado por el `input`, que si es estructura estable. */
+label[data-baseweb="checkbox"]:has(input:checked) > span:first-of-type,
+label[data-baseweb="radio"]:has(input:checked) > div:first-of-type {
+  background-color: var(--accent) !important;
+  border-color: var(--accent) !important;
+}
+[data-baseweb="slider"] [role="slider"] {
+  background: #fff !important; box-shadow: var(--sh-1) !important;
+}
+[data-testid="stSlider"] [data-baseweb="slider"] div[style*="background"] { border-radius: 99px; }
+
+/* Expanders: tarjeta redondeada, no una linea con flecha. */
+[data-testid="stExpander"] details {
+  background: var(--bg-elev);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius) !important;
+  overflow: hidden;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+[data-testid="stExpander"] details:hover { border-color: var(--border); }
+[data-testid="stExpander"] summary {
+  padding: 13px 18px !important;
+  font-family: var(--font-ui); font-weight: 500;
+  font-size: 0.86rem; color: var(--txt-mid);
+}
+[data-testid="stExpander"] summary:hover { color: var(--txt); }
+
+/* Avisos: relleno tenue del color de estado y esquina amplia. */
+[data-testid="stAlert"] {
+  border-radius: var(--radius) !important;
+  border: 1px solid var(--border-soft) !important;
+  box-shadow: none !important;
+  font-size: 0.86rem;
 }
 
 /* ==============================================================
    SIDEBAR
+   Material translucido: la barra se lee como una capa de vidrio
+   sobre el lienzo, no como otra pagina pegada al lado.
    ============================================================== */
 [data-testid="stSidebar"] {
-  background: linear-gradient(180deg, var(--bg-elev), var(--bg)) !important;
-  border-right: 1px solid var(--border);
+  background: rgba(28,28,30,.72) !important;
+  -webkit-backdrop-filter: saturate(180%) blur(30px);
+  backdrop-filter: saturate(180%) blur(30px);
+  border-right: 1px solid var(--border-soft);
 }
-/* El comodin no debe alcanzar a los iconos: aplicarles Inter hacia
-   que la ligadura no resolviera y el chevron del expander apareciera
-   como el texto literal "keyboard_arrow_right" encima del label. */
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.7rem; }
+/* El comodin no debe alcanzar a los iconos: aplicarles la fuente de
+   interfaz hacia que la ligadura no resolviera y el chevron del
+   expander apareciera como el texto literal "keyboard_arrow_right"
+   encima del label. */
 [data-testid="stSidebar"] *:not([data-testid="stIconMaterial"]):not([class*="material-"]) {
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-ui);
 }
 
 /* ==============================================================
    METRICAS Y TARJETAS
+   La superficie sube un escalon de gris y el borde casi
+   desaparece. Al pasar el cursor sube otro escalon: el cambio es
+   de material, no de contorno.
    ============================================================== */
 [data-testid="stMetric"] {
-  background: var(--bg-elev); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 15px 17px;
-  box-shadow: var(--sh-1);
-  transition: border-color var(--dur-fast) var(--ease),
-              box-shadow var(--dur) var(--ease),
-              transform var(--dur) var(--ease);
+  background: var(--bg-elev); border: 1px solid var(--border-soft);
+  border-radius: var(--radius); padding: 18px 20px;
+  box-shadow: none;
+  transition: background-color var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease),
+              transform var(--dur) var(--ease),
+              box-shadow var(--dur) var(--ease);
 }
 [data-testid="stMetric"]:hover {
-  border-color: var(--border-hi);
+  background: var(--bg-elev-2); border-color: var(--border);
   box-shadow: var(--sh-2); transform: translateY(-1px);
 }
 [data-testid="stMetricValue"] {
-  color: var(--txt); font-family: 'Inter', sans-serif;
-  font-weight: 600; font-size: 1.62rem; letter-spacing: -0.02em;
+  color: var(--txt); font-family: var(--font-ui);
+  font-weight: 600; font-size: 1.85rem; letter-spacing: -0.028em;
 }
 [data-testid="stMetricLabel"] {
   color: var(--txt-dim); text-transform: uppercase;
-  letter-spacing: 0.1em; font-size: 0.68rem; font-weight: 500;
+  letter-spacing: 0.08em; font-size: 0.66rem; font-weight: 500;
 }
 
 .card {
   position: relative;
-  background: var(--bg-elev); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 17px 19px; margin: 11px 0;
-  box-shadow: var(--sh-1);
-  transition: border-color var(--dur-fast) var(--ease),
-              box-shadow var(--dur) var(--ease),
-              transform var(--dur) var(--ease);
+  background: var(--bg-elev); border: 1px solid var(--border-soft);
+  border-radius: var(--radius); padding: 20px 22px; margin: 12px 0;
+  box-shadow: none;
+  transition: background-color var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease),
+              transform var(--dur) var(--ease),
+              box-shadow var(--dur) var(--ease);
 }
 .card:hover {
-  border-color: var(--border-hi);
+  background: var(--bg-elev-2); border-color: var(--border);
   box-shadow: var(--sh-2); transform: translateY(-1px);
 }
 .card .label {
-  color: var(--txt-dim); font-size: 0.68rem;
-  letter-spacing: 0.1em; text-transform: uppercase; font-weight: 500;
+  color: var(--txt-dim); font-size: 0.66rem;
+  letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500;
 }
 .card .value {
-  color: var(--txt); font-size: 0.95rem;
-  margin-top: 5px; font-weight: 500;
+  color: var(--txt); font-size: 1rem;
+  margin-top: 7px; font-weight: 500; letter-spacing: -0.012em;
 }
 
 /* ==============================================================
    CABECERA DE PESTANA
+   Una sola superficie limpia, sin halo ni filo de luz. El titulo
+   manda por tamano e interletrado; el resto se aparta.
    ============================================================== */
 .tab-header {
   position: relative; overflow: hidden;
-  background:
-    radial-gradient(620px 200px at 0% 0%,
-                    rgba(140,160,190,.07), transparent 70%),
-    var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 19px 23px; margin-bottom: 24px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg); padding: 26px 30px; margin-bottom: 30px;
   display: flex; justify-content: space-between;
-  align-items: center; gap: 16px;
-  box-shadow: var(--sh-1);
+  align-items: center; gap: 20px;
+  box-shadow: none;
   animation: slideInLeft var(--dur-slow) var(--ease-out) both;
 }
-/* Filo superior claro: sugiere una fuente de luz arriba y separa la
-   cabecera del fondo sin necesidad de un borde mas grueso. */
-.tab-header::before {
-  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px;
-  background: linear-gradient(90deg, transparent,
-              rgba(255,255,255,.13) 30%, rgba(255,255,255,.13) 70%,
-              transparent);
-}
 .tab-header .crumb {
-  color: var(--txt-dim); font-size: 0.68rem;
-  letter-spacing: 0.13em; text-transform: uppercase; margin-bottom: 5px;
+  color: var(--txt-dim); font-size: 0.66rem;
+  letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 7px;
 }
 .tab-header h2 {
-  margin: 0; font-size: 1.3rem; font-weight: 600;
-  letter-spacing: -0.02em;
+  margin: 0; font-size: 1.62rem; font-weight: 600;
+  letter-spacing: -0.028em; line-height: 1.14;
 }
 .tab-header .lead {
-  color: var(--txt-mid); font-size: 0.85rem;
-  margin-top: 5px; max-width: 62ch; line-height: 1.5;
+  color: var(--txt-mid); font-size: 0.9rem;
+  margin-top: 8px; max-width: 64ch; line-height: 1.5;
 }
 
 /* ==============================================================
    CONSOLA
+   Lo unico que conserva textura, porque aqui la textura es el
+   contenido: salida de terminal en monoespaciada.
    ============================================================== */
 .term-box {
-  background: var(--bg-code); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 15px 19px;
-  font-family: 'JetBrains Mono', monospace;
+  background: var(--bg-code); border: 1px solid var(--border-soft);
+  border-radius: var(--radius); padding: 17px 20px;
+  font-family: var(--font-mono);
   font-size: 0.78rem; color: var(--txt-mid);
   white-space: pre-wrap; position: relative; overflow: hidden;
-  line-height: 1.6; box-shadow: inset 0 1px 0 rgba(255,255,255,.03);
+  line-height: 1.65; box-shadow: none;
   animation: fadeUp var(--dur) var(--ease) both;
-}
-.term-box::before {
-  content: ""; position: absolute;
-  top: 0; left: 0; right: 0; height: 1px;
-  background: linear-gradient(90deg, transparent 0%,
-              var(--border-hi) 50%, transparent 100%);
 }
 .term-content { margin-top: 4px; }
 .term-content .caret {
   display: inline-block; width: 7px; height: 14px;
-  background: var(--accent-2); vertical-align: text-bottom;
-  margin-left: 2px;
+  background: var(--accent); vertical-align: text-bottom;
+  margin-left: 2px; border-radius: 1px;
   /* parpadeo del cursor: 8 ciclos y para (no infinite -> sin repaint
      perpetuo). Suficiente para el efecto "consola en vivo". */
   animation: pulseSoft 1.1s ease-in-out 8;
@@ -432,57 +552,56 @@ code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
 
 /* ==============================================================
    SEVERIDADES
+   Capsula de relleno tenue y sin borde: el color tinta el fondo
+   en vez de encerrar la etiqueta.
    ============================================================== */
 .sev {
-  display: inline-block; padding: 3px 10px;
-  border-radius: 4px; font-family: 'Inter', sans-serif;
-  font-weight: 600; font-size: 0.68rem;
-  letter-spacing: 0.08em; text-transform: uppercase;
+  display: inline-block; padding: 3px 11px;
+  border-radius: var(--radius-pill); font-family: var(--font-ui);
+  font-weight: 590; font-size: 0.68rem;
+  letter-spacing: 0.02em; border: 1px solid transparent;
   animation: fadeIn var(--dur) var(--ease) both;
 }
-.sev-CRITICAL { background: rgba(201, 112, 100, 0.12); color: #d49185;
-                border: 1px solid rgba(201, 112, 100, 0.4); }
-.sev-HIGH     { background: rgba(194, 162, 106, 0.12); color: #d4b486;
-                border: 1px solid rgba(194, 162, 106, 0.4); }
-.sev-MEDIUM   { background: rgba(148, 160, 179, 0.14); color: #c0c5cc;
-                border: 1px solid rgba(148, 160, 179, 0.45); }
-.sev-LOW      { background: rgba(106, 156, 120, 0.12); color: #8bb89a;
-                border: 1px solid rgba(106, 156, 120, 0.4); }
+.sev-CRITICAL { background: rgba(201, 112, 100, 0.18); color: #e2a094; }
+.sev-HIGH     { background: rgba(194, 162, 106, 0.18); color: #e0c294; }
+.sev-MEDIUM   { background: rgba(148, 160, 179, 0.18); color: #c8cdd4; }
+.sev-LOW      { background: rgba(106, 156, 120, 0.18); color: #96c4a4; }
 
 /* ==============================================================
    CVSS
    ============================================================== */
 .cvss-dial {
   position: relative; width: 100%; height: 6px;
-  background: var(--bg-input); border: 1px solid var(--border-soft);
-  border-radius: 3px; overflow: hidden;
+  background: rgba(255,255,255,.09); border: 0;
+  border-radius: var(--radius-pill); overflow: hidden;
 }
 .cvss-fill {
-  height: 100%;
+  height: 100%; border-radius: var(--radius-pill);
   background: linear-gradient(90deg, #6a9c78 0%, #c2a26a 45%, #c97064 100%);
-  transition: width .8s var(--ease-out);
+  transition: width .9s var(--ease-out);
 }
 
 /* ==============================================================
    LEDS DE ESTADO
    ============================================================== */
 .led-row {
-  display: flex; align-items: center; gap: 10px;
-  padding: 9px 12px; background: var(--bg-input);
-  border-radius: var(--radius-sm); margin: 6px 0;
-  border: 1px solid var(--border-soft);
-  transition: border-color var(--dur-fast) var(--ease);
+  display: flex; align-items: center; gap: 11px;
+  padding: 10px 14px; background: var(--bg-elev);
+  border-radius: var(--radius-sm); margin: 7px 0;
+  border: 1px solid transparent;
+  transition: background-color var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease);
 }
-.led-row:hover { border-color: var(--border); }
+.led-row:hover { background: var(--bg-elev-2); border-color: var(--border-soft); }
 .led { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
-       box-shadow: 0 0 7px currentColor; }
+       box-shadow: 0 0 8px currentColor; }
 .led.on  { background: var(--success); color: var(--success); }
 .led.off { background: var(--danger); color: var(--danger); }
 .led-txt {
-  font-size: 0.75rem; letter-spacing: 0.04em;
-  color: var(--txt-dim); font-weight: 500;
+  font-size: 0.78rem; letter-spacing: -0.004em;
+  color: var(--txt-dim); font-weight: 400;
 }
-.led-txt b { color: var(--txt); font-weight: 600; }
+.led-txt b { color: var(--txt); font-weight: 560; }
 
 /* ==============================================================
    CODIGO
@@ -492,66 +611,74 @@ code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
   border: 1px solid var(--border-soft) !important;
   border-radius: var(--radius-sm) !important;
 }
-code { color: var(--txt-mid); font-size: 0.82rem; }
+pre { padding: 2px 4px; }
+code { color: var(--txt-mid); font-size: 0.8rem; }
 
 .stProgress > div > div > div > div {
-  background: var(--accent-2) !important;
-  box-shadow: none; height: 4px !important;
+  background: var(--accent) !important;
+  box-shadow: none; height: 5px !important;
+  border-radius: var(--radius-pill);
   transition: width var(--dur) var(--ease);
 }
 .stProgress > div > div > div {
-  background: var(--bg-input) !important; height: 4px !important;
+  background: rgba(255,255,255,.09) !important; height: 5px !important;
+  border-radius: var(--radius-pill);
 }
 
 /* ==============================================================
    CHIPS
    ============================================================== */
 .chip {
-  display: inline-block; padding: 2px 9px;
-  margin: 2px 4px 2px 0; border-radius: 4px;
-  font-size: 0.72rem; letter-spacing: 0.02em;
-  background: var(--bg-input);
-  border: 1px solid var(--border-soft);
+  display: inline-block; padding: 3px 11px;
+  margin: 3px 5px 3px 0; border-radius: var(--radius-pill);
+  font-size: 0.74rem; letter-spacing: -0.004em;
+  background: rgba(255,255,255,.07);
+  border: 1px solid transparent;
   color: var(--txt-mid); font-weight: 500;
   animation: fadeIn var(--dur-fast) var(--ease) both;
-  transition: border-color var(--dur-fast) var(--ease),
-              color var(--dur-fast) var(--ease),
-              background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease),
+              color var(--dur-fast) var(--ease);
 }
-.chip:hover {
-  border-color: var(--border-hi); color: var(--txt);
-  background: var(--bg-elev-2);
-}
-.chip.success { color: #8bb89a; border-color: rgba(106,156,120,0.35); }
-.chip.warning { color: #d4b486; border-color: rgba(194,162,106,0.35); }
-.chip.danger  { color: #d49185; border-color: rgba(201,112,100,0.35); }
-.chip.info    { color: #94abc7; border-color: rgba(107,138,175,0.35); }
+.chip:hover { background: rgba(255,255,255,.12); color: var(--txt); }
+.chip.success { color: #96c4a4; background: rgba(106,156,120,0.18); }
+.chip.warning { color: #e0c294; background: rgba(194,162,106,0.18); }
+.chip.danger  { color: #e2a094; background: rgba(201,112,100,0.18); }
+.chip.info    { color: #9cb6d2; background: rgba(107,138,175,0.20); }
 
+/* Cromo de Streamlit fuera: el menu, el pie, la barra de "Deploy" y la
+   cinta de color superior. Lo que queda en pantalla es el contenido. */
 #MainMenu, footer { visibility: hidden; }
+[data-testid="stHeader"] { background: transparent !important; }
+[data-testid="stToolbar"], [data-testid="stDecoration"] {
+  display: none !important;
+}
+/* El indicador de "ejecutando" se queda: es la unica senal de que una
+   corrida larga sigue viva, y trae el boton de parar. */
+[data-testid="stStatusWidget"] { font-family: var(--font-ui); }
 
 /* ==============================================================
    DIFF
    ============================================================== */
 .diff-card {
-  border-radius: var(--radius-sm); padding: 13px 15px; margin: 6px 0;
+  border-radius: var(--radius); padding: 15px 17px; margin: 8px 0;
   background: var(--bg-elev); border: 1px solid var(--border-soft);
-  box-shadow: var(--sh-1);
+  box-shadow: none;
   animation: fadeUp var(--dur) var(--ease) both;
 }
 .diff-card.vuln  { border-left: 3px solid var(--danger); }
 .diff-card.fix   { border-left: 3px solid var(--success); }
 .diff-card .lbl  {
-  font-family: 'Inter', sans-serif; font-size: 0.68rem;
-  letter-spacing: 0.1em; text-transform: uppercase;
-  font-weight: 600; margin-bottom: 8px;
+  font-family: var(--font-ui); font-size: 0.66rem;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  font-weight: 600; margin-bottom: 9px;
 }
-.diff-card.vuln .lbl { color: #d49185; }
-.diff-card.fix  .lbl { color: #8bb89a; }
+.diff-card.vuln .lbl { color: #e2a094; }
+.diff-card.fix  .lbl { color: #96c4a4; }
 .diff-card pre   {
   background: var(--bg-code); color: var(--txt-mid);
-  padding: 11px 13px; border-radius: 4px;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.78rem; line-height: 1.6;
+  padding: 13px 15px; border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.78rem; line-height: 1.65;
   overflow-x: auto; white-space: pre; margin: 0;
   border: 1px solid var(--border-soft);
 }
@@ -560,12 +687,12 @@ code { color: var(--txt-mid); font-size: 0.82rem; }
    PIE Y ANILLO DE POSTURA
    ============================================================== */
 .footer-band {
-  margin-top: 40px; padding: 20px;
-  text-align: center; border-top: 1px solid var(--border);
-  color: var(--txt-dim); font-size: 0.75rem;
-  letter-spacing: 0.05em; font-weight: 400;
+  margin-top: 52px; padding: 26px;
+  text-align: center; border-top: 1px solid var(--border-soft);
+  color: var(--txt-dim); font-size: 0.76rem;
+  letter-spacing: -0.003em; font-weight: 400;
 }
-.footer-band b { color: var(--txt); font-weight: 600; }
+.footer-band b { color: var(--txt); font-weight: 560; }
 
 .posture-ring {
   position: relative; width: 200px; height: 200px;
@@ -574,19 +701,27 @@ code { color: var(--txt-mid); font-size: 0.82rem; }
 }
 .posture-ring .ring-value {
   animation: ringDraw 1.1s var(--ease-out) both;
+  stroke-linecap: round;
 }
 .posture-ring .num {
   position: absolute; inset: 0;
   display: flex; flex-direction: column;
   align-items: center; justify-content: center;
-  font-family: 'Inter', sans-serif;
-  font-weight: 600; font-size: 2.85rem;
-  letter-spacing: -0.03em;
+  font-family: var(--font-ui);
+  font-weight: 600; font-size: 3rem;
+  letter-spacing: -0.04em;
 }
 .posture-ring .num small {
-  font-size: 0.64rem; letter-spacing: 0.14em;
+  font-size: 0.62rem; letter-spacing: 0.12em;
   color: var(--txt-dim); font-weight: 500;
-  text-transform: uppercase; margin-top: 7px;
+  text-transform: uppercase; margin-top: 9px;
+}
+
+/* Tablas y dataframes: misma familia de esquinas que el resto. */
+[data-testid="stDataFrame"], [data-testid="stTable"] {
+  border-radius: var(--radius) !important;
+  overflow: hidden;
+  border: 1px solid var(--border-soft) !important;
 }
 
 /* Sin animacion global en .stMarkdown: disparaba decenas de animaciones
