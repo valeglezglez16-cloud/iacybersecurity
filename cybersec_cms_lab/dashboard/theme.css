@@ -3,22 +3,24 @@
 
 /* ==============================================================
    TOKENS
-   Lenguaje visual estilo Apple: lienzo negro, superficies grises
-   elevadas, separadores de un pixel por ALFA, esquinas amplias,
-   un unico color de acento para lo interactivo y el resto en
-   escala de grises.
+   Lenguaje visual estilo Apple: lienzo oscuro con color, laminas de
+   VIDRIO ESMERILADO encima, separadores de un pixel por ALFA,
+   esquinas amplias y un unico color de acento para lo interactivo.
 
-   Tres decisiones que definen el estilo:
+   Cuatro decisiones que definen el estilo:
 
-   · La jerarquia la hace la SUPERFICIE, no el borde. En modo
-     oscuro Apple no dibuja cajas: sube el gris. El borde es una
-     linea de un pixel al 6-10 % de blanco, casi invisible, que
-     solo define el canto.
+   · La jerarquia la hace el MATERIAL, no el borde. Una lamina no se
+     dibuja: se posa. Tinte claro al 5 %, desenfoque de lo que hay
+     detras y un canto de un pixel iluminado.
    · El COLOR es funcional. Azul = se puede tocar. Las severidades
      conservan la paleta desaturada del proyecto porque significan
      algo (y el Python las usa en linea). Nada mas lleva color.
    · El ESPACIO es el ornamento. Donde antes habia rejilla, halos y
      filetes degradados, ahora hay aire.
+   · La TRANSLUCIDEZ nunca se paga con legibilidad: el texto denso
+     va sobre vidrio oscuro, y hay salida a superficies solidas si
+     el navegador no soporta el desenfoque o el sistema pide menos
+     transparencia (al final del archivo).
    ============================================================== */
 :root {
   /* Superficies: la escala de gris de iOS en modo oscuro. El
@@ -37,12 +39,15 @@
   --border-hi:    rgba(255,255,255,.22);
 
   /* Texto: blanco roto y tres niveles por opacidad, como los
-     labelColor del sistema. --txt-dim queda en .56 sobre negro
-     (~5.6:1), por encima del minimo AA para texto pequeno. */
+     labelColor del sistema. Sobre vidrio el fondo deja de ser negro
+     puro, asi que los tres niveles suben un punto: la translucidez
+     no se paga con legibilidad. --txt-dim queda en .62, por encima
+     del minimo AA para texto pequeno incluso sobre la zona mas clara
+     del lienzo. */
   --txt:          #f5f5f7;
-  --txt-mid:      rgba(235,235,245,.75);
-  --txt-dim:      rgba(235,235,245,.56);
-  --txt-faint:    rgba(235,235,245,.34);
+  --txt-mid:      rgba(235,235,245,.80);
+  --txt-dim:      rgba(235,235,245,.62);
+  --txt-faint:    rgba(235,235,245,.38);
 
   /* Acento unico. Azul de sistema en su variante oscura: es el
      color de "esto se puede tocar", y no se usa para nada mas. */
@@ -61,9 +66,37 @@
   --critical:     #c97064;
   --medium-c:     #94a0b3;
 
+  /* --------------------------------------------------------
+     MATERIAL TRANSLUCIDO (vibrancy)
+     Una superficie de vidrio es cuatro cosas a la vez, y si falta
+     una deja de parecer vidrio:
+       1. un tinte claro muy tenue          -> --glass
+       2. desenfoque de lo que hay DETRAS   -> --glass-blur
+       3. un canto de un pixel iluminado    -> --glass-border
+       4. un filo superior de luz           -> --glass-edge
+     La saturacion del desenfoque (180 %) es lo que hace que el
+     color del fondo "suba" al cristal en vez de quedar gris.
+     -------------------------------------------------------- */
+  --glass:        rgba(255,255,255,.055);
+  --glass-hi:     rgba(255,255,255,.085);
+  --glass-strong: rgba(255,255,255,.11);
+  --glass-border: rgba(255,255,255,.12);
+  --glass-blur:   saturate(180%) blur(28px);
+  /* Radio corto para lo que se REPITE. Cada `backdrop-filter` es una
+     capa que el compositor vuelve a resolver, y un informe pinta
+     decenas de tarjetas; a tamano de tarjeta la diferencia entre 14 y
+     28 px no se ve, el coste si. El radio largo queda para las cuatro
+     laminas grandes: barra lateral, cabecera, expander y consola. */
+  --glass-blur-sm: saturate(160%) blur(14px);
+  --glass-edge:   inset 0 1px 0 rgba(255,255,255,.10);
+  /* Vidrio oscuro, para lo que lleva texto denso o monoespaciado:
+     mismo material, pero tintado en negro para no perder contraste. */
+  --glass-dark:   rgba(10,10,12,.62);
+
   /* Elevacion. Sobre negro una sombra apenas se lee, asi que es
      muy suave y muy abierta: sugiere separacion, no dibuja un
-     contorno. */
+     contorno. Con vidrio ademas cumple otra funcion: despega la
+     lamina del fondo para que se lea como una capa. */
   --sh-1: 0 1px 1px rgba(0,0,0,.50);
   --sh-2: 0 6px 20px rgba(0,0,0,.45);
   --sh-3: 0 20px 60px rgba(0,0,0,.55);
@@ -94,17 +127,31 @@
 
 /* ==============================================================
    LIENZO
-   Negro plano. Antes habia una rejilla de 34 px y dos halos
-   radiales: daban profundidad, pero tambien textura, y la textura
-   es justo lo que separa un panel "de instrumento" de una
-   interfaz limpia. Queda un unico degradado altisimo y casi
-   invisible para que el negro no sea una pared.
+   Tres manchas de color enormes y desaturadas sobre negro. No es
+   ornamento: es lo que hace posible el vidrio. Un `backdrop-filter`
+   sobre negro plano no se ve —no hay nada detras que desenfocar—,
+   asi que sin algo de color debajo las laminas parecerian
+   simplemente grises. Aqui el material recoge ese tinte.
+
+   Siguen siendo capas ESTATICAS y `fixed`: dan profundidad sin
+   repintar. Nada de la rejilla de instrumento de antes.
    ============================================================== */
 .stApp {
   background-color: var(--bg) !important;
   background-image:
-    radial-gradient(1200px 520px at 50% -18%,
-                    rgba(255,255,255,.045), transparent 70%);
+    /* luz cenital */
+    radial-gradient(1100px 480px at 50% -16%,
+                    rgba(255,255,255,.05), transparent 70%),
+    /* mancha fria arriba-izquierda */
+    radial-gradient(900px 700px at 8% 2%,
+                    rgba(56,110,190,.20), transparent 62%),
+    /* mancha calida abajo-derecha, para que el gris no sea plano */
+    radial-gradient(860px 660px at 97% 90%,
+                    rgba(152,104,68,.15), transparent 62%),
+    /* violeta detras de la COLUMNA de contenido: es donde viven las
+       tarjetas, y sin algo debajo el vidrio no tiene que refractar */
+    radial-gradient(820px 620px at 56% 36%,
+                    rgba(98,74,164,.13), transparent 66%);
   background-attachment: fixed;
   color: var(--txt);
   font-family: var(--font-ui);
@@ -329,8 +376,10 @@ code, pre, .mono { font-family: var(--font-mono); }
 .stButton > button,
 .stDownloadButton > button,
 .stFormSubmitButton > button {
-  background: var(--bg-elev-2); color: var(--txt);
-  border: 1px solid var(--border-soft);
+  background: var(--glass-strong); color: var(--txt);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  backdrop-filter: var(--glass-blur-sm);
   border-radius: var(--radius-pill);
   font-family: var(--font-ui); font-weight: 500;
   font-size: 0.85rem; letter-spacing: -0.006em;
@@ -342,7 +391,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 .stButton > button:hover,
 .stDownloadButton > button:hover,
 .stFormSubmitButton > button:hover {
-  background: var(--bg-elev-3); border-color: var(--border);
+  background: rgba(255,255,255,.17); border-color: var(--border-hi);
   color: var(--txt); transform: none;
 }
 .stButton > button:active,
@@ -365,8 +414,10 @@ code, pre, .mono { font-family: var(--font-mono); }
 .stTextArea > div > div > textarea,
 .stNumberInput > div > div > input,
 [data-baseweb="input"], [data-baseweb="select"] > div {
-  background: var(--bg-input) !important;
-  border: 1px solid var(--border-soft) !important;
+  background: var(--glass) !important;
+  border: 1px solid var(--glass-border) !important;
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  backdrop-filter: var(--glass-blur-sm);
   border-radius: var(--radius-sm) !important;
   color: var(--txt) !important;
   font-family: var(--font-ui) !important;
@@ -376,7 +427,19 @@ code, pre, .mono { font-family: var(--font-mono); }
               background-color var(--dur-fast) var(--ease);
 }
 .stTextInput > div > div > input:hover,
-.stTextArea > div > div > textarea:hover { background: var(--bg-elev-2) !important; }
+.stTextArea > div > div > textarea:hover {
+  background: var(--glass-hi) !important;
+}
+
+/* Los desplegables se abren SOBRE el contenido: ahi el vidrio deja de
+   ayudar y empieza a estorbar. Fondo solido y opaco. */
+[data-baseweb="popover"] [role="listbox"],
+[data-baseweb="menu"], [data-baseweb="popover"] > div > div {
+  background: var(--bg-elev-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: var(--sh-3) !important;
+}
 .stTextInput > div > div > input:focus,
 .stTextArea > div > div > textarea:focus,
 .stNumberInput > div > div > input:focus {
@@ -405,13 +468,22 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-of-type {
 
 /* Expanders: tarjeta redondeada, no una linea con flecha. */
 [data-testid="stExpander"] details {
-  background: var(--bg-elev);
-  border: 1px solid var(--border-soft);
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: var(--radius) !important;
   overflow: hidden;
-  transition: border-color var(--dur-fast) var(--ease);
+  box-shadow: var(--glass-edge);
+  transition: border-color var(--dur-fast) var(--ease),
+              background-color var(--dur-fast) var(--ease);
 }
-[data-testid="stExpander"] details:hover { border-color: var(--border); }
+[data-testid="stExpander"] details:hover {
+  border-color: var(--border-hi);
+}
+/* El interior NO lleva material propio: dos vidrios superpuestos
+   enturbian el texto y duplican el coste de composicion. */
+[data-testid="stExpander"] details > div { background: transparent; }
 [data-testid="stExpander"] summary {
   padding: 13px 18px !important;
   font-family: var(--font-ui); font-weight: 500;
@@ -422,8 +494,10 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-of-type {
 /* Avisos: relleno tenue del color de estado y esquina amplia. */
 [data-testid="stAlert"] {
   border-radius: var(--radius) !important;
-  border: 1px solid var(--border-soft) !important;
-  box-shadow: none !important;
+  border: 1px solid var(--glass-border) !important;
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  backdrop-filter: var(--glass-blur-sm);
+  box-shadow: var(--glass-edge) !important;
   font-size: 0.86rem;
 }
 
@@ -433,10 +507,13 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-of-type {
    sobre el lienzo, no como otra pagina pegada al lado.
    ============================================================== */
 [data-testid="stSidebar"] {
-  background: rgba(28,28,30,.72) !important;
-  -webkit-backdrop-filter: saturate(180%) blur(30px);
-  backdrop-filter: saturate(180%) blur(30px);
-  border-right: 1px solid var(--border-soft);
+  /* Mas opaca que el resto a proposito: es una lamina grande y fija
+     sobre la que se lee mucho rato. El vidrio se nota en el canto y
+     en el tinte, no en ver la pagina a traves. */
+  background: rgba(22,22,26,.66) !important;
+  -webkit-backdrop-filter: saturate(180%) blur(40px);
+  backdrop-filter: saturate(180%) blur(40px);
+  border-right: 1px solid var(--glass-border);
 }
 [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.7rem; }
 /* El comodin no debe alcanzar a los iconos: aplicarles la fuente de
@@ -454,17 +531,19 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-of-type {
    de material, no de contorno.
    ============================================================== */
 [data-testid="stMetric"] {
-  background: var(--bg-elev); border: 1px solid var(--border-soft);
+  background: var(--glass); border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  backdrop-filter: var(--glass-blur-sm);
   border-radius: var(--radius); padding: 18px 20px;
-  box-shadow: none;
+  box-shadow: var(--glass-edge);
   transition: background-color var(--dur-fast) var(--ease),
               border-color var(--dur-fast) var(--ease),
               transform var(--dur) var(--ease),
               box-shadow var(--dur) var(--ease);
 }
 [data-testid="stMetric"]:hover {
-  background: var(--bg-elev-2); border-color: var(--border);
-  box-shadow: var(--sh-2); transform: translateY(-1px);
+  background: var(--glass-hi); border-color: var(--border-hi);
+  box-shadow: var(--glass-edge), var(--sh-2); transform: translateY(-1px);
 }
 [data-testid="stMetricValue"] {
   color: var(--txt); font-family: var(--font-ui);
@@ -477,17 +556,19 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-of-type {
 
 .card {
   position: relative;
-  background: var(--bg-elev); border: 1px solid var(--border-soft);
+  background: var(--glass); border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  backdrop-filter: var(--glass-blur-sm);
   border-radius: var(--radius); padding: 20px 22px; margin: 12px 0;
-  box-shadow: none;
+  box-shadow: var(--glass-edge);
   transition: background-color var(--dur-fast) var(--ease),
               border-color var(--dur-fast) var(--ease),
               transform var(--dur) var(--ease),
               box-shadow var(--dur) var(--ease);
 }
 .card:hover {
-  background: var(--bg-elev-2); border-color: var(--border);
-  box-shadow: var(--sh-2); transform: translateY(-1px);
+  background: var(--glass-hi); border-color: var(--border-hi);
+  box-shadow: var(--glass-edge), var(--sh-2); transform: translateY(-1px);
 }
 .card .label {
   color: var(--txt-dim); font-size: 0.66rem;
@@ -505,12 +586,14 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-of-type {
    ============================================================== */
 .tab-header {
   position: relative; overflow: hidden;
-  background: var(--bg-elev);
-  border: 1px solid var(--border-soft);
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: var(--radius-lg); padding: 26px 30px; margin-bottom: 30px;
   display: flex; justify-content: space-between;
   align-items: center; gap: 20px;
-  box-shadow: none;
+  box-shadow: var(--glass-edge), var(--sh-2);
   animation: slideInLeft var(--dur-slow) var(--ease-out) both;
 }
 .tab-header .crumb {
@@ -532,12 +615,17 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-of-type {
    contenido: salida de terminal en monoespaciada.
    ============================================================== */
 .term-box {
-  background: var(--bg-code); border: 1px solid var(--border-soft);
+  /* Vidrio OSCURO: el mismo material, tintado en negro. La salida de
+     consola es texto denso y monoespaciado, y ahi el contraste manda
+     sobre el efecto. */
+  background: var(--glass-dark); border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: var(--radius); padding: 17px 20px;
   font-family: var(--font-mono);
   font-size: 0.78rem; color: var(--txt-mid);
   white-space: pre-wrap; position: relative; overflow: hidden;
-  line-height: 1.65; box-shadow: none;
+  line-height: 1.65; box-shadow: var(--glass-edge);
   animation: fadeUp var(--dur) var(--ease) both;
 }
 .term-content { margin-top: 4px; }
@@ -586,13 +674,15 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-of-type {
    ============================================================== */
 .led-row {
   display: flex; align-items: center; gap: 11px;
-  padding: 10px 14px; background: var(--bg-elev);
+  padding: 10px 14px; background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  backdrop-filter: var(--glass-blur-sm);
   border-radius: var(--radius-sm); margin: 7px 0;
-  border: 1px solid transparent;
+  border: 1px solid var(--glass-border);
   transition: background-color var(--dur-fast) var(--ease),
               border-color var(--dur-fast) var(--ease);
 }
-.led-row:hover { background: var(--bg-elev-2); border-color: var(--border-soft); }
+.led-row:hover { background: var(--glass-hi); border-color: var(--border-hi); }
 .led { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
        box-shadow: 0 0 8px currentColor; }
 .led.on  { background: var(--success); color: var(--success); }
@@ -607,8 +697,10 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-of-type {
    CODIGO
    ============================================================== */
 .stCodeBlock, .stCode, pre, code {
-  background: var(--bg-code) !important;
-  border: 1px solid var(--border-soft) !important;
+  background: var(--glass-dark) !important;
+  border: 1px solid var(--glass-border) !important;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: var(--radius-sm) !important;
 }
 pre { padding: 2px 4px; }
@@ -632,8 +724,12 @@ code { color: var(--txt-mid); font-size: 0.8rem; }
   display: inline-block; padding: 3px 11px;
   margin: 3px 5px 3px 0; border-radius: var(--radius-pill);
   font-size: 0.74rem; letter-spacing: -0.004em;
-  background: rgba(255,255,255,.07);
-  border: 1px solid transparent;
+  /* Relleno translucido SIN desenfoque: un informe puede pintar
+     cincuenta chips y cada `backdrop-filter` es una capa mas que
+     componer. A este tamano el desenfoque no se aprecia y el coste
+     si. */
+  background: rgba(255,255,255,.09);
+  border: 1px solid rgba(255,255,255,.08);
   color: var(--txt-mid); font-weight: 500;
   animation: fadeIn var(--dur-fast) var(--ease) both;
   transition: background-color var(--dur-fast) var(--ease),
@@ -661,8 +757,10 @@ code { color: var(--txt-mid); font-size: 0.8rem; }
    ============================================================== */
 .diff-card {
   border-radius: var(--radius); padding: 15px 17px; margin: 8px 0;
-  background: var(--bg-elev); border: 1px solid var(--border-soft);
-  box-shadow: none;
+  background: var(--glass); border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  backdrop-filter: var(--glass-blur-sm);
+  box-shadow: var(--glass-edge);
   animation: fadeUp var(--dur) var(--ease) both;
 }
 .diff-card.vuln  { border-left: 3px solid var(--danger); }
@@ -722,6 +820,61 @@ code { color: var(--txt-mid); font-size: 0.8rem; }
   border-radius: var(--radius) !important;
   overflow: hidden;
   border: 1px solid var(--border-soft) !important;
+}
+
+/* ==============================================================
+   CUANDO EL VIDRIO NO TOCA
+   Dos casos, y en los dos se cae a superficies solidas sin perder
+   nada mas del diseno:
+
+   · El navegador no soporta `backdrop-filter`. Sin el, un relleno
+     al 5 % de blanco sobre color no es vidrio: es texto flotando
+     sobre el fondo, que es exactamente lo que no se quiere.
+   · El sistema pide MENOS transparencia. `prefers-reduced-
+     transparency` es un ajuste de accesibilidad de macOS y de
+     Windows; si alguien lo activo es porque la translucidez le
+     estorba para leer, y eso manda sobre el efecto.
+   ============================================================== */
+@supports not ((backdrop-filter: blur(1px))
+               or (-webkit-backdrop-filter: blur(1px))) {
+  .card, [data-testid="stMetric"], .tab-header, .led-row, .diff-card,
+  [data-testid="stExpander"] details, [data-testid="stAlert"],
+  .stButton > button, .stDownloadButton > button,
+  .stFormSubmitButton > button,
+  .stTextInput > div > div > input, .stTextArea > div > div > textarea,
+  .stNumberInput > div > div > input,
+  [data-baseweb="input"], [data-baseweb="select"] > div {
+    background: var(--bg-elev) !important;
+    border-color: var(--border) !important;
+  }
+  .term-box, .stCodeBlock, .stCode, pre {
+    background: var(--bg-code) !important;
+  }
+  [data-testid="stSidebar"] { background: var(--bg-elev) !important; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .card, [data-testid="stMetric"], .tab-header, .led-row, .diff-card,
+  [data-testid="stExpander"] details, [data-testid="stAlert"],
+  .stButton > button, .stDownloadButton > button,
+  .stFormSubmitButton > button,
+  .stTextInput > div > div > input, .stTextArea > div > div > textarea,
+  .stNumberInput > div > div > input,
+  [data-baseweb="input"], [data-baseweb="select"] > div,
+  .term-box, .stCodeBlock, .stCode, pre, [data-testid="stSidebar"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .card, [data-testid="stMetric"], .tab-header, .led-row, .diff-card,
+  [data-testid="stExpander"] details, [data-testid="stAlert"] {
+    background: var(--bg-elev) !important;
+    border-color: var(--border) !important;
+  }
+  .term-box, .stCodeBlock, .stCode, pre {
+    background: var(--bg-code) !important;
+  }
+  [data-testid="stSidebar"] { background: var(--bg-elev) !important; }
+  .stApp { background-image: none !important; }
 }
 
 /* Sin animacion global en .stMarkdown: disparaba decenas de animaciones

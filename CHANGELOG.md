@@ -97,6 +97,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   CVEs, formulario de acceso en la cabecera, traceback citado en la
   ayuda y 403 ante cualquier query. `lab/recon_validation.py` mide dos
   dimensiones (rutas y afirmaciones): TP=9, FP=0, FN=0, TN=119.
+- Material translúcido (vibrancy) en el dashboard: láminas de vidrio
+  esmerilado —tinte al 5 %, `backdrop-filter`, canto iluminado y filo
+  de luz— sobre un lienzo con tres manchas de color grandes y
+  desaturadas. El color del fondo no es ornamento: sin algo detrás que
+  desenfocar, el vidrio no se ve. Dos radios de desenfoque (28px para
+  las láminas grandes, 14px para lo que se repite) y chips sin
+  desenfoque, porque cada capa la resuelve el compositor. Texto denso
+  sobre vidrio oscuro, desplegables opacos y salida a superficies
+  sólidas con `@supports not (backdrop-filter)` y
+  `prefers-reduced-transparency`.
 - Rediseño del dashboard con lenguaje visual tipo Apple: lienzo negro
   con la escala de grises del sistema, separadores de 1px por alfa,
   esquinas amplias, botones en cápsula, tipografía semibold con

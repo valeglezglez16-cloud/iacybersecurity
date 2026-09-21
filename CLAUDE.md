@@ -257,10 +257,31 @@
   · el COLOR es funcional: azul de sistema `#0a84ff` solo para lo
     interactivo; las severidades conservan la paleta desaturada
     porque significan algo y el Python las usa en línea;
-  · el ESPACIO es el ornamento. La rejilla de 34px y los halos
-    radiales se quitaron: daban profundidad, pero también textura, y
-    la textura es lo que separa un panel de instrumento de una
-    interfaz limpia. Queda un único degradado casi invisible.
+  · el ESPACIO es el ornamento. La rejilla de 34px se quitó: daba
+    profundidad, pero también textura, y la textura es lo que separa
+    un panel de instrumento de una interfaz limpia.
+  · el MATERIAL es de VIDRIO (`--glass*`): tinte claro al 5 %,
+    `backdrop-filter`, canto de 1px iluminado y filo superior de luz.
+    Las cuatro cosas a la vez, o no parece vidrio.
+  Tres reglas del vidrio, todas pagadas:
+  · **el lienzo necesita color**. Un `backdrop-filter` sobre negro
+    plano no se ve: no hay nada detrás que desenfocar. Por eso
+    volvieron las manchas radiales — ahora tres, grandes y
+    desaturadas, una detrás de la columna de contenido. Siguen siendo
+    ESTÁTICAS y `fixed`: dan profundidad sin repintar.
+  · **dos radios de desenfoque**. `--glass-blur` (28px) solo para las
+    láminas grandes (sidebar, cabecera, expander, consola);
+    `--glass-blur-sm` (14px) para lo que se REPITE (tarjetas,
+    métricas, campos). Cada `backdrop-filter` es una capa que el
+    compositor resuelve, y un informe pinta decenas de tarjetas. Los
+    chips no llevan desenfoque: a ese tamaño no se aprecia y pueden
+    ser cincuenta.
+  · **la translucidez nunca se paga con legibilidad**. El texto denso
+    va sobre `--glass-dark` (vidrio tintado en negro), los
+    desplegables son opacos porque se abren sobre el contenido, y al
+    final del archivo hay salida a superficies sólidas con
+    `@supports not (backdrop-filter)` y
+    `@media (prefers-reduced-transparency: reduce)`.
   Reglas fijadas en `tests/test_theme.py`, no relajarlas:
   · nada de `infinite` ni `animation` global en `.stMarkdown`;
   · todo keyframe definido debe usarse, y toda `animation` existir;
