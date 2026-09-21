@@ -45,6 +45,24 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
 - `lab/recon_validation.py` y `tests/fixtures/control_target.py`:
   matriz de confusión del recon contra un objetivo de control con
   ground-truth conocido, en modo limpio y expuesto.
+- Recon externo a nivel **dominio** (`attacks/domain.py`,
+  `attacks/domain_verify.py`, `attacks/domain_recon.py`): comodín DNS
+  calibrado, enumeración de subdominios (wordlist + Certificate
+  Transparency), subdomain takeover y CNAME colgando con firmas de
+  proveedor, SPF/DMARC/DKIM, CAA, DNSSEC, certificado (vigencia,
+  cobertura del nombre, confianza, TLS 1.0/1.1), transferencia de zona
+  (AXFR) y puertos de administración y base de datos. La pestaña Recon
+  acepta un dominio pelado y el análisis se omite contra IPs y contra
+  el objetivo local.
+- Cada hallazgo de dominio pasa por su **control negativo** propio
+  (apex por SOA para las ausencias, hermano aleatorio de la zona para
+  el takeover, apex del proveedor para el CNAME colgando, zona
+  `.invalid` para el AXFR, puerto alto aleatorio para el escaneo).
+  Lo refutado o no medido no se reporta, pero queda a la vista.
+- `lab/domain_validation.py`: matriz de confusión del recon de dominio
+  con zonas inyectadas (limpia con comodín / expuesta). Medido:
+  TP=18, FP=0, FN=0, TN=232; la calibración de comodín baja los
+  subdominios reportados de 82 a los 3 reales.
 - Recon: la pestaña muestra la calibración y las rutas descartadas con
   su motivo, para poder auditar si filtra de más.
 - `attacks/verify.py`: corroboración de hallazgos para objetivos sin

@@ -101,6 +101,47 @@
   La etiqueta EXPOSICION CRITICA y el score de exposición cuentan
   SOLO lo corroborado; los refutados no se borran, quedan con su
   veredicto.
+- `attacks/domain.py` — criterios del recon a nivel DOMINIO, puros y
+  sin red. El recon de rutas audita una URL; aquí se audita la zona:
+  comodín DNS, subdominios, subdomain takeover, SPF/DMARC, CAA,
+  DNSSEC, certificado, puertos y AXFR. Tres reglas fijadas:
+  · **comodín DNS** — `calibrate_zone()` pide nombres ALEATORIOS antes
+    de nada. Es el catch-all de `discovery.py` trasladado al DNS: sin
+    esto, con `*.dominio` la wordlist entera "existe". Medido contra la
+    zona de control: **82 subdominios reportados → 3** (los que de
+    verdad existen), 79 falsos.
+  · **firmas de takeover** — solo las inequívocas de
+    can-i-take-over-xyz. Fuera "404 Not Found" (Cargo Collective),
+    "page not found" (Uptimerobot), cuerpo vacío (Smugmug) y los
+    `edge case` (GitHub Pages, Heroku, Shopify, Zendesk): ahí reclamar
+    el recurso exige verificar el dominio, así que un CNAME colgando
+    NO implica takeover. `test_domain_recon.py` lo exige.
+  · **ausencia ≠ no medido** — `DnsAnswer.absent` solo con NXDOMAIN o
+    NODATA. Si el resolver falla, no se afirma que falte SPF.
+- `attacks/domain_verify.py` — corroboración, un control negativo por
+  tipo de hallazgo: ausencia de registro → el apex por SOA (si también
+  "falta", el resolver está roto); takeover → un hermano ALEATORIO de
+  la zona (si la huella sale ahí, no es de ese nombre); CNAME colgando
+  → el apex del proveedor; AXFR → una zona `.invalid`; puerto → un
+  puerto alto aleatorio (si también abre, hay un filtro que acepta
+  todo). Donde no hay control útil (certificado) se mide solo
+  reproducibilidad y el veredicto lo hace constar. **No reimplementa
+  ningún criterio**: vuelve a llamar a `attacks/domain.py`.
+- `attacks/domain_recon.py` — el I/O (dnspython, requests, socket,
+  ssl) y la orquestación. `run_domain_recon()` acepta un dominio pelado
+  o una URL y recibe las sondas por inyección, así que se mide sin red.
+  Se integra en `run_recon(..., domain_checks=True)` y se OMITE cuando
+  el objetivo es una IP o el laboratorio local: el ciclo 12→0→12 y el
+  arnés del Capítulo IV no cambian. `exposure_score` sigue midiendo lo
+  mismo a propósito.
+- `lab/domain_validation.py` — matriz de confusión del recon de
+  dominio. No se puede registrar una zona con comodín y AXFR abierto
+  solo para medir, así que se le inyecta una ZONA FALSA completa y
+  corre el MISMO código. Dos modos: LIMPIO (bien configurado **y con
+  comodín**: todo hallazgo es FP) y EXPUESTO (sin SPF/DMARC, CNAME
+  colgando, bucket sin reclamar, AXFR abierto, Redis y MySQL a la
+  vista: lo que falte es FN). CLI: `python -m lab.domain_validation`.
+  Medido: TP=18, FP=0, FN=0, TN=232.
 - `lab/recon_validation.py` — matriz de confusión del recon, el
   equivalente del arnés del Capítulo IV para un módulo que no tenía
   ground-truth. Levanta `tests/fixtures/control_target.py` en dos
@@ -235,6 +276,12 @@ Para el RECON la comprobación es `python -m lab.recon_validation`, que
 sí tiene ground-truth propio (el objetivo de control). **FP debe seguir
 dando 0 y FN también**: medir solo FP premia a un escáner ciego.
 
+Para el recon de DOMINIO, `python -m lab.domain_validation` (offline,
+zonas inyectadas). Misma regla: FP = 0 y FN = 0. Al añadir una firma de
+takeover o un tipo de hallazgo nuevo hay que añadirlo también al
+universo de `_KINDS_SIMPLES` y a la zona expuesta, o el TN sube sin que
+nadie mida la detección.
+
 Esa medición cubre los 12 vectores contra los targets del lab. Para
 los módulos genéricos (recon/fuzzer/chains) NO hay ground-truth, así
 que la comprobación equivalente es correr el fuzzer con
@@ -307,6 +354,29 @@ Las dos primeras nacen del mismo error: **leer como salida de la
 aplicación algo que no lo era**. Al añadir un criterio, preguntarse
 siempre quién escribió ese byte.
 
+Cinco más nacen del recon de dominio, donde la afirmación suele ser
+NEGATIVA ("no tiene SPF", "el CNAME no resuelve", "el puerto no está
+filtrado") y por eso cualquier fallo de medición se convierte en
+hallazgo. Fijadas en `tests/test_domain_recon.py`:
+
+- **comodín DNS** — con `*.dominio` cualquier nombre resuelve. Es el
+  catch-all del dir-busting en versión DNS y da el mismo desastre:
+  medido, **82 subdominios reportados contra 3 reales**. Hay que
+  calibrar con nombres aleatorios y exigir que el nombre se distinga
+  del comodín (IP propia o CNAME propio).
+- **resolver caído** — si el DNS no contesta, el informe dice que el
+  dominio no tiene SPF, ni DMARC, ni CAA, y las tres son mentira. Una
+  ausencia solo cuenta si el mismo resolver responde por el apex.
+- **TXT ≠ SPF** — un `google-site-verification=` hace que el nombre
+  responda al TXT sin que exista SPF. Comprobar "el nombre responde"
+  en vez de "hay un registro v=spf1" da el falso negativo simétrico.
+- **firewall que acepta todo** — un tarpit abre cualquier puerto. Si
+  un puerto alto ALEATORIO también abre, el escaneo entero es ruido y
+  no se reporta ninguno.
+- **null MX** — `0 .` (RFC 7505) declara que el dominio NO recibe
+  correo; contarlo como MX invierte justo lo que se quería saber. Los
+  registros vacíos se descartan en `_records_text`.
+
 Y una más, la mayor de todas, en el recon. Fijada en
 `tests/test_discovery.py` y `tests/test_e2e_recon_fp.py`:
 
@@ -378,6 +448,8 @@ pytest                       # unitarios (rápido, ~10s)
 pytest -m slow               # e2e: levanta el CMS y verifica que los
                              # parches cierran los ataques (~80s)
 python -m lab.validation --reps 3   # medición del Capítulo IV (~80s)
+python -m lab.recon_validation      # matriz del recon de rutas
+python -m lab.domain_validation     # matriz del recon de dominio
 ```
 
 Los e2e y el arnés de validación mutan `cms/app.py` / `tienda_kirby/app.py`

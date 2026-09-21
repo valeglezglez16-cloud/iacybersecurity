@@ -1,0 +1,903 @@
+"""Criterios de reconocimiento a nivel DOMINIO (puros, sin red).
+
+`attacks/recon.py` audita UNA URL: sus cabeceras, sus cookies, sus
+rutas. Contra un dominio real la superficie es otra y casi toda vive
+en el DNS: subdominios olvidados, registros que apuntan a servicios
+dados de baja, correo sin SPF ni DMARC, certificados vencidos,
+transferencias de zona abiertas, puertos de base de datos escuchando.
+Nada de eso se ve pidiendo `/` al servidor web.
+
+El riesgo de falsos positivos tambien es otro, y viene de tres sitios.
+Los tres estan cerrados aqui:
+
+  1. WILDCARD DNS. Si la zona tiene `*.dominio.com`, CUALQUIER nombre
+     inventado resuelve y la lista entera de subdominios "existe". Es
+     el mismo problema que la ruta catch-all en `attacks/discovery.py`
+     y se resuelve igual: primero se piden nombres ALEATORIOS y se
+     aprende a que resuelve la zona cuando no hay nada. Es lo que hace
+     shuffledns antes de dar por bueno un subdominio.
+
+  2. HUELLAS GENERICAS. Buena parte de las firmas publicas de subdomain
+     takeover (can-i-take-over-xyz) son cadenas como "404 Not Found" o
+     "page not found", que devuelve medio internet. Aqui solo entran
+     firmas inequivocas del proveedor; las genericas se descartan a
+     proposito y queda escrito cual y por que.
+
+  3. RESOLVER CAIDO. Si el DNS no contesta, TODO parece ausente: sin
+     SPF, sin DMARC, sin CAA. Una ausencia solo cuenta cuando el mismo
+     resolver responde bien por el apex de la zona. No haber podido
+     preguntar no es haber comprobado que no existe.
+
+El modulo no habla DNS ni HTTP: recibe respuestas ya obtenidas. Asi la
+logica se prueba entera sin red (tests/test_domain_recon.py). El I/O
+vive en `attacks/domain_recon.py` y la corroboracion de cada hallazgo
+en `attacks/domain_verify.py`.
+"""
+from __future__ import annotations
+
+import random
+import re
+import string
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from typing import Dict, List, Optional, Sequence, Tuple
+from urllib.parse import urlparse
+
+# Severidades del proyecto (lab/catalog.py usa el mismo vocabulario).
+CRITICAL = "CRITICAL"
+HIGH = "HIGH"
+MEDIUM = "MEDIUM"
+LOW = "LOW"
+
+
+# ---------------------------------------------------------------
+# Respuestas DNS
+# ---------------------------------------------------------------
+NOERROR = "NOERROR"        # el resolver contesto y hay registros
+NOANSWER = "NOANSWER"      # el nombre existe, pero no con ese tipo
+NXDOMAIN = "NXDOMAIN"      # el nombre no existe
+SERVFAIL = "SERVFAIL"      # el resolver fallo
+TIMEOUT = "TIMEOUT"        # no contesto a tiempo
+ERROR = "ERROR"            # cualquier otro fallo del lado nuestro
+
+# Estados en los que el resolver AFIRMO que no hay registro. Son los
+# unicos que permiten hablar de ausencia.
+_ABSENT = (NXDOMAIN, NOANSWER)
+# Estados en los que no se pudo medir. Ausencia y no-medido son cosas
+# distintas: confundirlas convierte una caida de red en un informe
+# lleno de "falta SPF, falta DMARC, falta CAA".
+_UNMEASURED = (SERVFAIL, TIMEOUT, ERROR)
+
+
+@dataclass
+class DnsAnswer:
+    """Respuesta a una consulta DNS, ya normalizada."""
+
+    name: str = ""
+    rdtype: str = "A"
+    status: str = ERROR
+    records: List[str] = field(default_factory=list)
+
+    @property
+    def answered(self) -> bool:
+        return self.status == NOERROR and bool(self.records)
+
+    @property
+    def absent(self) -> bool:
+        """El resolver contesto que ese registro no existe."""
+        return self.status in _ABSENT
+
+    @property
+    def unmeasured(self) -> bool:
+        """No se pudo preguntar: ni presencia ni ausencia."""
+        return self.status in _UNMEASURED
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def random_label(n: int = 16) -> str:
+    """Etiqueta DNS aleatoria, para calibrar y para los controles."""
+    alfabeto = string.ascii_lowercase + string.digits
+    return "".join(random.choice(alfabeto) for _ in range(n))
+
+
+# ---------------------------------------------------------------
+# Calibracion: que responde la zona a un nombre que no existe
+# ---------------------------------------------------------------
+@dataclass
+class DnsCalibration:
+    """Comportamiento de la zona ante nombres inventados."""
+
+    samples: int = 0
+    resolved: int = 0
+    addresses: set = field(default_factory=set)
+    cnames: set = field(default_factory=set)
+
+    @property
+    def wildcard(self) -> bool:
+        """La zona resuelve nombres que no pueden existir."""
+        return self.resolved > 0
+
+    def to_dict(self) -> dict:
+        return {"samples": self.samples, "resolved": self.resolved,
+                "addresses": sorted(self.addresses),
+                "cnames": sorted(self.cnames),
+                "wildcard": self.wildcard}
+
+
+def calibrate_zone(answers: Sequence[DnsAnswer],
+                   cnames: Sequence[str] = ()) -> DnsCalibration:
+    """Aprende la respuesta de la zona a nombres aleatorios.
+
+    `answers` son las respuestas A de varios nombres que NO pueden
+    existir. Si alguna resuelve, la zona tiene comodin y cualquier
+    subdominio de la wordlist "existiria".
+    """
+    cal = DnsCalibration()
+    for a in answers:
+        if a is None:
+            continue
+        cal.samples += 1
+        if a.answered:
+            cal.resolved += 1
+            cal.addresses.update(r.strip().lower() for r in a.records)
+    for c in cnames:
+        if c:
+            cal.cnames.add(c.strip().lower().rstrip("."))
+    return cal
+
+
+# ---------------------------------------------------------------
+# Veredicto de un subdominio
+# ---------------------------------------------------------------
+ALIVE = "ALIVE"            # existe de verdad
+WILDCARD = "WILDCARD"      # resuelve solo porque la zona resuelve todo
+DEAD = "DEAD"              # no existe
+UNMEASURED_SUB = "UNMEASURED"
+
+
+@dataclass
+class SubdomainVerdict:
+    name: str
+    state: str = DEAD
+    addresses: List[str] = field(default_factory=list)
+    cname: str = ""
+    reason: str = ""
+
+    @property
+    def alive(self) -> bool:
+        return self.state == ALIVE
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["alive"] = self.alive
+        return d
+
+
+def subdomain_verdict(name: str, answer: Optional[DnsAnswer],
+                      cal: DnsCalibration,
+                      cname: str = "") -> SubdomainVerdict:
+    """Decide si un subdominio existe de verdad.
+
+    Bajo comodin, un nombre que resuelve a las MISMAS direcciones que
+    los nombres aleatorios no prueba nada: se marca WILDCARD y no se
+    reporta. Puede ser un falso negativo a proposito — un host real
+    puede compartir IP con el comodin — y se prefiere perder ese
+    subdominio antes que inventar los mil de la wordlist.
+    """
+    cname = (cname or "").strip().lower().rstrip(".")
+    v = SubdomainVerdict(name=name, cname=cname)
+    if answer is None or answer.unmeasured:
+        v.state = UNMEASURED_SUB
+        v.reason = "no se pudo resolver"
+        return v
+    v.addresses = [r.strip().lower() for r in answer.records]
+    if not answer.answered and not cname:
+        v.state = DEAD
+        v.reason = "no resuelve"
+        return v
+
+    if not cal.wildcard:
+        v.state = ALIVE
+        v.reason = ("resuelve y la zona no tiene comodin" if answer.answered
+                    else "tiene CNAME en la zona aunque el destino no "
+                         "resuelve")
+        return v
+
+    # La zona resuelve cualquier cosa: hace falta algo que distinga
+    # este nombre de un nombre inventado.
+    if cname and cname not in cal.cnames:
+        v.state = ALIVE
+        v.reason = f"CNAME propio ({cname}), distinto del comodin"
+        return v
+    propias = set(v.addresses) - cal.addresses
+    if propias:
+        v.state = ALIVE
+        v.reason = ("resuelve a direcciones distintas de las del "
+                    "comodin")
+        return v
+    v.state = WILDCARD
+    v.reason = ("la zona resuelve cualquier nombre a esta direccion: "
+                "responder no prueba que exista")
+    return v
+
+
+# ---------------------------------------------------------------
+# Subdomain takeover
+# ---------------------------------------------------------------
+# Firmas tomadas de can-i-take-over-xyz (EdOverflow), solo las marcadas
+# como vulnerables Y con una huella inequivoca.
+#
+# Se descartan a proposito las genericas, que son la principal fuente
+# de falsos positivos de cualquier escaner de takeover:
+#   · Cargo Collective  -> "404 Not Found"   (la mitad de internet)
+#   · Uptimerobot       -> "page not found"  (idem)
+#   · Smugmug           -> cuerpo vacio      (un 200 vacio no prueba nada)
+#   · Helprace/LaunchRock -> solo un status code
+#   · GitHub Pages, Heroku, Shopify, Zendesk -> el proyecto los marca
+#     como "edge case": reclamarlos exige verificacion previa del
+#     dominio, asi que un CNAME colgando NO implica takeover.
+#
+# Tampoco entran las entradas sin patron de CNAME: sin nombre al que
+# engancharse no hay forma de saber que el hallazgo es de ese servicio.
+
+
+@dataclass(frozen=True)
+class TakeoverSign:
+    service: str
+    cnames: Tuple[str, ...]
+    fingerprint: Optional[re.Pattern] = None
+    # True cuando la senal NO es una pagina sino que el destino del
+    # CNAME haya dejado de existir (Azure, Elastic Beanstalk...).
+    nxdomain: bool = False
+
+
+_TAKEOVER_SIGNS: Tuple[TakeoverSign, ...] = (
+    TakeoverSign("AWS/S3", ("s3.amazonaws.com", "s3-website"),
+                 re.compile(r"The specified bucket does not exist", re.I)),
+    TakeoverSign("AWS/Elastic Beanstalk", ("elasticbeanstalk.com",),
+                 nxdomain=True),
+    TakeoverSign("Microsoft Azure",
+                 ("cloudapp.net", "cloudapp.azure.com", "azurewebsites.net",
+                  "blob.core.windows.net", "azure-api.net", "azureedge.net",
+                  "azurehdinsight.net", "trafficmanager.net",
+                  "azurecontainer.io", "azurefd.net"),
+                 nxdomain=True),
+    TakeoverSign("Discourse", ("trydiscourse.com",), nxdomain=True),
+    TakeoverSign("Bitbucket", ("bitbucket.io",),
+                 re.compile(r"Repository not found", re.I)),
+    TakeoverSign("Ghost", ("ghost.io",),
+                 re.compile(r"Site unavailable|Failed to resolve DNS path "
+                            r"for this host", re.I)),
+    TakeoverSign("Surge.sh", ("surge.sh",),
+                 re.compile(r"project not found", re.I)),
+    TakeoverSign("Pantheon", ("pantheonsite.io",),
+                 re.compile(r"404 error unknown site!", re.I)),
+    TakeoverSign("JetBrains YouTrack",
+                 ("myjetbrains.com", "youtrack.cloud"),
+                 re.compile(r"is not a registered InCloud YouTrack", re.I)),
+    TakeoverSign("Readme.io", ("readme.io",),
+                 re.compile(r"The creators of this project are still "
+                            r"working on making everything perfect", re.I)),
+    TakeoverSign("Help Scout", ("helpscoutdocs.com",),
+                 re.compile(r"No settings were found for this company",
+                            re.I)),
+    TakeoverSign("HelpJuice", ("helpjuice.com",),
+                 re.compile(r"We could not find what you.{0,3}re looking "
+                            r"for", re.I)),
+    TakeoverSign("WordPress.com", ("wordpress.com",),
+                 re.compile(r"Do you want to register .*\.wordpress\.com\?",
+                            re.I)),
+    TakeoverSign("Ngrok", ("ngrok.io",),
+                 re.compile(r"Tunnel .*\.ngrok\.io not found", re.I)),
+    TakeoverSign("Strikingly", ("s.strikinglydns.com",),
+                 re.compile(r"PAGE NOT FOUND\.", re.I)),
+    TakeoverSign("SurveySparrow", ("surveysparrow.com",),
+                 re.compile(r"Account not found\.", re.I)),
+    TakeoverSign("Uberflip", ("read.uberflip.com",),
+                 re.compile(r"The URL you.{0,3}ve accessed does not provide "
+                            r"a hub", re.I)),
+    TakeoverSign("Gemfury", ("furyns.com",),
+                 re.compile(r"404: This page could not be found", re.I)),
+    TakeoverSign("Agile CRM", ("agilecrm.com",),
+                 re.compile(r"Sorry, this page is no longer available",
+                            re.I)),
+    TakeoverSign("Anima", ("animaapp.io",),
+                 re.compile(r"The page you were looking for does not exist",
+                            re.I)),
+    TakeoverSign("HatenaBlog", ("hatenablog.com",),
+                 re.compile(r"404 Blog is not found", re.I)),
+    TakeoverSign("SmartJobBoard", ("smartjobboard.com",),
+                 re.compile(r"This job board website is either expired or "
+                            r"its domain name is invalid", re.I)),
+)
+
+# Estados del analisis de takeover.
+TAKEOVER = "TAKEOVER"    # el proveedor sirve su pagina de "sin reclamar"
+DANGLING = "DANGLING"    # el CNAME apunta a un destino que ya no existe
+CLAIMED = "CLAIMED"      # el proveedor responde: el recurso esta asignado
+NO_SIGN = "NO_SIGN"      # el CNAME no es de ningun proveedor con firma
+UNMEASURED_TK = "UNMEASURED"
+
+
+def sign_for_cname(cname: str) -> Optional[TakeoverSign]:
+    """Proveedor al que apunta ese CNAME, si tiene firma conocida."""
+    host = (cname or "").strip().lower().rstrip(".")
+    if not host:
+        return None
+    for sign in _TAKEOVER_SIGNS:
+        for pat in sign.cnames:
+            if host == pat or host.endswith("." + pat) or pat in host:
+                return sign
+    return None
+
+
+def provider_apex(cname: str) -> str:
+    """Nombre base del proveedor al que engancha ese CNAME.
+
+    Lo usa la corroboracion como control: `azurewebsites.net` existe
+    siempre, asi que si tampoco resuelve, el NXDOMAIN del destino no
+    prueba nada.
+    """
+    host = (cname or "").strip().lower().rstrip(".")
+    if not host:
+        return ""
+    for sign in _TAKEOVER_SIGNS:
+        for pat in sign.cnames:
+            if host == pat or host.endswith("." + pat) or pat in host:
+                return pat if "." in pat else ""
+    return ""
+
+
+def takeover_state(cname: str,
+                   target_answer: Optional[DnsAnswer] = None,
+                   body: Optional[str] = None
+                   ) -> Tuple[str, str, Optional[TakeoverSign]]:
+    """Clasifica un CNAME externo. Devuelve (estado, motivo, firma).
+
+    Matcher compuesto, igual que en `discovery.classify_path`: hace
+    falta que el CNAME sea de un proveedor conocido Y que la senal
+    propia de ese proveedor se cumpla. Un CNAME a un servicio externo,
+    por si solo, no es un hallazgo: es como esta montado medio internet.
+    """
+    sign = sign_for_cname(cname)
+    if sign is None:
+        return (NO_SIGN,
+                "el CNAME no corresponde a ningun proveedor con firma "
+                "conocida", None)
+
+    if sign.nxdomain:
+        if target_answer is None or target_answer.unmeasured:
+            return (UNMEASURED_TK,
+                    "no se pudo resolver el destino del CNAME", sign)
+        if target_answer.absent:
+            return (DANGLING,
+                    f"el destino {cname} ya no existe (NXDOMAIN) y "
+                    f"{sign.service} permite reclamar ese nombre", sign)
+        return (CLAIMED,
+                "el destino del CNAME sigue resolviendo: el recurso esta "
+                "asignado", sign)
+
+    if body is None:
+        return (UNMEASURED_TK,
+                "no se pudo leer la respuesta del proveedor", sign)
+    if sign.fingerprint is not None and sign.fingerprint.search(body):
+        return (TAKEOVER,
+                f"{sign.service} responde su pagina de recurso NO "
+                f"reclamado", sign)
+    return (CLAIMED,
+            f"{sign.service} sirve contenido: el recurso esta reclamado",
+            sign)
+
+
+# ---------------------------------------------------------------
+# Correo: SPF y DMARC
+# ---------------------------------------------------------------
+# Mecanismos de SPF que cuestan una consulta DNS (RFC 7208 4.6.4). El
+# limite son 10; pasarse hace que el registro entero sea PermError y
+# SPF deje de aplicar.
+_SPF_LOOKUP_MECHS = ("include:", "a:", "mx:", "ptr:", "exists:",
+                     "redirect=")
+_SPF_BARE_LOOKUP = ("a", "mx", "ptr")
+_ALL_RE = re.compile(r"^([+\-~?]?)all$", re.I)
+
+
+@dataclass
+class SpfRecord:
+    present: bool = False
+    raw: str = ""
+    multiple: bool = False
+    all_qualifier: str = ""     # "+", "-", "~", "?" o "" si no hay all
+    lookups: int = 0
+    has_redirect: bool = False
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def parse_spf(txts: Sequence[str]) -> SpfRecord:
+    """Extrae el registro SPF de los TXT del dominio.
+
+    El conteo de consultas es de PRIMER NIVEL: no se expanden los
+    `include:` anidados. Es una COTA INFERIOR a proposito — si ya de
+    primer nivel pasa de 10, el registro esta roto seguro; si no pasa,
+    no se afirma nada.
+    """
+    spf = SpfRecord()
+    candidatos = [t.strip() for t in txts
+                  if t and t.strip().lower().startswith("v=spf1")]
+    if not candidatos:
+        return spf
+    spf.present = True
+    spf.multiple = len(candidatos) > 1
+    spf.raw = candidatos[0]
+    for token in spf.raw.split():
+        low = token.lower()
+        m = _ALL_RE.match(low)
+        if m:
+            spf.all_qualifier = m.group(1) or "+"
+            continue
+        limpio = low.lstrip("+-~?")
+        if limpio.startswith("redirect="):
+            spf.has_redirect = True
+            spf.lookups += 1
+            continue
+        if any(limpio.startswith(p) for p in _SPF_LOOKUP_MECHS):
+            spf.lookups += 1
+        elif limpio in _SPF_BARE_LOOKUP:
+            spf.lookups += 1
+    return spf
+
+
+@dataclass
+class DmarcRecord:
+    present: bool = False
+    raw: str = ""
+    multiple: bool = False
+    policy: str = ""            # none | quarantine | reject
+    subdomain_policy: str = ""
+    pct: int = 100
+    rua: List[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def parse_dmarc(txts: Sequence[str]) -> DmarcRecord:
+    """Extrae la politica DMARC de los TXT de `_dmarc.<dominio>`."""
+    rec = DmarcRecord()
+    candidatos = [t.strip() for t in txts
+                  if t and t.strip().lower().startswith("v=dmarc1")]
+    if not candidatos:
+        return rec
+    rec.present = True
+    rec.multiple = len(candidatos) > 1
+    rec.raw = candidatos[0]
+    for parte in rec.raw.split(";"):
+        if "=" not in parte:
+            continue
+        k, _, v = parte.partition("=")
+        k, v = k.strip().lower(), v.strip()
+        if k == "p":
+            rec.policy = v.lower()
+        elif k == "sp":
+            rec.subdomain_policy = v.lower()
+        elif k == "pct":
+            try:
+                rec.pct = int(v)
+            except ValueError:
+                pass
+        elif k == "rua":
+            rec.rua = [x.strip() for x in v.split(",") if x.strip()]
+    return rec
+
+
+# ---------------------------------------------------------------
+# Hallazgos
+# ---------------------------------------------------------------
+@dataclass
+class DomainFinding:
+    """Un hallazgo de dominio, con su veredicto de corroboracion."""
+
+    kind: str                  # clave estable: "spf-missing", "takeover"...
+    target: str                # nombre afectado
+    severity: str = MEDIUM
+    title: str = ""
+    detail: str = ""
+    evidence: str = ""
+    # Datos que la corroboracion necesita para relanzar la prueba
+    # (destino del CNAME, puerto, servidor de nombres...).
+    probe: Dict[str, object] = field(default_factory=dict)
+    verdict: Dict[str, object] = field(default_factory=dict)
+
+    @property
+    def reportable(self) -> bool:
+        """Sin verificar se reporta; verificado, solo si lo supero."""
+        if not self.verdict:
+            return True
+        return bool(self.verdict.get("reportable"))
+
+    def line(self) -> str:
+        """Linea para el listado de hallazgos del recon."""
+        return f"[{self.severity}] {self.target}: {self.title}"
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["reportable"] = self.reportable
+        return d
+
+
+def email_findings(domain_name: str, spf: SpfRecord, dmarc: DmarcRecord,
+                   tiene_mx: bool) -> List[DomainFinding]:
+    """Hallazgos de suplantacion de correo.
+
+    Todos nacen de registros LEIDOS, no de ausencias sin medir: quien
+    llama solo debe invocar esto cuando el resolver contesto por el
+    apex de la zona (ver `attacks/domain_verify.verify_absence`).
+    """
+    out: List[DomainFinding] = []
+    correo = ("el dominio recibe correo (tiene MX)" if tiene_mx
+              else "aunque no reciba correo, se puede enviar EN SU NOMBRE")
+
+    if spf.multiple:
+        out.append(DomainFinding(
+            kind="spf-multiple", target=domain_name, severity=MEDIUM,
+            title="Mas de un registro SPF",
+            detail="Con dos registros v=spf1 el receptor devuelve "
+                   "PermError y SPF deja de aplicarse por completo.",
+            evidence=spf.raw))
+    if not spf.present:
+        out.append(DomainFinding(
+            kind="spf-missing", target=domain_name, severity=MEDIUM,
+            title="Sin registro SPF",
+            detail=f"Nada declara que servidores pueden enviar correo "
+                   f"como @{domain_name}; {correo}."))
+    else:
+        if spf.all_qualifier == "+":
+            out.append(DomainFinding(
+                kind="spf-permissive", target=domain_name, severity=HIGH,
+                title="SPF con '+all'",
+                detail="'+all' autoriza a CUALQUIER servidor del mundo a "
+                       "enviar correo en nombre del dominio: es peor que "
+                       "no tener SPF, porque da un PASS legitimo.",
+                evidence=spf.raw))
+        elif not spf.all_qualifier and not spf.has_redirect:
+            out.append(DomainFinding(
+                kind="spf-no-all", target=domain_name, severity=LOW,
+                title="SPF sin mecanismo 'all'",
+                detail="Sin 'all' final el resultado es neutral para "
+                       "cualquier emisor no listado.",
+                evidence=spf.raw))
+        if spf.lookups > 10:
+            out.append(DomainFinding(
+                kind="spf-lookups", target=domain_name, severity=LOW,
+                title=f"SPF con {spf.lookups} consultas DNS de primer nivel",
+                detail="El limite del RFC 7208 son 10 consultas; pasarse "
+                       "invalida el registro entero (PermError). El conteo "
+                       "no expande includes anidados, asi que el numero "
+                       "real solo puede ser mayor.",
+                evidence=spf.raw))
+
+    if not dmarc.present:
+        out.append(DomainFinding(
+            kind="dmarc-missing", target=domain_name, severity=MEDIUM,
+            title="Sin registro DMARC",
+            detail="Sin DMARC nadie le dice al receptor que hacer con un "
+                   "correo que falla SPF/DKIM, y el dominio no recibe "
+                   "reportes de quien lo esta suplantando."))
+    else:
+        if dmarc.policy in ("", "none"):
+            out.append(DomainFinding(
+                kind="dmarc-none", target=domain_name, severity=MEDIUM,
+                title="DMARC en modo observacion (p=none)",
+                detail="p=none no rechaza ni pone en cuarentena nada: "
+                       "sirve para medir, no para proteger.",
+                evidence=dmarc.raw))
+        if (dmarc.subdomain_policy == "none"
+                and dmarc.policy in ("quarantine", "reject")):
+            out.append(DomainFinding(
+                kind="dmarc-sp-none", target=domain_name, severity=MEDIUM,
+                title="DMARC protege el dominio pero no sus subdominios",
+                detail="Con sp=none se puede suplantar cualquier "
+                       "subdominio aunque el dominio este en reject.",
+                evidence=dmarc.raw))
+        if dmarc.pct < 100:
+            out.append(DomainFinding(
+                kind="dmarc-pct", target=domain_name, severity=LOW,
+                title=f"DMARC aplicado solo al {dmarc.pct}% del correo",
+                evidence=dmarc.raw))
+        if not dmarc.rua:
+            out.append(DomainFinding(
+                kind="dmarc-no-rua", target=domain_name, severity=LOW,
+                title="DMARC sin direccion de reportes (rua)",
+                detail="Sin rua no llegan los informes agregados: la "
+                       "politica no se puede ajustar con datos.",
+                evidence=dmarc.raw))
+    return out
+
+
+def dns_hygiene_findings(domain_name: str, caa: Optional[DnsAnswer],
+                         dnskey: Optional[DnsAnswer]
+                         ) -> List[DomainFinding]:
+    """CAA y DNSSEC. Ambos LOW: son endurecimiento, no agujeros."""
+    out: List[DomainFinding] = []
+    if caa is not None and caa.absent:
+        out.append(DomainFinding(
+            kind="caa-missing", target=domain_name, severity=LOW,
+            title="Sin registro CAA",
+            detail="Cualquier autoridad certificadora puede emitir un "
+                   "certificado para este dominio."))
+    if dnskey is not None and dnskey.absent:
+        out.append(DomainFinding(
+            kind="dnssec-missing", target=domain_name, severity=LOW,
+            title="Sin DNSSEC",
+            detail="Las respuestas DNS del dominio no van firmadas: son "
+                   "manipulables por quien controle la resolucion."))
+    return out
+
+
+def takeover_findings(name: str, cname: str, estado: str, motivo: str,
+                      sign: Optional[TakeoverSign],
+                      evidencia: str = "") -> List[DomainFinding]:
+    """Convierte el estado de takeover en hallazgo, si lo es."""
+    if estado == TAKEOVER:
+        return [DomainFinding(
+            kind="takeover", target=name, severity=CRITICAL,
+            title=f"Subdomain takeover en {sign.service if sign else ''}",
+            detail=motivo + ". Quien reclame ese recurso sirve contenido "
+                            "bajo el dominio de la organizacion.",
+            evidence=evidencia[:220],
+            probe={"cname": cname,
+                   "service": sign.service if sign else ""})]
+    if estado == DANGLING:
+        return [DomainFinding(
+            kind="dangling-cname", target=name, severity=HIGH,
+            title="CNAME colgando hacia un servicio dado de baja",
+            detail=motivo,
+            evidence=cname,
+            probe={"cname": cname,
+                   "service": sign.service if sign else ""})]
+    return []
+
+
+# ---------------------------------------------------------------
+# TLS
+# ---------------------------------------------------------------
+@dataclass
+class CertInfo:
+    host: str = ""
+    not_after: str = ""
+    days_left: Optional[int] = None
+    subject_cn: str = ""
+    san: List[str] = field(default_factory=list)
+    issuer: str = ""
+    protocol: str = ""
+    trusted: Optional[bool] = None      # None = no se pudo medir
+    verify_error: str = ""
+    weak_protocols: List[str] = field(default_factory=list)
+    error: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+_CERT_FMT = "%b %d %H:%M:%S %Y %Z"
+
+
+def days_until(not_after: str,
+               ahora: Optional[datetime] = None) -> Optional[int]:
+    """Dias que le quedan al certificado, o None si no se puede leer."""
+    if not not_after:
+        return None
+    ahora = ahora or datetime.now(timezone.utc)
+    try:
+        # Formato de OpenSSL ("Jun  1 12:00:00 2026 GMT"). Se usa el
+        # parser de la stdlib, que no depende del locale del sistema.
+        import ssl as _ssl
+        segundos = _ssl.cert_time_to_seconds(not_after)
+        venc = datetime.fromtimestamp(segundos, tz=timezone.utc)
+        return int((venc - ahora).total_seconds() // 86400)
+    except Exception:
+        pass
+    try:
+        venc = datetime.strptime(not_after, _CERT_FMT)
+    except ValueError:
+        try:
+            venc = datetime.fromisoformat(not_after)
+        except ValueError:
+            return None
+    if venc.tzinfo is None:
+        venc = venc.replace(tzinfo=timezone.utc)
+    return int((venc - ahora).total_seconds() // 86400)
+
+
+def host_matches_cert(host: str, san: Sequence[str], cn: str = "") -> bool:
+    """El certificado cubre ese host (con comodin de UNA etiqueta)."""
+    host = (host or "").strip().lower().rstrip(".")
+    if not host:
+        return False
+    nombres = [n.strip().lower().rstrip(".") for n in san if n]
+    if cn:
+        nombres.append(cn.strip().lower().rstrip("."))
+    for n in nombres:
+        if n == host:
+            return True
+        if n.startswith("*."):
+            sufijo = n[2:]
+            if host.endswith("." + sufijo):
+                # El comodin cubre UNA etiqueta: *.a.com vale para
+                # x.a.com, no para x.y.a.com.
+                if host[:-(len(sufijo) + 1)].count(".") == 0:
+                    return True
+    return False
+
+
+# Margen para avisar de caducidad. Por debajo de esto, renovar deja de
+# ser rutina y empieza a ser un incidente.
+CERT_WARN_DAYS = 15
+
+
+def tls_findings(host: str, cert: CertInfo) -> List[DomainFinding]:
+    """Hallazgos del certificado. Sin medicion no hay hallazgo."""
+    out: List[DomainFinding] = []
+    if cert.error or not cert.not_after and cert.trusted is None:
+        return out
+
+    if cert.days_left is not None:
+        if cert.days_left < 0:
+            out.append(DomainFinding(
+                kind="tls-expired", target=host, severity=HIGH,
+                title=f"Certificado vencido hace {abs(cert.days_left)} dias",
+                detail="Los navegadores muestran interstitial y los "
+                       "clientes de API fallan la verificacion.",
+                evidence=cert.not_after))
+        elif cert.days_left <= CERT_WARN_DAYS:
+            out.append(DomainFinding(
+                kind="tls-expiring", target=host, severity=MEDIUM,
+                title=f"Certificado caduca en {cert.days_left} dias",
+                evidence=cert.not_after))
+
+    if (cert.san or cert.subject_cn) and not host_matches_cert(
+            host, cert.san, cert.subject_cn):
+        out.append(DomainFinding(
+            kind="tls-hostname", target=host, severity=HIGH,
+            title="El certificado no cubre este nombre",
+            detail="El certificado servido es para otro dominio: la "
+                   "conexion no autentica al host.",
+            evidence=", ".join(cert.san[:5]) or cert.subject_cn))
+
+    if cert.trusted is False and cert.verify_error:
+        # No se duplica lo ya explicado: un certificado vencido o para
+        # otro nombre tampoco valida, y eso ya salio arriba. Repetirlo
+        # como "cadena no confiable" infla el informe con el mismo
+        # hecho contado dos veces.
+        motivo = cert.verify_error.lower()
+        if "hostname" not in motivo and "expired" not in motivo:
+            out.append(DomainFinding(
+                kind="tls-untrusted", target=host, severity=MEDIUM,
+                title="Cadena de certificacion no confiable",
+                detail="El certificado no valida contra los almacenes de "
+                       "confianza del sistema (autofirmado o cadena "
+                       "incompleta).",
+                evidence=cert.verify_error))
+
+    if cert.weak_protocols:
+        out.append(DomainFinding(
+            kind="tls-weak-protocol", target=host, severity=MEDIUM,
+            title=f"Acepta {', '.join(cert.weak_protocols)}",
+            detail="TLS 1.0 y 1.1 estan retirados desde 2021 (RFC 8996).",
+            evidence=", ".join(cert.weak_protocols)))
+    return out
+
+
+# ---------------------------------------------------------------
+# Puertos
+# ---------------------------------------------------------------
+# Solo puertos cuya exposicion a internet ES el hallazgo. No se listan
+# 80/443: que esten abiertos es el motivo de que exista el sitio.
+_RISKY_PORTS: Dict[int, Tuple[str, str]] = {
+    21: ("FTP", MEDIUM),
+    23: ("Telnet", HIGH),
+    25: ("SMTP", LOW),
+    110: ("POP3", LOW),
+    135: ("MSRPC", HIGH),
+    139: ("NetBIOS", HIGH),
+    445: ("SMB", HIGH),
+    1433: ("MSSQL", HIGH),
+    2375: ("Docker API sin TLS", CRITICAL),
+    3306: ("MySQL", HIGH),
+    3389: ("RDP", HIGH),
+    5432: ("PostgreSQL", HIGH),
+    5601: ("Kibana", MEDIUM),
+    5984: ("CouchDB", HIGH),
+    6379: ("Redis", CRITICAL),
+    8080: ("HTTP alternativo", LOW),
+    8443: ("HTTPS alternativo", LOW),
+    9200: ("Elasticsearch", HIGH),
+    11211: ("Memcached", HIGH),
+    27017: ("MongoDB", CRITICAL),
+}
+
+
+def risky_ports() -> List[int]:
+    return sorted(_RISKY_PORTS)
+
+
+def port_findings(host: str, abiertos: Sequence[int],
+                  control_abierto: bool = False) -> List[DomainFinding]:
+    """Puertos expuestos.
+
+    `control_abierto` es la calibracion: si un puerto alto ALEATORIO
+    tambien "abre", hay un firewall que acepta cualquier conexion y
+    todo el escaneo es ruido. En ese caso no se reporta nada — el
+    mismo principio que la ruta aleatoria en el dir-busting.
+    """
+    if control_abierto:
+        return []
+    out: List[DomainFinding] = []
+    for port in sorted(set(abiertos)):
+        nombre, sev = _RISKY_PORTS.get(port, (f"puerto {port}", LOW))
+        out.append(DomainFinding(
+            kind="port-exposed", target=host, severity=sev,
+            title=f"Puerto {port}/tcp abierto ({nombre})",
+            detail=f"{nombre} accesible desde internet.",
+            probe={"port": port}))
+    return out
+
+
+def axfr_findings(domain_name: str, ns: str, registros: Sequence[str],
+                  control: Sequence[str] = ()) -> List[DomainFinding]:
+    """Transferencia de zona abierta.
+
+    `control` es el resultado de pedirle al MISMO servidor la zona de
+    un dominio inventado. Si tambien devuelve algo, el servidor
+    responde cualquier cosa y el hallazgo no vale.
+    """
+    if not registros or control:
+        return []
+    return [DomainFinding(
+        kind="zone-transfer", target=domain_name, severity=HIGH,
+        title=f"Transferencia de zona (AXFR) permitida en {ns}",
+        detail=f"El servidor entrego la zona completa: {len(registros)} "
+               f"registros, es decir el mapa entero de la infraestructura.",
+        evidence="\n".join(list(registros)[:8]),
+        probe={"ns": ns})]
+
+
+def https_findings(domain_name: str, status: Optional[int],
+                   location: str, https_ok: Optional[bool]
+                   ) -> List[DomainFinding]:
+    """Postura HTTP/HTTPS del apex.
+
+    Solo se concluye con medicion: si el puerto 80 no contesta
+    (`status is None`) no hay hallazgo, porque no se probo nada.
+    """
+    out: List[DomainFinding] = []
+    if status is None:
+        return out
+    destino = urlparse(location or "")
+    redirige = destino.scheme == "https"
+    if not redirige:
+        out.append(DomainFinding(
+            kind="no-https-redirect", target=domain_name, severity=MEDIUM,
+            title="HTTP no redirige a HTTPS",
+            detail="El sitio sigue sirviendo por HTTP en claro: las "
+                   "credenciales y cookies viajan interceptables.",
+            evidence=f"HTTP {status} -> {location or '(sin Location)'}"))
+    if https_ok is False:
+        out.append(DomainFinding(
+            kind="no-https", target=domain_name, severity=MEDIUM,
+            title="El dominio no ofrece HTTPS",
+            detail="No hay servicio TLS en el puerto 443."))
+    return out
+
+
+def severity_rank(sev: str) -> int:
+    orden = {CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3}
+    return orden.get((sev or "").upper(), 4)
+
+
+def sort_findings(findings: Sequence[DomainFinding]) -> List[DomainFinding]:
+    return sorted(findings, key=lambda f: (severity_rank(f.severity),
+                                           f.target, f.kind))

@@ -8,12 +8,30 @@ from urllib.parse import urlparse
 
 import streamlit as st
 
+from attacks import domain_recon
 from attacks.cms_attacker import CMSAttacker
 from attacks.recon import run_recon
 from dashboard import cache as C
-from dashboard.components import severity_badge, tab_header
+from dashboard.components import esc, severity_badge, tab_header
 from lab import persistence as P
 from lab import target_policy
+
+
+def _normalizar_entrada(valor: str) -> str:
+    """Acepta un dominio pelado: `ejemplo.com` -> `https://ejemplo.com`.
+
+    Un recon externo empieza casi siempre por el nombre del dominio, no
+    por una URL completa. Exigir el esquema solo obliga a escribirlo.
+    El objetivo local sigue resolviendose a http.
+    """
+    valor = (valor or "").strip().rstrip("/")
+    if not valor or "://" in valor:
+        return valor
+    host = valor.split("/")[0]
+    if not host:
+        return valor
+    esquema = "http" if target_policy.is_local("http://" + host) else "https"
+    return f"{esquema}://{valor}"
 
 
 def _bar(pct: int, color: str) -> str:
@@ -35,18 +53,20 @@ def render(ss):
                "Usar solo contra labs propios o hosts con permiso.")
 
     url_input = st.text_input(
-        "URL del target", value=ss.get("recon_url", ""),
-        placeholder="http://localhost:5000  ·  http://localhost:8000  ·  http://target.lab")
+        "URL o dominio del target", value=ss.get("recon_url", ""),
+        placeholder="http://localhost:5000  ·  http://target.lab  ·  ejemplo.com")
     if url_input:
-        ss["recon_url"] = url_input.strip().rstrip("/")
+        ss["recon_url"] = _normalizar_entrada(url_input)
+        if "://" not in url_input.strip():
+            st.caption(f"Objetivo: {ss['recon_url']}")
     if not ss.get("recon_url"):
-        st.info("Introduce una URL para empezar el recon.")
+        st.info("Introduce una URL o un dominio para empezar el recon.")
         return
 
     target = ss["recon_url"]
     parsed = urlparse(target)
-    if not parsed.scheme:
-        st.error("URL invalida. Debe incluir http:// o https://")
+    if not parsed.scheme or not parsed.hostname:
+        st.error("Objetivo invalido. Usa http://host:puerto o un dominio.")
         return
     authorized = target_policy.is_local(target)
     if not authorized:
@@ -59,6 +79,12 @@ def render(ss):
     c1, c2, c3 = st.columns(3)
     with c1:
         deep = st.checkbox("Recon profundo (directory busting)", value=True)
+        es_dominio = domain_recon.is_domain_target(target)
+        dominio_on = st.checkbox(
+            "Analisis de dominio (DNS, correo, subdominios, TLS)",
+            value=es_dominio, disabled=not es_dominio,
+            help="Solo aplica a dominios: una IP o el objetivo local del "
+                 "laboratorio no tienen zona DNS que auditar.")
     with c2:
         do_recon = st.button("Ejecutar recon", use_container_width=True,
                              type="primary")
@@ -79,7 +105,8 @@ def render(ss):
 
         with st.spinner("Reconociendo target..."):
             rep = run_recon(target, deep=deep, progress_cb=_cb,
-                            authorized=authorized)
+                            authorized=authorized,
+                            domain_checks=bool(dominio_on))
         ss["recon_rep"] = rep.to_dict()
         log.empty()
 
@@ -358,3 +385,160 @@ def _render_report(rep: dict):
                 f"Access-Control-Allow-Credentials: "
                 f"{cors.get('allow_credentials') or '(none)'}",
                 language="text")
+
+    # --- Dominio (DNS, correo, subdominios, TLS, puertos) ---
+    _render_domain(rep.get("domain") or {})
+
+
+_SEV_CLASE = {"CRITICAL": "danger", "HIGH": "danger",
+              "MEDIUM": "warning", "LOW": ""}
+
+
+def _finding_card(f: dict) -> str:
+    """Tarjeta de un hallazgo de dominio.
+
+    Todo lo interpolado viene del objetivo auditado —el nombre de un
+    subdominio, el contenido de un TXT— asi que se escapa. Es la misma
+    regla que fija `tests/test_components_render.py`.
+    """
+    cls = _SEV_CLASE.get(str(f.get("severity", "")).upper(), "")
+    detalle = esc(f.get("detail", ""))
+    return (f"<div class='card' style='border-left:3px solid "
+            f"var(--border-soft);'><span class='chip {cls}'>"
+            f"{esc(f.get('severity'))}</span> <b>{esc(f.get('target'))}</b>"
+            f" · {esc(f.get('title'))}"
+            f"<div style='color:var(--txt-dim);font-size:.8rem;"
+            f"margin-top:4px;'>{detalle}</div></div>")
+
+
+def _render_domain(dom: dict):
+    """Bloque de dominio: lo que no se ve pidiendo una URL."""
+    if not dom:
+        return
+    st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
+    st.markdown(f"##### Dominio · {dom.get('domain', '')}")
+
+    if dom.get("error"):
+        st.warning(f"El analisis de dominio no pudo completarse: "
+                   f"{dom['error']}")
+        return
+
+    hallazgos = [f for f in dom.get("findings", [])
+                 if f.get("reportable", True)]
+    refutados = [f for f in dom.get("findings", [])
+                 if not f.get("reportable", True)]
+    cal = dom.get("calibration") or {}
+    subs = dom.get("subdomains", [])
+
+    m1, m2, m3 = st.columns(3)
+    with m1:
+        st.markdown(f"""
+        <div class='card'><div class='label'>Hallazgos corroborados</div>
+          <div class='value' style='font-size:1.6rem;'>{len(hallazgos)}
+          </div><div style='color:var(--txt-dim);font-size:.75rem;'>
+            {len(refutados)} descartados en la verificacion</div></div>""",
+                    unsafe_allow_html=True)
+    with m2:
+        st.markdown(f"""
+        <div class='card'><div class='label'>Subdominios vivos</div>
+          <div class='value' style='font-size:1.6rem;'>{len(subs)}</div>
+          <div style='color:var(--txt-dim);font-size:.75rem;'>
+            {len(dom.get('wildcard_hits', []))} descartados por comodin
+          </div></div>""", unsafe_allow_html=True)
+    with m3:
+        puertos = dom.get("open_ports", [])
+        st.markdown(f"""
+        <div class='card'><div class='label'>Puertos de riesgo</div>
+          <div class='value' style='font-size:1.6rem;'>{len(puertos)}</div>
+          <div style='color:var(--txt-dim);font-size:.75rem;'>
+            {', '.join(str(p) for p in puertos) or 'ninguno'}</div>
+        </div>""", unsafe_allow_html=True)
+
+    if cal.get("samples"):
+        if cal.get("wildcard"):
+            st.caption(
+                "Calibracion DNS: la zona resuelve nombres que no existen "
+                "(comodin). Los subdominios se filtran comparando la "
+                "respuesta — sin esto la wordlist entera saldria como "
+                "'encontrada'.")
+        else:
+            st.caption(
+                f"Calibracion DNS: la zona no tiene comodin "
+                f"({cal['samples']} nombres aleatorios probados).")
+
+    if hallazgos:
+        for f in hallazgos:
+            st.markdown(_finding_card(f), unsafe_allow_html=True)
+            v = f.get("verdict") or {}
+            if v:
+                st.caption(
+                    f"{v.get('status')} · reproducido "
+                    f"{v.get('payload_hits')}/{v.get('payload_attempts')} · "
+                    f"control {v.get('control_hits')}/"
+                    f"{v.get('control_attempts')}")
+            if f.get("evidence"):
+                st.code(str(f["evidence"])[:400], language="text")
+    else:
+        st.caption("Sin hallazgos de dominio corroborados.")
+
+    correo = dom.get("email") or {}
+    if correo:
+        with st.expander("Correo (SPF · DMARC · DKIM)"):
+            spf = correo.get("spf") or {}
+            dmarc = correo.get("dmarc") or {}
+            st.code(
+                f"SPF   : {spf.get('raw') or '(ausente)'}\n"
+                f"DMARC : {dmarc.get('raw') or '(ausente)'}\n"
+                f"DKIM  : {', '.join(correo.get('dkim_selectors') or []) or '(sin selectores habituales)'}",
+                language="text")
+
+    if subs:
+        with st.expander(f"Subdominios ({len(subs)})"):
+            for s in subs:
+                extra = (f" -> {esc(s['cname'])}" if s.get("cname") else "")
+                st.markdown(
+                    f"<span class='chip'>{esc(s['name'])}{extra}</span>",
+                    unsafe_allow_html=True)
+                if s.get("takeover_motivo"):
+                    st.caption(f"{s.get('takeover')}: {s['takeover_motivo']}")
+
+    descartados = dom.get("wildcard_hits", [])
+    if descartados:
+        with st.expander(f"Descartados por comodin ({len(descartados)})"):
+            st.caption(
+                "Resolvieron, pero a lo mismo que un nombre inventado. "
+                "Reportarlos seria un falso positivo.")
+            st.code("\n".join(s["name"] for s in descartados[:60]),
+                    language="text")
+
+    tls = dom.get("tls") or {}
+    if tls and not tls.get("error"):
+        with st.expander("Certificado"):
+            st.code(
+                f"Vence   : {tls.get('not_after') or '?'} "
+                f"({tls.get('days_left')} dias)\n"
+                f"Emisor  : {tls.get('issuer') or '?'}\n"
+                f"Protocolo: {tls.get('protocol') or '?'}\n"
+                f"Nombres : {', '.join(tls.get('san') or [])[:200]}\n"
+                f"Confianza: {tls.get('trusted')}",
+                language="text")
+
+    if refutados:
+        with st.expander(f"Hallazgos no corroborados ({len(refutados)})"):
+            st.caption(
+                "Cada uno se relanzo con su control negativo. Los "
+                "REFUTED no lo superaron; los INCONCLUSIVE no se "
+                "pudieron medir, que no es lo mismo que descartados. "
+                "No se reportan, pero quedan a la vista.")
+            for f in refutados:
+                v = f.get("verdict") or {}
+                st.markdown(f"**{f.get('target')}** · {f.get('kind')} · "
+                            f"{v.get('status')}")
+                for r in v.get("reasons", []):
+                    st.caption(r)
+
+    notas = dom.get("notes", [])
+    if notas:
+        with st.expander(f"Lo que no se pudo medir ({len(notas)})"):
+            for n in notas:
+                st.caption(n)

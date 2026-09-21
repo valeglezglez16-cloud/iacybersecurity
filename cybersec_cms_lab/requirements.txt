@@ -22,6 +22,9 @@ python-magic>=0.4 ; sys_platform != "win32"
 # Parser HTML (CSRF detection con DOM)
 beautifulsoup4>=4.12
 
+# DNS (recon de dominio: SPF/DMARC, subdominios, AXFR)
+dnspython>=2.6
+
 # Tests (dev)
 pytest>=8.0
 pytest-cov>=4.0

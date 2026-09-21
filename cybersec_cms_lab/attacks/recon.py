@@ -30,7 +30,7 @@ from urllib.parse import urlparse
 
 import requests
 
-from attacks import discovery, recon_verify, verify
+from attacks import discovery, domain_recon, recon_verify, verify
 from attacks.cve_map import match_cves
 from lab import target_policy
 
@@ -164,6 +164,10 @@ class ReconReport:
     exposure_score: int = 0          # 0 (seguro) .. 100 (muy expuesto)
     findings: List[str] = field(default_factory=list)
     known_cves: List[Dict[str, Any]] = field(default_factory=list)
+    # Analisis a nivel dominio (DNS, correo, subdominios, TLS, puertos).
+    # Vacio cuando el objetivo es una IP o el laboratorio local: ahi no
+    # hay zona DNS que auditar. Ver attacks/domain_recon.py.
+    domain: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         from dataclasses import asdict
@@ -334,12 +338,44 @@ def _exposure_score(sensitive: int, leaks: int, methods: int,
     return min(100, exposure)
 
 
+def _domain_block(rep: ReconReport, base: str, timeout: float, deep: bool,
+                  authorized: bool, verify_findings: bool, verify_reps: int,
+                  domain_checks: bool, say) -> None:
+    """Analisis a nivel dominio, ADITIVO al recon de la URL.
+
+    Solo corre cuando el objetivo ES un dominio: contra una IP o contra
+    el laboratorio local se omite entero, asi que el ciclo 12 -> 0 -> 12
+    y las mediciones del arnes no cambian. Sus hallazgos se anaden al
+    listado ya corroborados; el `exposure_score` sigue midiendo lo mismo
+    que antes a proposito.
+    """
+    if not domain_checks or not domain_recon.is_domain_target(base):
+        return
+    say("analisis de dominio (DNS, correo, subdominios, TLS)...")
+    try:
+        drep = domain_recon.run_domain_recon(
+            base, timeout=timeout, deep=deep, authorized=authorized,
+            verify_findings=verify_findings, verify_reps=verify_reps,
+            progress_cb=say)
+        rep.domain = drep.to_dict()
+        rep.findings.extend(drep.lines())
+    except target_policy.TargetNotAllowed:
+        raise
+    except Exception as e:
+        # Se deja constancia en vez de tragarse el fallo: un analisis
+        # que no corrio no es un dominio sano.
+        rep.domain = {"domain": urlparse(base).hostname or "",
+                      "error": str(e)[:200]}
+        say(f"analisis de dominio incompleto: {e}")
+
+
 def run_recon(base_url: str, timeout: float = 5.0,
               deep: bool = True,
               progress_cb=None,
               authorized: bool = False,
               verify_findings: bool = True,
-              verify_reps: int = 3) -> ReconReport:
+              verify_reps: int = 3,
+              domain_checks: bool = True) -> ReconReport:
     base = target_policy.normalize(base_url).rstrip("/")
     # RNF-02: hosts externos solo con autorizacion explicita de quien
     # llama (el dashboard la pide por casilla; la CLI, con --authorized).
@@ -365,6 +401,11 @@ def run_recon(base_url: str, timeout: float = 5.0,
         rep.alive = True
     except requests.RequestException as e:
         rep.findings.append(f"target inalcanzable: {e}")
+        # Que el servidor web no conteste no borra el dominio: el
+        # correo, los subdominios y los registros DNS siguen ahi, y
+        # son justo lo que hay que auditar cuando la web esta caida.
+        _domain_block(rep, base, timeout, deep, authorized,
+                      verify_findings, verify_reps, domain_checks, _say)
         return rep
 
     body = r.text or ""
@@ -626,6 +667,10 @@ def run_recon(base_url: str, timeout: float = 5.0,
                 "CORS critico: refleja Origin arbitrario")
     except requests.RequestException:
         pass
+
+    # ---- 10b. Analisis de dominio (DNS, correo, subdominios, TLS) ----
+    _domain_block(rep, base, timeout, deep, authorized, verify_findings,
+                  verify_reps, domain_checks, _say)
 
     # ---- 11. Score de exposicion (0 seguro .. 100 muy expuesto) ----
     rep.exposure_score = _exposure_score(

@@ -27,6 +27,7 @@ from dashboard.components import (
     tab_header,
 )
 from dashboard.tabs.advanced import _verdict_line
+from dashboard.tabs.recon import _finding_card, _normalizar_entrada
 
 
 # ---------------------------------------------------------------
@@ -169,3 +170,38 @@ def test_verdict_line_muestra_el_control():
         "status": "CONFIRMED", "payload_hits": 3, "payload_attempts": 3,
         "control_hits": 0, "control_attempts": 3}})
     assert "control 0/3" in html
+
+
+# ---------------------------------------------------------------
+# Tarjeta de hallazgo de dominio (pestana Recon)
+# ---------------------------------------------------------------
+def test_finding_card_escapa_lo_que_viene_del_objetivo():
+    """El nombre de un subdominio y el contenido de un TXT los escribe
+    el dominio auditado, no el laboratorio."""
+    html = _finding_card({
+        "severity": "HIGH", "target": "<img src=x onerror=1>.ajeno.com",
+        "title": "SPF con '+all'", "detail": "<script>alert(1)</script>"})
+    assert "<img src=x" not in html
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+
+
+def test_finding_card_marca_la_severidad():
+    assert "chip danger" in _finding_card({"severity": "CRITICAL"})
+    assert "chip warning" in _finding_card({"severity": "MEDIUM"})
+
+
+def test_dominio_pelado_se_completa_a_https():
+    """El recon externo empieza por el nombre del dominio, no por una
+    URL: exigir el esquema solo obliga a escribirlo."""
+    assert _normalizar_entrada("ejemplo.com") == "https://ejemplo.com"
+    assert _normalizar_entrada("ejemplo.com/ruta") == "https://ejemplo.com/ruta"
+
+
+def test_objetivo_local_se_completa_a_http():
+    assert _normalizar_entrada("localhost:5000") == "http://localhost:5000"
+    assert _normalizar_entrada("127.0.0.1:8000") == "http://127.0.0.1:8000"
+
+
+def test_url_completa_se_respeta():
+    assert _normalizar_entrada("http://target.lab/") == "http://target.lab"

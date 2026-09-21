@@ -1,0 +1,426 @@
+"""Recon de dominio: la logica anti-falsos-positivos, sin red.
+
+El escaner de dominios repite, en el DNS, el mismo error que el
+dir-busting cometia en las rutas: concluir de una respuesta. Si la zona
+tiene comodin, cualquier nombre "existe"; si el resolver se cae, todo
+"falta". Cada regla que cierra ese hueco se fija aqui.
+
+La medicion completa vive en `python -m lab.domain_validation`.
+"""
+import pytest
+
+from attacks import domain, domain_recon, domain_verify, verify
+from lab import domain_validation as DV
+
+
+# ---------------------------------------------------------------
+# Comodin DNS: la mayor fuente de falsos positivos
+# ---------------------------------------------------------------
+def _ans(records, status=domain.NOERROR, rdtype="A"):
+    return domain.DnsAnswer(name="x", rdtype=rdtype, status=status,
+                            records=list(records))
+
+
+def test_calibracion_detecta_el_comodin():
+    cal = domain.calibrate_zone([_ans(["1.2.3.4"]), _ans(["1.2.3.4"]),
+                                 _ans(["1.2.3.4"])])
+    assert cal.wildcard
+    assert cal.addresses == {"1.2.3.4"}
+
+
+def test_zona_sin_comodin_no_calibra_comodin():
+    vacio = _ans([], status=domain.NXDOMAIN)
+    cal = domain.calibrate_zone([vacio, vacio, vacio])
+    assert not cal.wildcard
+
+
+def test_subdominio_con_la_ip_del_comodin_no_se_reporta():
+    """Es EL falso positivo del escaneo de subdominios: bajo comodin
+    los 70 nombres de la wordlist resuelven a la misma direccion."""
+    cal = domain.calibrate_zone([_ans(["1.2.3.4"])])
+    v = domain.subdomain_verdict("jenkins.x.com", _ans(["1.2.3.4"]), cal)
+    assert v.state == domain.WILDCARD
+    assert not v.alive
+
+
+def test_subdominio_con_ip_propia_si_se_reporta():
+    cal = domain.calibrate_zone([_ans(["1.2.3.4"])])
+    v = domain.subdomain_verdict("vpn.x.com", _ans(["9.9.9.9"]), cal)
+    assert v.alive
+
+
+def test_subdominio_con_cname_propio_si_se_reporta():
+    """Bajo comodin, un CNAME distinto del calibrado SI distingue."""
+    cal = domain.calibrate_zone([_ans(["1.2.3.4"])], cnames=[])
+    v = domain.subdomain_verdict("blog.x.com", _ans(["1.2.3.4"]), cal,
+                                 cname="x.ghost.io")
+    assert v.alive
+
+
+def test_no_medido_no_es_existe_ni_no_existe():
+    cal = domain.calibrate_zone([_ans([], status=domain.NXDOMAIN)])
+    v = domain.subdomain_verdict("x.x.com", _ans([], domain.SERVFAIL), cal)
+    assert v.state == domain.UNMEASURED_SUB
+
+
+# ---------------------------------------------------------------
+# Subdomain takeover: la firma es puerta, no adorno
+# ---------------------------------------------------------------
+def test_cname_externo_por_si_solo_no_es_takeover():
+    """Medio internet tiene CNAME a un proveedor. Eso no es hallazgo."""
+    estado, _, _ = domain.takeover_state("mi-sitio.cloudfront.net", None,
+                                         "<html>sitio real</html>")
+    assert estado == domain.NO_SIGN
+
+
+def test_proveedor_que_sirve_contenido_esta_reclamado():
+    estado, _, _ = domain.takeover_state(
+        "cliente.ghost.io", None, "<html><h1>Blog del cliente</h1></html>")
+    assert estado == domain.CLAIMED
+
+
+def test_takeover_exige_la_huella_del_proveedor():
+    estado, _, sign = domain.takeover_state(
+        "bucket.s3.amazonaws.com", None,
+        "<Error><Message>The specified bucket does not exist</Message>")
+    assert estado == domain.TAKEOVER
+    assert sign.service == "AWS/S3"
+
+
+def test_dangling_exige_que_el_destino_no_exista():
+    vivo = _ans(["20.0.0.1"])
+    estado, _, _ = domain.takeover_state("app.azurewebsites.net", vivo, None)
+    assert estado == domain.CLAIMED
+
+    muerto = _ans([], status=domain.NXDOMAIN)
+    estado, _, _ = domain.takeover_state("app.azurewebsites.net", muerto,
+                                         None)
+    assert estado == domain.DANGLING
+
+
+def test_destino_no_medido_no_es_dangling():
+    caido = _ans([], status=domain.TIMEOUT)
+    estado, _, _ = domain.takeover_state("app.azurewebsites.net", caido,
+                                         None)
+    assert estado == domain.UNMEASURED_TK
+
+
+def test_firmas_genericas_quedan_fuera():
+    """"404 Not Found" o "page not found" los devuelve medio internet:
+    incluirlos daria un falso positivo por cada pagina de error."""
+    for firma in (domain._TAKEOVER_SIGNS):
+        if firma.fingerprint is None:
+            continue
+        patron = firma.fingerprint.pattern.lower()
+        assert patron not in ("404 not found", "page not found",
+                              "not found", "")
+        assert len(patron) >= 12, f"firma demasiado corta: {patron}"
+
+
+def test_servicios_edge_case_no_estan():
+    """GitHub Pages, Heroku, Shopify y Zendesk exigen verificar el
+    dominio antes de reclamarlo: un CNAME colgando no implica takeover.
+    Estan fuera a proposito."""
+    nombres = " ".join(s.service.lower() for s in domain._TAKEOVER_SIGNS)
+    for excluido in ("github", "heroku", "shopify", "zendesk"):
+        assert excluido not in nombres
+
+
+# ---------------------------------------------------------------
+# Correo
+# ---------------------------------------------------------------
+def test_spf_bien_configurado_no_genera_hallazgos():
+    spf = domain.parse_spf(["v=spf1 include:_spf.google.com -all"])
+    dmarc = domain.parse_dmarc(
+        ["v=DMARC1; p=reject; rua=mailto:a@x.com"])
+    assert domain.email_findings("x.com", spf, dmarc, True) == []
+
+
+def test_spf_tilde_all_no_es_permisivo():
+    """~all es softfail: lo normal en despliegues reales. Reportarlo
+    como '+all' seria inflar el informe."""
+    spf = domain.parse_spf(["v=spf1 include:a.com ~all"])
+    dmarc = domain.parse_dmarc(["v=DMARC1; p=reject; rua=mailto:a@x.com"])
+    kinds = {f.kind for f in domain.email_findings("x.com", spf, dmarc, True)}
+    assert "spf-permissive" not in kinds
+
+
+def test_spf_mas_all_es_hallazgo_alto():
+    spf = domain.parse_spf(["v=spf1 +all"])
+    f = [x for x in domain.email_findings(
+        "x.com", spf, domain.parse_dmarc(["v=DMARC1; p=reject; "
+                                          "rua=mailto:a@x.com"]), True)
+         if x.kind == "spf-permissive"]
+    assert f and f[0].severity == domain.HIGH
+
+
+def test_varios_spf_se_reportan():
+    spf = domain.parse_spf(["v=spf1 include:a.com -all",
+                            "v=spf1 include:b.com -all"])
+    assert spf.multiple
+
+
+def test_txt_de_verificacion_no_cuenta_como_spf():
+    """Un TXT de Google no es SPF. Confundirlos daria el falso
+    NEGATIVO simetrico: 'tiene TXT, luego tiene SPF'."""
+    spf = domain.parse_spf(["google-site-verification=abc",
+                            "MS=ms12345"])
+    assert not spf.present
+
+
+def test_conteo_de_lookups_es_cota_inferior():
+    spf = domain.parse_spf(["v=spf1 " + " ".join(
+        f"include:x{i}.com" for i in range(12)) + " -all"])
+    assert spf.lookups == 12
+    kinds = {f.kind for f in domain.email_findings(
+        "x.com", spf, domain.parse_dmarc([]), True)}
+    assert "spf-lookups" in kinds
+
+
+def test_dmarc_reject_con_rua_no_genera_hallazgos():
+    dmarc = domain.parse_dmarc(["v=DMARC1; p=reject; rua=mailto:a@x.com"])
+    spf = domain.parse_spf(["v=spf1 -all"])
+    assert domain.email_findings("x.com", spf, dmarc, True) == []
+
+
+def test_dmarc_sp_none_se_reporta_solo_si_la_politica_aplica():
+    spf = domain.parse_spf(["v=spf1 -all"])
+    suelto = domain.parse_dmarc(
+        ["v=DMARC1; p=reject; sp=none; rua=mailto:a@x.com"])
+    kinds = {f.kind for f in domain.email_findings("x.com", spf, suelto,
+                                                   True)}
+    assert "dmarc-sp-none" in kinds
+
+
+def test_dkim_ausente_nunca_es_hallazgo():
+    """No se puede probar que un dominio no firma con DKIM: solo que no
+    lo hace con los selectores que uno probo."""
+    spf = domain.parse_spf(["v=spf1 -all"])
+    dmarc = domain.parse_dmarc(["v=DMARC1; p=reject; rua=mailto:a@x.com"])
+    kinds = {f.kind for f in domain.email_findings("x.com", spf, dmarc,
+                                                   True)}
+    assert not any("dkim" in k for k in kinds)
+
+
+# ---------------------------------------------------------------
+# TLS
+# ---------------------------------------------------------------
+def test_comodin_de_certificado_cubre_una_etiqueta():
+    assert domain.host_matches_cert("www.x.com", ["*.x.com"])
+    assert not domain.host_matches_cert("a.b.x.com", ["*.x.com"])
+    assert domain.host_matches_cert("x.com", [], "x.com")
+
+
+def test_certificado_valido_no_genera_hallazgos():
+    cert = domain.CertInfo(host="x.com", not_after=DV._cert_date(90),
+                           days_left=90, san=["x.com", "www.x.com"],
+                           trusted=True)
+    assert domain.tls_findings("x.com", cert) == []
+
+
+def test_certificado_vencido_no_se_reporta_dos_veces():
+    """Vencido y 'cadena no confiable' son el MISMO hecho contado dos
+    veces: el informe solo debe decirlo una."""
+    cert = domain.CertInfo(
+        host="x.com", not_after=DV._cert_date(-5), days_left=-5,
+        san=["x.com"], trusted=False,
+        verify_error="certificate verify failed: certificate has expired")
+    kinds = {f.kind for f in domain.tls_findings("x.com", cert)}
+    assert kinds == {"tls-expired"}
+
+
+def test_sin_medicion_de_tls_no_hay_hallazgo():
+    cert = domain.CertInfo(host="x.com", error="timed out")
+    assert domain.tls_findings("x.com", cert) == []
+
+
+# ---------------------------------------------------------------
+# Puertos y AXFR
+# ---------------------------------------------------------------
+def test_firewall_que_acepta_todo_anula_el_escaneo():
+    """Si un puerto alto aleatorio tambien 'abre', delante hay algo que
+    acepta cualquier conexion: ningun puerto significa nada."""
+    assert domain.port_findings("x.com", [3306, 6379],
+                                control_abierto=True) == []
+    assert len(domain.port_findings("x.com", [3306, 6379],
+                                    control_abierto=False)) == 2
+
+
+def test_axfr_no_se_reporta_si_el_ns_entrega_cualquier_zona():
+    assert domain.axfr_findings("x.com", "ns1", ["a", "b"],
+                                control=["c"]) == []
+    assert len(domain.axfr_findings("x.com", "ns1", ["a", "b"])) == 1
+
+
+def test_sin_medicion_de_http_no_hay_hallazgo_de_redireccion():
+    assert domain.https_findings("x.com", None, "", None) == []
+    kinds = {f.kind for f in domain.https_findings("x.com", 200, "", True)}
+    assert kinds == {"no-https-redirect"}
+
+
+def test_redireccion_a_https_no_es_hallazgo():
+    assert domain.https_findings("x.com", 301, "https://x.com/", True) == []
+
+
+# ---------------------------------------------------------------
+# Corroboracion: cada tipo con su control negativo
+# ---------------------------------------------------------------
+class _Probes:
+    """Resolver de mentira con una tabla fija."""
+
+    def __init__(self, tabla, paginas=None, puertos=(), axfr_todo=False):
+        self.tabla = tabla
+        self.paginas = paginas or {}
+        self.puertos = set(puertos)
+        self.axfr_todo = axfr_todo
+
+    def resolve(self, name, rdtype="A"):
+        clave = (name, rdtype)
+        if clave in self.tabla:
+            return self.tabla[clave]
+        if name in self.tabla:
+            return self.tabla[name]
+        return domain.DnsAnswer(name=name, rdtype=rdtype,
+                                status=domain.NXDOMAIN)
+
+    def fetch(self, url):
+        from urllib.parse import urlparse
+        host = urlparse(url).hostname or ""
+        cuerpo = self.paginas.get(host)
+        if cuerpo is None and not self.paginas.get("*"):
+            return None
+        return DV._Resp(cuerpo if cuerpo is not None
+                        else self.paginas["*"])
+
+    def axfr(self, ns, zona):
+        return ["a", "b"] if self.axfr_todo else []
+
+    def connect(self, host, port):
+        return True if self.axfr_todo else (port in self.puertos)
+
+
+def _probes(p, zone="x.com", **kw):
+    return domain_verify.DomainProbes(zone=zone, resolve=p.resolve,
+                                      fetch=getattr(p, "fetch", None),
+                                      axfr=getattr(p, "axfr", None),
+                                      connect=getattr(p, "connect", None),
+                                      **kw)
+
+
+def test_ausencia_con_resolver_caido_queda_sin_concluir():
+    caido = _Probes({})
+    caido.resolve = lambda n, t="A": domain.DnsAnswer(
+        name=n, rdtype=t, status=domain.SERVFAIL)
+    v = domain_verify.verify_absence(_probes(caido), "x.com", "CAA")
+    assert v.status == verify.INCONCLUSIVE
+    assert not v.reportable
+
+
+def test_ausencia_se_refuta_si_el_apex_tambien_falta():
+    """Si el criterio da por ausente hasta el SOA del apex, no esta
+    midiendo el registro: esta midiendo un resolver roto."""
+    p = _Probes({})           # todo NXDOMAIN, incluido el SOA
+    v = domain_verify.verify_absence(_probes(p), "x.com", "CAA")
+    assert v.status == verify.REFUTED
+
+
+def test_ausencia_confirmada_con_apex_sano():
+    p = _Probes({("x.com", "SOA"): domain.DnsAnswer(
+        name="x.com", rdtype="SOA", status=domain.NOERROR,
+        records=["ns1. admin. 1"])})
+    v = domain_verify.verify_absence(_probes(p), "x.com", "CAA")
+    assert v.status == verify.CONFIRMED
+
+
+def test_takeover_se_refuta_si_la_huella_sale_en_toda_la_zona():
+    """Si un hermano ALEATORIO devuelve la misma huella, el hallazgo no
+    es de ese nombre: la zona entera apunta al proveedor."""
+    huella = "The specified bucket does not exist"
+    p = _Probes({}, paginas={"*": huella})
+    v = domain_verify.verify_takeover(_probes(p), "files.x.com",
+                                      "b.s3.amazonaws.com")
+    assert v.status == verify.REFUTED
+
+
+def test_takeover_se_confirma_si_el_hermano_no_responde():
+    huella = "The specified bucket does not exist"
+    p = _Probes({}, paginas={"files.x.com": huella})
+    v = domain_verify.verify_takeover(_probes(p), "files.x.com",
+                                      "b.s3.amazonaws.com")
+    assert v.status == verify.CONFIRMED
+
+
+def test_dangling_se_refuta_si_el_apex_del_proveedor_tampoco_resuelve():
+    p = _Probes({})           # ni el destino ni azurewebsites.net
+    v = domain_verify.verify_dangling(_probes(p), "app.azurewebsites.net")
+    assert v.status == verify.REFUTED
+
+
+def test_dangling_se_confirma_con_el_proveedor_vivo():
+    p = _Probes({("azurewebsites.net", "A"): domain.DnsAnswer(
+        name="azurewebsites.net", rdtype="A", status=domain.NOERROR,
+        records=["20.0.0.1"])})
+    v = domain_verify.verify_dangling(_probes(p), "app.azurewebsites.net")
+    assert v.status == verify.CONFIRMED
+
+
+def test_puerto_se_refuta_con_firewall_que_acepta_todo():
+    p = _Probes({}, axfr_todo=True)     # connect() abre siempre
+    v = domain_verify.verify_port(_probes(p), "x.com", 6379)
+    assert v.status == verify.REFUTED
+
+
+def test_axfr_se_refuta_si_el_ns_entrega_una_zona_inventada():
+    p = _Probes({}, axfr_todo=True)     # axfr() devuelve algo siempre
+    v = domain_verify.verify_axfr(_probes(p), "ns1.x.com")
+    assert v.status == verify.REFUTED
+
+
+# ---------------------------------------------------------------
+# Politica de destino y aislamiento del laboratorio
+# ---------------------------------------------------------------
+def test_el_analisis_de_dominio_no_toca_el_laboratorio():
+    """Contra el objetivo local o una IP no hay zona que auditar: el
+    bloque se omite entero, asi que el ciclo 12 -> 0 -> 12 no cambia."""
+    assert not domain_recon.is_domain_target("http://127.0.0.1:5000")
+    assert not domain_recon.is_domain_target("http://localhost:8000")
+    assert not domain_recon.is_domain_target("http://target.lab")
+    assert not domain_recon.is_domain_target("http://198.51.100.7")
+    assert domain_recon.is_domain_target("https://ejemplo.com/ruta")
+
+
+def test_dominio_externo_exige_autorizacion():
+    from lab import target_policy
+    with pytest.raises(target_policy.TargetNotAllowed):
+        domain_recon.run_domain_recon("ejemplo.com", authorized=False)
+
+
+def test_domain_of_acepta_dominio_pelado_y_url():
+    assert domain_recon.domain_of("ejemplo.com") == "ejemplo.com"
+    assert domain_recon.domain_of("https://Ejemplo.com:443/x") == "ejemplo.com"
+
+
+# ---------------------------------------------------------------
+# Matriz de confusion (medicion completa, sin red)
+# ---------------------------------------------------------------
+def test_matriz_de_confusion_sin_falsos_positivos():
+    m = DV.measure(reps=2)
+    assert m.fp == 0, f"falsos positivos: {m.falsos_positivos}"
+    assert m.fn == 0, f"falsos negativos: {m.falsos_negativos}"
+    assert m.tp > 0
+
+
+def test_la_calibracion_es_lo_que_evita_los_falsos_positivos(monkeypatch):
+    """Sin calibrar, la zona con comodin devuelve la wordlist entera.
+    Medido: 82 subdominios reportados frente a los 3 que existen."""
+    sin_calibrar = DV.zona_limpia()
+    monkeypatch.setattr(domain, "calibrate_zone",
+                        lambda *a, **k: domain.DnsCalibration())
+    rep = DV._correr(sin_calibrar)
+    assert len(rep.subdomains) > 50
+
+    monkeypatch.undo()
+    rep2 = DV._correr(DV.zona_limpia())
+    assert {s["name"] for s in rep2.subdomains} == {
+        "www.limpia.test", "mail.limpia.test", "blog.limpia.test"}
+    assert len(rep2.wildcard_hits) > 50
