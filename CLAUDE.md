@@ -93,14 +93,33 @@
   fragmento real anclado en la coincidencia de la firma, no los
   primeros caracteres: en un `web.config` lo interesante está a
   mitad del archivo.
-  Las fugas (`verify_leak`) solo miden reproducibilidad: no existe
-  "valor benigno de la misma forma" para una URL que provoca un
-  stack trace, y el veredicto deja constancia de que la prueba fue
-  parcial en vez de fingir que fue completa.
+  Las fugas (`verify_leak_with_baseline`) añaden un control que sí
+  existe: **la página normal**. Si el marcador ya está ahí (una
+  sección de ayuda que CITA un traceback), la petición no provocó
+  nada. Si la página base filtra de verdad, eso se reporta por su
+  cuenta, así que no se pierde detección.
   `run_recon(..., verify_findings=True, verify_reps=3)` por defecto.
   La etiqueta EXPOSICION CRITICA y el score de exposición cuentan
   SOLO lo corroborado; los refutados no se borran, quedan con su
   veredicto.
+  **Regla dura: `reportable()` exige veredicto.** Un hallazgo sin
+  corroborar NO entra al informe (antes el filtro era optimista y por
+  ahí pasaba todo lo no comprobado). `require_verdict=False` sigue
+  existiendo, pero hay que pedirlo a mano.
+  `verify_checks(checks, ReconProbes, reps)` corrobora el RESTO del
+  informe, cada afirmación con su control:
+  · cabecera ausente → solo sobre la PÁGINA REAL (200); control: una
+    cabecera que la respuesta sí trae. Auditar un 403 de WAF daba
+    "sin CSP + sin HSTS + sin X-Frame-Options" de una sentada.
+  · método peligroso → se LANZA el método; control: un verbo
+    inventado. El `Allow` de un 405 lista lo que el servidor rechaza.
+  · TRACE → exige el ECO de una cabecera propia, no un 200.
+  · "posible WAF" → control: la misma URL con un valor inofensivo.
+  · CORS reflejado → tres orígenes ALEATORIOS distintos; reflejar uno
+    puede ser una lista blanca que coincide.
+  · panel de acceso → control: la página de "no encontrado" del
+    servidor. Un formulario de login en la cabecera del sitio hace
+    que, con catch-all, toda ruta parezca un panel.
 - `attacks/domain.py` — criterios del recon a nivel DOMINIO, puros y
   sin red. El recon de rutas audita una URL; aquí se audita la zona:
   comodín DNS, subdominios, subdomain takeover, SPF/DMARC, CAA,
@@ -149,7 +168,13 @@
   (sirve .env, .git/HEAD, backup.sql reales → lo que falte es FN).
   Hacen falta los dos: un recon que no reporte nada tendría FP = 0 y
   sería inútil. CLI: `python -m lab.recon_validation`. Medido:
-  TP=9, FP=0, FN=0, TN=109.
+  TP=9, FP=0, FN=0, TN=119.
+  Mide **dos dimensiones**: las RUTAS que reporta y las AFIRMACIONES
+  que hace (cabeceras, métodos, WAF, CORS, paneles, CVEs). La segunda
+  se añadió porque el objetivo de control era demasiado amable y no
+  reproducía las trampas de un sitio real; con ellas aparecieron 7
+  falsos positivos de golpe. Al añadir un tipo de afirmación nuevo hay
+  que añadir también su trampa al fixture, o no se está midiendo.
 - `attacks/verify.py` — corroboración de hallazgos. Contra los targets
   del lab el ground-truth se conoce y un FP se ve en la matriz de
   confusión; contra un host desplegado NO hay con qué contrastar, así
@@ -372,6 +397,36 @@ estado acumulado y endpoints que no son HTML. Medido: **81 hallazgos →
 Las dos primeras nacen del mismo error: **leer como salida de la
 aplicación algo que no lo era**. Al añadir un criterio, preguntarse
 siempre quién escribió ese byte.
+
+Cuatro más salieron de que el recon externo **volvía a dar falsos
+positivos contra un dominio real**. El objetivo de control era
+demasiado amable: no tenía las trampas que sí tiene un sitio en
+producción. Al añadírselas aparecieron **7 hallazgos en un objetivo
+que no tiene ninguno**. Fijadas en `tests/test_recon_verify.py` y
+medidas en `lab/recon_validation.py`:
+
+- **CVE por banner** — `Server: Apache/2.4.49` no significa que sea
+  vulnerable: Red Hat y Debian hacen *backport* del parche y dejan el
+  número de versión igual. Desde fuera es imposible saberlo. Los CVEs
+  pasan a ser HIPÓTESIS etiquetadas, fuera de `findings` y fuera del
+  score, y solo se listan si el banner se repite.
+- **Método peligroso leído del `Allow`** — el `Allow` de una respuesta
+  405 lista justo lo que el servidor está RECHAZANDO, y Apache e IIS
+  lo anuncian de serie: 4 falsos por objetivo. La OWASP WSTG lo dice
+  claro: hay que **lanzar** el método. Control: un verbo inventado.
+- **Fuga que era contenido del sitio** — una página de ayuda que CITA
+  un traceback hace que el patrón aparezca en toda respuesta. Control:
+  la página base.
+- **"Posible WAF" por un 403** — hay filtros que rechazan cualquier
+  petición con parámetros, lleve payload o no. Control: la misma URL
+  con un valor inofensivo.
+
+Y tres bugs que solo se ven contra un dominio real, no contra
+localhost: `verify` de TLS activo (un certificado vencido —justo lo
+que hay que auditar— abortaba el recon entero con "target
+inalcanzable"), `max_redirects=3` (un sitio real encadena
+http→https→www→idioma) y un User-Agent delator (403 de cualquier WAF,
+y a partir de ahí se audita la página de bloqueo).
 
 Cinco más nacen del recon de dominio, donde la afirmación suele ser
 NEGATIVA ("no tiene SPF", "el CNAME no resuelve", "el puerto no está

@@ -77,6 +77,26 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   guía de remediación descargable en Markdown.
 
 ### Changed
+- **Nada entra al informe del recon sin corroborar.** `reportable()`
+  exige veredicto: antes, lo que no se había llegado a comprobar pasaba
+  por defecto. Se añadió un control negativo por tipo de afirmación
+  (cabeceras, métodos, WAF, CORS, paneles, banner) y un `checks` con
+  el veredicto y el motivo de cada una. Medido contra el objetivo de
+  control endurecido: **7 falsos positivos → 0**, sin perder detección
+  (las 6 exposiciones reales siguen saliendo, y el panel de acceso del
+  CMS ahora también).
+- Los CVEs deducidos del banner dejan de ser hallazgos: son hipótesis
+  etiquetadas, fuera de `findings` y del score de exposición. El
+  backport de parches no cambia el número de versión.
+- Recon externo robusto contra sitios reales: reintento sin validar el
+  certificado (un cert vencido abortaba el recon entero), 10
+  redirecciones en vez de 3, y User-Agent de navegador para no acabar
+  auditando la página de bloqueo de un WAF.
+- `tests/fixtures/control_target.py` reproduce ahora las cinco trampas
+  de un sitio en producción: `Allow` generoso con 405 real, banner con
+  CVEs, formulario de acceso en la cabecera, traceback citado en la
+  ayuda y 403 ante cualquier query. `lab/recon_validation.py` mide dos
+  dimensiones (rutas y afirmaciones): TP=9, FP=0, FN=0, TN=119.
 - Rediseño del dashboard con lenguaje visual tipo Apple: lienzo negro
   con la escala de grises del sistema, separadores de 1px por alfa,
   esquinas amplias, botones en cápsula, tipografía semibold con

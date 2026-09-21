@@ -91,6 +91,34 @@ def _reportadas(rep) -> List[str]:
     return sorted({p["path"] for p in rep.paths_found})
 
 
+def _afirmaciones(m: "ReconMetrics", etiqueta: str, rep) -> None:
+    """Mide la OTRA mitad del informe: lo que el recon afirma.
+
+    El objetivo de control no tiene ninguna vulnerabilidad, asi que
+    toda afirmacion que no sea una exposicion de archivo —esas ya se
+    cuentan en la dimension de rutas— es un falso positivo. Aqui es
+    donde aparecian los CVEs deducidos del banner, los metodos leidos
+    del `Allow`, la fuga que estaba en el contenido del sitio y el
+    "posible WAF" deducido de un 403 generico: 7 de golpe.
+
+    Cada afirmacion candidata que la corroboracion descarta cuenta
+    como verdadero negativo: es exactamente lo que gana el control
+    negativo, y sin contarlo no se ve en la matriz.
+    """
+    for f in rep.findings:
+        if f.startswith("EXPOSICION CRITICA"):
+            continue
+        m.fp += 1
+        m.falsos_positivos.append(f"{etiqueta}-afirmacion:{f[:70]}")
+    for c in getattr(rep, "checks", []):
+        v = c.get("verdict") or {}
+        if not v.get("reportable"):
+            m.tn += 1
+            m.descartados.append(
+                f"{etiqueta}-afirmacion:{c.get('title', '')[:50]} "
+                f"({v.get('status', 'sin medir')})")
+
+
 def _run_against(port: int, exposed: bool, timeout: float = 25.0):
     """Levanta el objetivo de control y le pasa el recon."""
     argv = [sys.executable, str(FIXTURE), str(port)]
@@ -130,6 +158,7 @@ def measure(port: int = 0) -> ReconMetrics:
     m.tn += max(0, ausentes - len([x for x in m.falsos_positivos
                                    if x.startswith('limpio:')]))
     m.descartados += [f"limpio:{p['path']}" for p in rep.unconfirmed]
+    _afirmaciones(m, "limpio", rep)
 
     # ---- fase B: objetivo con archivos expuestos -> hay que verlos ----
     puerto_b = port or procutil.free_port()
@@ -150,6 +179,7 @@ def measure(port: int = 0) -> ReconMetrics:
     m.tn += max(0, ausentes2 - len([x for x in m.falsos_positivos
                                     if x.startswith('expuesto:')]))
     m.descartados += [f"expuesto:{p['path']}" for p in rep2.unconfirmed]
+    _afirmaciones(m, "expuesto", rep2)
 
     # Los criticos deben ademas salir como EXPOSICION CRITICA, no solo
     # como "existe": confirmar el contenido es lo que separa un hallazgo
@@ -173,6 +203,14 @@ def format_report(m: ReconMetrics) -> str:
         "a cualquier ruta, repite la ruta pedida en el cuerpo y menciona "
         "'admin', 'configuracion' y 'API_KEY'. Es la configuracion que mas "
         "falsos positivos provoca en un escaner de rutas.",
+        "",
+        "Ademas reune las trampas que dan falsos positivos contra un "
+        "dominio real: anuncia PUT/DELETE/TRACE en el `Allow` y los "
+        "responde 405, publica un banner con CVEs conocidos, tiene un "
+        "formulario de acceso en la cabecera, cita un traceback en su "
+        "pagina de ayuda y responde 403 a cualquier peticion con "
+        "parametros. Se miden las dos dimensiones: las RUTAS que reporta "
+        "y las AFIRMACIONES que hace sobre el objetivo.",
         "",
         "| | Realmente expuesto | Realmente ausente |",
         "|---|---|---|",

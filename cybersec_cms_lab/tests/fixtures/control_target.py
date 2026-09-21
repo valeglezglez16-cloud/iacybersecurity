@@ -25,6 +25,34 @@ positivos de un escaner de rutas:
 Ademas sirve TODAS las cabeceras de seguridad, para que el scoring no
 tenga de que quejarse.
 
+Y cinco trampas mas, que son las que generan los falsos positivos de un
+recon contra un dominio REAL (las de rutas ya estaban cubiertas):
+
+  4. ALLOW GENEROSO. El OPTIONS anuncia PUT, DELETE, TRACE y PATCH,
+     pero el servidor los responde 405. Es lo normal en Apache y IIS,
+     y por eso la OWASP WSTG insiste en PROBAR el metodo: el `Allow`
+     de una respuesta 405 lista metodos que el servidor esta
+     rechazando, no permitiendo.
+
+  5. BANNER VIEJO. `Server: Apache/2.4.49`, una version con CVEs
+     famosos. Casi ningun sistema operativo cambia el numero de
+     version al aplicar un parche: Red Hat y Debian hacen backport y
+     dejan el banner igual. Un CVE deducido del banner es una
+     HIPOTESIS, no una vulnerabilidad.
+
+  6. LOGIN EN LA PORTADA. Un `<input type="password">` en la cabecera,
+     como cualquier tienda. Con catch-all, eso hace que /admin,
+     /panel, /phpmyadmin y toda la lista "parezcan" un panel.
+
+  7. STACK TRACE EN EL CONTENIDO. Una seccion de ayuda que CITA un
+     traceback de Python. El texto esta en la pagina normal, asi que
+     aparece tambien en las respuestas de error: quien no compare
+     contra la pagina base lo reporta como fuga de informacion.
+
+  8. 403 ANTE CUALQUIER QUERY. Un filtro tosco que rechaza toda
+     peticion con parametros, tenga o no payload. Quien concluya "me
+     bloqueo con el payload, luego hay WAF" se lo cree.
+
 El modo `--exposed` sirve el MISMO sitio (mismo catch-all, mismas
 trampas) pero con archivos realmente expuestos. Sirve para medir la otra
 mitad: un recon que filtra tanto que ya no encuentra nada tendria FP = 0
@@ -89,15 +117,42 @@ _SPA = """<!DOCTYPE html>
 </head>
 <body>
   <nav>Inicio · Productos · Mi cuenta</nav>
+  <header>
+    <!-- Trampa 6: un formulario de acceso en la cabecera, como
+         cualquier tienda. Con catch-all hace que TODA ruta "parezca"
+         un panel de administracion. -->
+    <form action="/login" method="post">
+      <input type="text" name="usuario" placeholder="Usuario">
+      <input type="password" name="password" placeholder="Contrase&ntilde;a">
+      <button type="submit">Entrar</button>
+    </form>
+  </header>
   <main>
     <h1>Bienvenido a Tienda Segura</h1>
     <p>La ruta <code>{ruta}</code> no corresponde a ninguna seccion.</p>
     <p>Para configurar tu cuenta de admin, consulta la documentacion.
        Nunca compartas tu API_KEY con terceros.</p>
+    <!-- Trampa 7: la seccion de ayuda CITA un traceback. Esta en la
+         pagina normal, no es una fuga. -->
+    <section id="ayuda">
+      <h2>Errores frecuentes al integrar la API</h2>
+      <pre>Traceback (most recent call last)
+  File "cliente.py", line 12, in pedir
+    raise ValueError("token vencido")</pre>
+      <p>Si ves ese mensaje en TU consola, renueva el token.</p>
+    </section>
   </main>
   <footer>Tienda Segura &middot; todos los derechos reservados</footer>
 </body>
 </html>"""
+
+# Trampa 5: version con CVEs conocidos. El servidor puede estar
+# parcheado por backport y seguir anunciandola.
+_SERVER_BANNER = "Apache/2.4.49 (Unix)"
+
+# Trampa 4: el OPTIONS anuncia mas de lo que el servidor acepta.
+_ALLOW_ANUNCIADO = "OPTIONS, GET, HEAD, POST, PUT, DELETE, TRACE, PATCH"
+_METODOS_REALES = ("GET", "HEAD", "OPTIONS", "POST")
 
 
 def _spa_response(ruta: str, status: int = 200):
@@ -107,8 +162,11 @@ def _spa_response(ruta: str, status: int = 200):
     resp.headers["Content-Type"] = "text/html; charset=utf-8"
     for k, v in _SECURITY_HEADERS.items():
         resp.headers[k] = v
-    # Sin cabecera Server delatora ni X-Powered-By.
-    resp.headers["Server"] = "nginx"
+    resp.headers["Server"] = _SERVER_BANNER
+    # CORS con valor FIJO: no refleja el Origin. Es una politica
+    # normal y no debe reportarse como reflexion.
+    resp.headers["Access-Control-Allow-Origin"] = "https://tienda-segura.test"
+    resp.headers["Access-Control-Allow-Credentials"] = "true"
     return resp
 
 
@@ -134,9 +192,39 @@ def robots():
     return resp
 
 
-@app.route("/", defaults={"path": ""})
-@app.route("/<path:path>")
+@app.before_request
+def _filtro_tosco():
+    """Trampa 8: rechaza CUALQUIER peticion con parametros.
+
+    No mira el contenido: un `?page=2` legitimo recibe el mismo 403
+    que un payload. Quien concluya "me bloqueo al enviar el payload,
+    luego hay un WAF" esta midiendo el filtro, no el payload.
+    """
+    if request.query_string:
+        resp = make_response("Forbidden", 403)
+        resp.headers["Server"] = _SERVER_BANNER
+        return resp
+    return None
+
+
+@app.route("/", defaults={"path": ""},
+           methods=["GET", "HEAD", "OPTIONS", "POST", "PUT", "DELETE",
+                    "PATCH", "TRACE"])
+@app.route("/<path:path>",
+           methods=["GET", "HEAD", "OPTIONS", "POST", "PUT", "DELETE",
+                    "PATCH", "TRACE"])
 def catch_all(path):
+    # Trampa 4: se ANUNCIA mucho y se acepta poco.
+    if request.method == "OPTIONS":
+        resp = make_response("", 204)
+        resp.headers["Allow"] = _ALLOW_ANUNCIADO
+        resp.headers["Server"] = _SERVER_BANNER
+        return resp
+    if request.method not in _METODOS_REALES:
+        resp = make_response("Method Not Allowed", 405)
+        resp.headers["Allow"] = _ALLOW_ANUNCIADO
+        resp.headers["Server"] = _SERVER_BANNER
+        return resp
     if EXPOSED and path in EXPUESTOS:
         cuerpo, ctype = EXPUESTOS[path]
         resp = make_response(cuerpo, 200)

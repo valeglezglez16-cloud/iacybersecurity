@@ -186,14 +186,39 @@ def _render_report(rep: dict):
 
     # --- Findings (lo mas importante arriba) ---
     findings = rep.get("findings", [])
+    checks = rep.get("checks", [])
+    descartadas = [c for c in checks
+                   if not (c.get("verdict") or {}).get("reportable")]
     if findings:
-        st.markdown("##### Hallazgos")
+        st.markdown("##### Hallazgos corroborados")
         for f in findings:
             crit = ("CRITICA" in f or "critico" in f.lower()
                     or "Fuga" in f)
             cls = "danger" if crit else "warning"
-            st.markdown(f"<span class='chip {cls}'>{f}</span>",
+            st.markdown(f"<span class='chip {cls}'>{esc(f)}</span>",
                         unsafe_allow_html=True)
+    elif checks:
+        st.success("Ninguna de las afirmaciones evaluadas supero la "
+                   "corroboracion: no hay hallazgos que reportar.")
+
+    # --- Lo que se descarto, y por que ---
+    # Un informe que solo ensena lo que encontro no deja comprobar si
+    # esta filtrando de mas — ni si esta inventando.
+    if descartadas:
+        with st.expander(f"Afirmaciones descartadas ({len(descartadas)})"):
+            st.caption(
+                "Cada una se relanzo con su control negativo. REFUTED = "
+                "el control tambien disparo o no se reprodujo. "
+                "INCONCLUSIVE = no se pudo medir, que no es lo mismo que "
+                "descartado. Ninguna entra al informe.")
+            for c in descartadas:
+                v = c.get("verdict") or {}
+                st.markdown(
+                    f"<span class='chip'>{esc(v.get('status', 'sin medir'))}"
+                    f"</span> {esc(c.get('title', ''))}",
+                    unsafe_allow_html=True)
+                for rz in v.get("reasons", [])[:2]:
+                    st.caption(rz)
 
     # --- Fingerprint ---
     st.markdown("##### Fingerprint")
@@ -219,10 +244,16 @@ def _render_report(rep: dict):
           <div style='margin-top:8px;'>{wchip}</div></div>""",
                     unsafe_allow_html=True)
 
-    # --- CVEs conocidos por version de software ---
+    # --- CVEs inferidos del banner: hipotesis, no hallazgos ---
     cves = rep.get("known_cves", [])
     if cves:
-        st.markdown("##### CVEs conocidos (por version detectada)")
+        st.markdown("##### CVEs posibles segun la version anunciada")
+        st.caption(
+            "Hipotesis, no hallazgos. El backport de parches no cambia el "
+            "banner: Red Hat y Debian arreglan la vulnerabilidad y dejan "
+            "el numero de version igual. Hay que comprobarlo contra el "
+            "paquete instalado antes de afirmarlo, asi que no cuentan "
+            "como hallazgo ni suman al score.")
         for c in cves:
             st.markdown(
                 f"<div class='card' style='border-left:3px solid "
@@ -236,9 +267,11 @@ def _render_report(rep: dict):
     # Solo se muestran las exposiciones corroboradas. Las refutadas
     # quedan mas abajo con su motivo: un informe que esconde lo que
     # descarto no deja comprobar si esta filtrando de mas.
+    # Un hallazgo sin veredicto NO se muestra como hallazgo: sin
+    # corroborar no es una falla, es una sospecha.
     todas_sens = rep.get("sensitive_exposed", [])
     sens = [x for x in todas_sens
-            if not x.get("verdict") or x["verdict"].get("reportable")]
+            if (x.get("verdict") or {}).get("reportable")]
     refutadas = [x for x in todas_sens if x not in sens]
     if sens:
         st.markdown("##### Archivos sensibles EXPUESTOS")
@@ -249,13 +282,14 @@ def _render_report(rep: dict):
                 f"· HTTP {s['status']} · {s['size']}B · "
                 f"{s.get('ctype','')}</div>", unsafe_allow_html=True)
 
-    # --- Fuga de informacion ---
-    leaks = rep.get("info_leaks", [])
+    # --- Fuga de informacion (solo la corroborada) ---
+    leaks = [lk for lk in rep.get("info_leaks", [])
+             if (lk.get("verdict") or {}).get("reportable")]
     if leaks:
         st.markdown("##### Fuga de informacion")
         for lk in leaks:
             st.markdown(
-                f"<span class='chip danger'>{lk['type']} · "
+                f"<span class='chip danger'>{esc(lk['type'])} · "
                 f"HTTP {lk['status']}</span>", unsafe_allow_html=True)
 
     # --- Metodos HTTP ---

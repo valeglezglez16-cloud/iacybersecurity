@@ -27,7 +27,10 @@ logica se prueba sin red.
 """
 from __future__ import annotations
 
-from typing import Callable, Dict, List, Optional
+import random
+import string
+from dataclasses import dataclass
+from typing import Callable, Dict, List, Optional, Sequence
 
 from attacks import verify
 from attacks.discovery import _random_path, content_confirms, signature_for
@@ -125,7 +128,9 @@ def verify_findings(fetch: Callable[[str], Optional[object]],
                     leaks: List[Dict],
                     leak_detector: Callable[[str], str],
                     reps: int = 3,
-                    progress=None) -> Dict[str, int]:
+                    progress=None,
+                    baseline: Optional[Callable[[], object]] = None
+                    ) -> Dict[str, int]:
     """Corrobora exposiciones y fugas, anotando el veredicto en cada una.
 
     Muta las entradas de `sensitive` y `leaks` anadiendo `verdict` y,
@@ -156,7 +161,11 @@ def verify_findings(fetch: Callable[[str], Optional[object]],
         url = lk.get("url") or ""
         if not url:
             continue
-        v = verify_leak(fetch_url, url, leak_detector, reps=reps)
+        # Con `baseline` se descarta ademas que el marcador sea
+        # CONTENIDO del sitio (ver verify_leak_with_baseline).
+        v = verify_leak_with_baseline(
+            fetch_url, url, leak_detector, str(lk.get("type") or ""),
+            baseline=baseline, reps=reps)
         lk["verdict"] = v.to_dict()
         veredictos.append(v)
         _say(f"  {v.status}: fuga {lk.get('type')}")
@@ -164,7 +173,451 @@ def verify_findings(fetch: Callable[[str], Optional[object]],
     return verify.summarize(veredictos)
 
 
-def reportable(items: List[Dict]) -> List[Dict]:
-    """Los que superaron la verificacion (o no se verificaron)."""
-    return [i for i in items
-            if not i.get("verdict") or i["verdict"].get("reportable")]
+def reportable(items: List[Dict], require_verdict: bool = True) -> List[Dict]:
+    """Los que superaron la corroboracion.
+
+    `require_verdict=True` (por defecto) significa que un hallazgo SIN
+    veredicto NO se reporta. Antes se reportaba, y ese "por defecto
+    optimista" era la via por la que entraba al informe todo lo que no
+    se habia llegado a comprobar. Un hallazgo es una afirmacion: sin
+    prueba, no sale.
+    """
+    out = []
+    for i in items:
+        v = i.get("verdict")
+        if not v:
+            if not require_verdict:
+                out.append(i)
+            continue
+        if v.get("reportable"):
+            out.append(i)
+    return out
+
+
+# ===============================================================
+# Corroboracion del RESTO del informe
+# ===============================================================
+# Hasta aqui se corroboraban las exposiciones y las fugas. Todo lo
+# demas —cabeceras ausentes, metodos peligrosos, WAF, CORS, CVEs por
+# banner— se afirmaba a partir de UNA observacion, y ahi estaban los
+# falsos positivos que aparecen contra un dominio real.
+#
+# Medido contra el objetivo de control, que no tiene NADA:
+# 7 hallazgos, los 7 falsos. Uno por familia:
+#
+#   · CVE deducido del banner. Casi ningun sistema cambia el numero de
+#     version al parchear: Red Hat y Debian hacen backport y el banner
+#     sigue diciendo 2.4.49. Un CVE asi es una HIPOTESIS.
+#   · Metodo peligroso leido del `Allow`. El `Allow` de una respuesta
+#     405 lista lo que el servidor esta RECHAZANDO. La OWASP WSTG lo
+#     dice claro: hay que probar el metodo.
+#   · Fuga de informacion que estaba en el contenido del sitio (una
+#     pagina de ayuda que CITA un traceback).
+#   · "Posible WAF" deducido de un 403 que el servidor da a cualquier
+#     peticion con parametros, lleve payload o no.
+#
+# Todas se cierran igual: con el control negativo que corresponde a
+# cada afirmacion.
+
+_STATUS_BLOQUEO = (403, 406, 419, 429)
+# Verbo que ningun servidor implementa. Si lo "acepta", acepta
+# cualquier cosa y el Allow no significa nada.
+_VERBO_INVENTADO = "ZZTOP"
+
+
+def _status(resp) -> int:
+    try:
+        return int(getattr(resp, "status_code", 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _headers_of(resp) -> Dict[str, str]:
+    try:
+        return {str(k).lower(): str(v)
+                for k, v in (getattr(resp, "headers", {}) or {}).items()}
+    except Exception:
+        return {}
+
+
+def _token(n: int = 12) -> str:
+    alfabeto = string.ascii_uppercase + string.digits
+    return "RCN" + "".join(random.choice(alfabeto) for _ in range(n))
+
+
+@dataclass
+class ReconProbes:
+    """Acceso a la red que necesita la corroboracion del informe.
+
+    Se inyecta para que la decision se pruebe sin red, igual que en el
+    resto del proyecto. Lo que falte deja ese tipo de hallazgo como
+    INCONCLUSIVE — nunca reportado por omision.
+    """
+
+    fetch_root: Optional[Callable[[], object]] = None
+    fetch_url: Optional[Callable[[str], object]] = None
+    fetch_path: Optional[Callable[[str], object]] = None
+    send_method: Optional[Callable[..., object]] = None
+    fetch_origin: Optional[Callable[[str], object]] = None
+    # Cuerpo que el servidor devuelve para algo que NO existe. Es el
+    # control de los criterios que miran contenido.
+    not_found_body: str = ""
+
+
+# ---------------------------------------------------------------
+# Metodos HTTP
+# ---------------------------------------------------------------
+def verify_method(send: Callable[..., object], metodo: str,
+                  reps: int = 3) -> verify.Verdict:
+    """Comprueba que el metodo se acepta DE VERDAD.
+
+    Control: un verbo inventado. Si el servidor tambien lo "acepta",
+    no esta discriminando metodos y el hallazgo no vale.
+    """
+    def probe(m):
+        r = send(m)
+        if r is None:
+            return None
+        return _status(r) < 400
+
+    return verify.corroborate(probe, metodo, control=_VERBO_INVENTADO,
+                              reps=reps)
+
+
+def verify_trace(send: Callable[..., object],
+                 reps: int = 3) -> verify.Verdict:
+    """TRACE solo cuenta si DEVUELVE lo que se le manda.
+
+    Un 200 a TRACE no prueba nada; lo que prueba el eco (y lo que lo
+    hace explotable) es ver la cabecera propia reflejada en el cuerpo.
+    Control: la misma cabecera por GET, que no debe aparecer.
+    """
+    marca = _token()
+
+    def probe(metodo):
+        r = send(metodo, {"X-Recon-Echo": marca})
+        if r is None:
+            return None
+        if _status(r) >= 400:
+            return False
+        return marca in (getattr(r, "text", "") or "")
+
+    return verify.corroborate(probe, "TRACE", control="GET", reps=reps)
+
+
+# ---------------------------------------------------------------
+# Cabeceras de seguridad ausentes
+# ---------------------------------------------------------------
+def verify_header_absence(fetch_root: Callable[[], object],
+                          cabecera: str,
+                          reps: int = 3) -> verify.Verdict:
+    """Corrobora que una cabecera de seguridad NO esta.
+
+    Dos condiciones antes de afirmarlo:
+
+      · La respuesta tiene que ser la PAGINA REAL (200). Auditar las
+        cabeceras de un 403 de WAF o de una redireccion es describir
+        la pagina de otro; de ahi salen tres hallazgos falsos de golpe
+        (sin CSP, sin HSTS, sin X-Frame-Options).
+      · Control: el criterio se aplica a una cabecera que la respuesta
+        SI trae. Si tambien la da por ausente, no esta leyendo
+        cabeceras.
+    """
+    r0 = fetch_root() if fetch_root else None
+    if r0 is None or _status(r0) != 200:
+        return verify.judge(0, 0, 0, 0)
+    presentes = sorted(_headers_of(r0))
+    if not presentes:
+        return verify.judge(0, 0, 0, 0)
+
+    def probe(nombre):
+        r = fetch_root()
+        if r is None or _status(r) != 200:
+            return None
+        return nombre.lower() not in _headers_of(r)
+
+    return verify.corroborate(probe, cabecera, control=presentes[0],
+                              reps=reps)
+
+
+def verify_cookie_flag(fetch_root: Callable[[], object], nombre: str,
+                       flag: str, reps: int = 3) -> verify.Verdict:
+    """Corrobora que una cookie se emite sin ese atributo.
+
+    Sin control negativo util: o el atributo esta en el Set-Cookie o no
+    esta. Se mide reproducibilidad y el veredicto lo hace constar.
+    """
+    def probe(_):
+        r = fetch_root()
+        if r is None:
+            return None
+        for c in getattr(r, "cookies", []) or []:
+            if c.name != nombre:
+                continue
+            if flag == "secure":
+                return not c.secure
+            rest = {str(k).lower() for k in (getattr(c, "_rest", {}) or {})}
+            return flag.lower() not in rest
+        return None
+
+    hits, att, err = 0, 0, 0
+    for _ in range(max(1, reps)):
+        got = probe(nombre)
+        if got is None:
+            err += 1
+            continue
+        att += 1
+        hits += bool(got)
+    return verify.judge(hits, att, 0, 0, errors=err)
+
+
+# ---------------------------------------------------------------
+# Fugas de informacion
+# ---------------------------------------------------------------
+def verify_leak_with_baseline(fetch_url: Callable[[str], object], url: str,
+                              detector: Callable[[str], str], tipo: str,
+                              baseline: Optional[Callable[[], object]] = None,
+                              reps: int = 3) -> verify.Verdict:
+    """Corrobora una fuga y descarta que sea CONTENIDO del sitio.
+
+    Control: la pagina normal. Una seccion de ayuda que cita un
+    traceback hace que el mismo patron aparezca en toda respuesta; si
+    el marcador ya esta en la pagina base, la peticion no provoco
+    nada. (Si la pagina base de verdad filtra, eso se reporta por su
+    cuenta como hallazgo propio, asi que no se pierde nada.)
+    """
+    def probe(u):
+        r = fetch_url(u)
+        if r is None:
+            return None
+        return detector(getattr(r, "text", "") or "") == tipo
+
+    def control():
+        if baseline is None:
+            return None
+        r = baseline()
+        if r is None:
+            return None
+        return detector(getattr(r, "text", "") or "") == tipo
+
+    p_hits = p_att = err = 0
+    for _ in range(max(1, reps)):
+        got = probe(url)
+        if got is None:
+            err += 1
+            continue
+        p_att += 1
+        p_hits += bool(got)
+
+    c_hits = c_att = 0
+    for _ in range(max(1, reps)):
+        got = control()
+        if got is None:
+            break
+        c_att += 1
+        c_hits += bool(got)
+
+    return verify.judge(p_hits, p_att, c_hits, c_att, errors=err)
+
+
+# ---------------------------------------------------------------
+# WAF y CORS
+# ---------------------------------------------------------------
+def verify_block(fetch_url: Callable[[str], object], url_payload: str,
+                 url_benigna: str, reps: int = 3) -> verify.Verdict:
+    """Corrobora que el bloqueo es POR EL PAYLOAD.
+
+    Control: la misma URL con un valor inofensivo. Si tambien la
+    bloquea, el filtro rechaza cualquier peticion con parametros y no
+    se ha detectado nada sobre el payload.
+    """
+    def probe(u):
+        r = fetch_url(u)
+        if r is None:
+            return None
+        return _status(r) in _STATUS_BLOQUEO
+
+    return verify.corroborate(probe, url_payload, control=url_benigna,
+                              reps=reps)
+
+
+def _mismo_host(acao: str, origin: str) -> bool:
+    from urllib.parse import urlparse
+    try:
+        a = urlparse((acao or "").strip()).hostname
+        o = urlparse((origin or "").strip()).hostname
+    except ValueError:
+        return False
+    return bool(a and o and a.lower() == o.lower())
+
+
+def verify_cors_reflection(fetch_origin: Callable[[str], object],
+                           reps: int = 3) -> verify.Verdict:
+    """Corrobora que el servidor refleja CUALQUIER Origin.
+
+    Cada repeticion usa un origen ALEATORIO distinto: reflejar uno
+    puede ser una lista blanca que coincide; reflejar tres inventados
+    seguidos, no. Control: comprobar si el ACAO devuelto coincide con
+    un origen que NUNCA se envio — si coincide, la comparacion esta
+    rota.
+    """
+    def _origen():
+        return ("https://" + "".join(random.choice(string.ascii_lowercase)
+                                     for _ in range(12)) + ".example.net")
+
+    p_hits = p_att = err = 0
+    c_hits = c_att = 0
+    for _ in range(max(1, reps)):
+        enviado = _origen()
+        jamas = _origen()
+        r = fetch_origin(enviado)
+        if r is None:
+            err += 1
+            continue
+        acao = _headers_of(r).get("access-control-allow-origin", "")
+        p_att += 1
+        p_hits += bool(_mismo_host(acao, enviado))
+        c_att += 1
+        c_hits += bool(_mismo_host(acao, jamas))
+    return verify.judge(p_hits, p_att, c_hits, c_att, errors=err)
+
+
+def verify_cors_wildcard(fetch_origin: Callable[[str], object],
+                         reps: int = 3) -> verify.Verdict:
+    """Corrobora el wildcard '*' junto con credentials.
+
+    Es un hecho de cabeceras: no hay control negativo posible, solo
+    reproducibilidad. El veredicto deja constancia de que la prueba
+    fue parcial.
+    """
+    def probe():
+        r = fetch_origin("https://evil.example.com")
+        if r is None:
+            return None
+        H = _headers_of(r)
+        return (H.get("access-control-allow-origin", "").strip() == "*"
+                and H.get("access-control-allow-credentials", ""
+                          ).strip().lower() == "true")
+
+    hits, att, err = 0, 0, 0
+    for _ in range(max(1, reps)):
+        got = probe()
+        if got is None:
+            err += 1
+            continue
+        att += 1
+        hits += bool(got)
+    return verify.judge(hits, att, 0, 0, errors=err)
+
+
+# ---------------------------------------------------------------
+# Paneles y banner
+# ---------------------------------------------------------------
+def verify_panel(fetch_path: Callable[[str], object], ruta: str,
+                 not_found_body: str, reps: int = 3) -> verify.Verdict:
+    """Corrobora que una ruta sirve un panel de acceso.
+
+    Control: la pagina de "no encontrado" del propio servidor. Si esa
+    tambien parece un panel —basta un formulario de login en la
+    cabecera del sitio, que es lo normal en una tienda— entonces
+    cualquier ruta lo pareceria.
+    """
+    from attacks.discovery import looks_like_admin_panel
+
+    def probe(valor):
+        if valor == "__control__":
+            return (looks_like_admin_panel(not_found_body)
+                    if not_found_body else None)
+        r = fetch_path(valor)
+        if r is None:
+            return None
+        return looks_like_admin_panel(getattr(r, "text", "") or "")
+
+    return verify.corroborate(probe, ruta, control="__control__", reps=reps)
+
+
+def verify_banner(fetch_root: Callable[[], object], banner: str,
+                  reps: int = 2) -> verify.Verdict:
+    """Corrobora que el banner es ESTABLE.
+
+    No prueba la vulnerabilidad: desde fuera no se puede, porque el
+    backport deja el numero de version viejo. Solo asegura que la
+    inferencia descansa en un dato que se repite.
+    """
+    def probe(esperado):
+        r = fetch_root()
+        if r is None:
+            return None
+        return _headers_of(r).get("server", "") == esperado
+
+    hits, att, err = 0, 0, 0
+    for _ in range(max(1, reps)):
+        got = probe(banner)
+        if got is None:
+            err += 1
+            continue
+        att += 1
+        hits += bool(got)
+    return verify.judge(hits, att, 0, 0, errors=err)
+
+
+# ---------------------------------------------------------------
+# Despachador
+# ---------------------------------------------------------------
+def verify_checks(checks: Sequence[Dict], probes: ReconProbes,
+                  reps: int = 3, progress=None) -> Dict[str, int]:
+    """Corrobora cada afirmacion del informe segun su tipo.
+
+    Muta cada entrada anadiendo `verdict`. Un tipo sin procedimiento
+    de corroboracion queda INCONCLUSIVE, que NO es reportable: antes
+    que inventar una prueba, se deja constancia de que no se probo.
+    """
+    def _say(msg):
+        if progress:
+            try:
+                progress(msg)
+            except Exception:
+                pass
+
+    veredictos: List[verify.Verdict] = []
+    for c in checks:
+        kind = c.get("kind", "")
+        datos = c.get("probe") or {}
+        v = verify.judge(0, 0, 0, 0)
+
+        if kind == "header-missing" and probes.fetch_root:
+            v = verify_header_absence(probes.fetch_root,
+                                      str(datos.get("header", "")), reps)
+        elif kind == "method" and probes.send_method:
+            metodo = str(datos.get("method", ""))
+            v = (verify_trace(probes.send_method, reps) if metodo == "TRACE"
+                 else verify_method(probes.send_method, metodo, reps))
+        elif kind == "leak" and probes.fetch_url:
+            v = verify_leak_with_baseline(
+                probes.fetch_url, str(datos.get("url", "")),
+                datos.get("detector"), str(datos.get("type", "")),
+                baseline=probes.fetch_root, reps=reps)
+        elif kind == "waf-block" and probes.fetch_url:
+            v = verify_block(probes.fetch_url,
+                             str(datos.get("url", "")),
+                             str(datos.get("control_url", "")), reps)
+        elif kind == "cors" and probes.fetch_origin:
+            v = verify_cors_reflection(probes.fetch_origin, reps)
+        elif kind == "cors-wildcard" and probes.fetch_origin:
+            v = verify_cors_wildcard(probes.fetch_origin, reps)
+        elif kind == "panel" and probes.fetch_path:
+            v = verify_panel(probes.fetch_path, str(datos.get("path", "")),
+                             probes.not_found_body, reps)
+        elif kind == "cookie" and probes.fetch_root:
+            v = verify_cookie_flag(probes.fetch_root,
+                                   str(datos.get("cookie", "")),
+                                   str(datos.get("flag", "")), reps)
+        elif kind == "banner" and probes.fetch_root:
+            v = verify_banner(probes.fetch_root,
+                              str(datos.get("banner", "")), reps)
+
+        c["verdict"] = v.to_dict()
+        veredictos.append(v)
+        _say(f"  {v.status}: {c.get('title', kind)}")
+
+    return verify.summarize(veredictos)

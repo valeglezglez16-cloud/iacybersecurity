@@ -40,6 +40,14 @@ try:
 except ImportError:
     _HAS_BS4 = False
 
+try:                                                  # pragma: no cover
+    # Al reintentar sin validar el certificado, urllib3 avisa en cada
+    # peticion. El aviso ya esta recogido en `ReconReport.tls_verify_error`.
+    import urllib3
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+except Exception:                                     # pragma: no cover
+    pass
+
 
 # Cabeceras de seguridad y su peso en el score (0-100)
 _SEC_HEADERS = {
@@ -168,6 +176,14 @@ class ReconReport:
     # Vacio cuando el objetivo es una IP o el laboratorio local: ahi no
     # hay zona DNS que auditar. Ver attacks/domain_recon.py.
     domain: Dict[str, Any] = field(default_factory=dict)
+    # Cada afirmacion del informe con su veredicto de corroboracion.
+    # `findings` solo contiene las que lo superaron; aqui estan todas,
+    # incluidas las refutadas y las que no se pudieron medir, con el
+    # motivo. Ver attacks/recon_verify.py.
+    checks: List[Dict[str, Any]] = field(default_factory=list)
+    # Error de validacion TLS del objetivo, si lo hubo. No aborta el
+    # recon: se reintenta sin verificar y queda anotado.
+    tls_verify_error: str = ""
 
     def to_dict(self) -> dict:
         from dataclasses import asdict
@@ -175,13 +191,47 @@ class ReconReport:
 
 
 def _session(timeout: float) -> requests.Session:
+    """Sesion HTTP del recon.
+
+    Dos ajustes que existen por los falsos positivos que provocaban:
+
+    · UA de navegador. Con un User-Agent delator, cualquier WAF
+      responde 403 a todo y el recon acaba auditando la PAGINA DE
+      BLOQUEO: sin CSP, sin HSTS, sin X-Frame-Options, tres hallazgos
+      falsos de una sentada. No es evasion — la auditoria es
+      autorizada —, es no medir la pagina equivocada.
+    · 10 redirecciones. Un sitio real encadena http -> https -> www ->
+      idioma; con el limite en 3 saltaba `TooManyRedirects` y el
+      informe declaraba el objetivo inalcanzable.
+    """
     s = requests.Session()
     s.headers.update({
-        "User-Agent": "Mozilla/5.0 (CyberSec-CMS-Lab Recon; Educational)",
-        "Accept": "*/*",
+        "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                       "AppleWebKit/537.36 (KHTML, like Gecko) "
+                       "Chrome/124.0.0.0 Safari/537.36"),
+        "Accept": ("text/html,application/xhtml+xml,application/xml;q=0.9,"
+                   "*/*;q=0.8"),
+        "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
     })
-    s.max_redirects = 3
+    s.max_redirects = 10
     return s
+
+
+# Afirmaciones que se corroboran pero NO son hallazgos: sostienen otra
+# parte del informe (el banner sostiene la lista de CVEs inferidos).
+_INFORMATIVOS = frozenset({"banner"})
+
+
+def _check(kind: str, title: str, severity: str = "MEDIUM",
+           detail: str = "", evidence: str = "", **probe) -> Dict[str, Any]:
+    """Una AFIRMACION del informe, pendiente de corroborar.
+
+    Nada de esto llega a `findings` hasta que pasa por
+    `recon_verify.verify_checks`. El `probe` lleva lo que la
+    corroboracion necesita para volver a lanzarla.
+    """
+    return {"kind": kind, "title": title, "severity": severity,
+            "detail": detail, "evidence": evidence, "probe": probe}
 
 
 def _detect_technology(headers: dict, body: str) -> List[str]:
@@ -392,11 +442,27 @@ def run_recon(base_url: str, timeout: float = 5.0,
             except Exception:
                 pass
 
+    # Afirmaciones pendientes de corroborar (ver `_check`).
+    checks: List[Dict[str, Any]] = []
+
     # ---- 1. Root: alive, fingerprint, headers ----
     _say("conectando al target...")
+
+    def _get_root():
+        return sess.get(base + "/", timeout=timeout, allow_redirects=True)
+
     try:
         t0 = time.time()
-        r = sess.get(base + "/", timeout=timeout, allow_redirects=True)
+        try:
+            r = _get_root()
+        except requests.exceptions.SSLError as e:
+            # Un certificado que no valida es justo lo que hay que
+            # auditar: rendirse aqui deja sin informe al sitio que mas
+            # lo necesita. Se reintenta sin verificar y queda anotado.
+            rep.tls_verify_error = str(e)[:200]
+            _say("el certificado no valida: se continua sin verificarlo")
+            sess.verify = False
+            r = _get_root()
         rep.latency_ms = int((time.time() - t0) * 1000)
         rep.alive = True
     except requests.RequestException as e:
@@ -413,11 +479,25 @@ def run_recon(base_url: str, timeout: float = 5.0,
     rep.server = H.get("server", "")
     rep.powered_by = H.get("x-powered-by", "")
     rep.technology = _detect_technology(r.headers, body)
+    # CVEs por version del banner. NO son hallazgos: son HIPOTESIS.
+    # Casi ningun sistema operativo cambia el numero de version al
+    # aplicar un parche —Red Hat y Debian hacen backport y el banner
+    # sigue diciendo 2.4.49—, asi que desde fuera es imposible saber si
+    # ese Apache esta o no parcheado. Reportarlos como vulnerabilidades
+    # confirmadas era el primer falso positivo del informe. Se listan
+    # aparte, etiquetados, y solo si el banner se repite.
     rep.known_cves = match_cves(rep.server, rep.powered_by)
     for c in rep.known_cves:
-        rep.findings.append(
-            f"{c['software']} {c['version']} -> {c['cve']} "
-            f"({c['severity']}, CVSS {c['cvss']}): {c['title']}")
+        c["estado"] = "inferido-por-banner"
+        c["nota"] = ("Deducido de la version anunciada. El backport de "
+                     "parches no cambia el banner: hay que comprobarlo "
+                     "contra el paquete instalado antes de afirmarlo.")
+    if rep.known_cves and rep.server:
+        checks.append(_check(
+            "banner", f"Banner estable: {rep.server}", "LOW",
+            detail="Solo confirma que la version anunciada se repite; "
+                   "no confirma ningun CVE.",
+            banner=rep.server))
     if _HAS_BS4:
         try:
             soup = BeautifulSoup(body, "html.parser")
@@ -435,12 +515,20 @@ def run_recon(base_url: str, timeout: float = 5.0,
         if present:
             score += weight
     rep.security_score = score
-    if not H.get("strict-transport-security") and rep.scheme == "https":
-        rep.findings.append("Sin HSTS en sitio HTTPS")
-    if not H.get("content-security-policy"):
-        rep.findings.append("Sin Content-Security-Policy")
-    if not H.get("x-frame-options"):
-        rep.findings.append("Sin X-Frame-Options (clickjacking)")
+    # La ausencia de una cabecera solo se afirma sobre la PAGINA REAL.
+    # Si la raiz devolvio una redireccion o un bloqueo, lo que se estaria
+    # auditando es la pagina de otro. La corroboracion lo comprueba.
+    faltantes = [
+        ("strict-transport-security", "Sin HSTS en sitio HTTPS", "MEDIUM"),
+        ("content-security-policy", "Sin Content-Security-Policy", "MEDIUM"),
+        ("x-frame-options", "Sin X-Frame-Options (clickjacking)", "LOW"),
+    ]
+    for hk, titulo, sev in faltantes:
+        if hk in H:
+            continue
+        if hk == "strict-transport-security" and rep.scheme != "https":
+            continue
+        checks.append(_check("header-missing", titulo, sev, header=hk))
 
     # ---- 3. Cookies inseguras ----
     for c in sess.cookies:
@@ -454,23 +542,41 @@ def run_recon(base_url: str, timeout: float = 5.0,
         }
         rep.cookies.append(flags)
         if not flags["httponly"]:
-            rep.findings.append(f"Cookie '{c.name}' sin HttpOnly")
+            checks.append(_check(
+                "cookie", f"Cookie '{c.name}' sin HttpOnly", "MEDIUM",
+                cookie=c.name, flag="httponly"))
         if rep.scheme == "https" and not flags["secure"]:
-            rep.findings.append(f"Cookie '{c.name}' sin Secure")
+            checks.append(_check(
+                "cookie", f"Cookie '{c.name}' sin Secure", "MEDIUM",
+                cookie=c.name, flag="secure"))
 
     # ---- 4. Metodos HTTP ----
+    # El `Allow` se LEE, pero no se cree. En una respuesta 405 ese
+    # encabezado lista justo los metodos que el servidor esta
+    # rechazando, y Apache e IIS lo anuncian de serie: cuatro hallazgos
+    # falsos por objetivo. La OWASP WSTG es explicita — hay que probar
+    # el metodo. Aqui solo se apunta el candidato; quien decide es la
+    # corroboracion, que lo lanza de verdad.
     _say("enumerando metodos HTTP...")
+    candidatos = set()
     try:
         opt = sess.options(base + "/", timeout=timeout)
         allow = opt.headers.get("Allow", "") or opt.headers.get("allow", "")
         methods = [m.strip().upper() for m in allow.split(",") if m.strip()]
         rep.http_methods = methods
-        for dm in ("PUT", "DELETE", "TRACE", "CONNECT", "PATCH"):
-            if dm in methods:
-                rep.dangerous_methods.append(dm)
-                rep.findings.append(f"Metodo peligroso habilitado: {dm}")
+        candidatos = {m for m in methods
+                      if m in ("PUT", "DELETE", "TRACE", "CONNECT", "PATCH")}
     except requests.RequestException:
         pass
+    # TRACE se prueba siempre: es barato y su eco es la unica prueba
+    # de que esta habilitado de verdad.
+    candidatos.add("TRACE")
+    for dm in sorted(candidatos):
+        checks.append(_check(
+            "method", f"Metodo peligroso habilitado: {dm}",
+            "HIGH" if dm in ("PUT", "DELETE") else "MEDIUM",
+            detail="Comprobado lanzando el metodo, no leido del Allow.",
+            method=dm))
 
     # ---- 5. TLS ----
     if rep.scheme == "https" and p.hostname:
@@ -550,7 +656,14 @@ def run_recon(base_url: str, timeout: float = 5.0,
                 cuerpo = getattr(resp, "text", "") or ""
                 if (v.state == discovery.PROTECTED
                         or discovery.looks_like_admin_panel(cuerpo)):
-                    rep.admin_panels.append(entrada["path"])
+                    # Candidato, no hallazgo: basta un formulario de
+                    # login en la cabecera del sitio para que, con
+                    # catch-all, TODA ruta "parezca" un panel. La
+                    # corroboracion lo contrasta con la pagina de
+                    # 'no encontrado' del propio servidor.
+                    checks.append(_check(
+                        "panel", f"Panel de acceso en {entrada['path']}",
+                        "LOW", path=raw))
         rep.paths_found.sort(key=lambda x: x["path"])
         rep.unconfirmed.sort(key=lambda x: x["path"])
 
@@ -579,41 +692,135 @@ def run_recon(base_url: str, timeout: float = 5.0,
         uniq.append(lk)
     rep.info_leaks = uniq
 
-    # ---- 8b. Corroborar los hallazgos antes de afirmarlos ----
-    # Una sola peticion no basta para poner "EXPOSICION CRITICA" en un
-    # informe. Se relanza cada hallazgo y, en las exposiciones, se manda
-    # ademas un control: una ruta ALEATORIA a la que se aplica el MISMO
-    # criterio. Si el cuerpo de una ruta inventada tambien pasa la firma
-    # del artefacto, el servidor devuelve ese contenido para todo.
-    if verify_findings and (rep.sensitive_exposed or rep.info_leaks):
-        _say(f"verificando {len(rep.sensitive_exposed)} exposicion(es) y "
-             f"{len(rep.info_leaks)} fuga(s)...")
+    # ---- 9. WAF (cabeceras + pagina de bloqueo, NUNCA el HTML) ----
+    _say("detectando WAF...")
+    # solo pares "header:valor" (sin body) para evitar falsos positivos
+    # por CDN links o substrings cortos en el HTML
+    hdr_blob = _header_blob(r.headers)
+    block_blob = ""
+    url_payload = (base + "/?q=<script>alert(1)</script>"
+                          "%27%20OR%201=1--")
+    url_benigna = base + "/?q=hola"
+    try:
+        mal = sess.get(url_payload, timeout=timeout)
+        hdr_blob += " " + _header_blob(mal.headers)
+        if mal.status_code in (403, 406, 419, 429):
+            block_blob = mal.text[:1200].lower()
+            # Que responda 403 al payload no prueba que sea POR el
+            # payload: hay filtros que rechazan cualquier peticion con
+            # parametros. El control es la misma URL con un valor
+            # inofensivo.
+            checks.append(_check(
+                "waf-block",
+                f"Posible WAF: bloqueo HTTP {mal.status_code} ante payload",
+                "LOW", url=url_payload, control_url=url_benigna))
+    except requests.RequestException:
+        pass
 
-        def _fetch_path(path):
-            try:
-                return sess.get(f"{base}/{path}", timeout=timeout,
+    # El WAF por cabecera es un hecho del fingerprint, no una
+    # vulnerabilidad: se guarda en su campo y no entra en hallazgos.
+    rep.waf = _waf_from_headers(hdr_blob) or _waf_from_block_page(block_blob)
+
+    # ---- 10. CORS mal configurado ----
+    _say("probando CORS...")
+
+    def _fetch_origin(origen):
+        try:
+            return sess.get(base + "/", timeout=timeout,
+                            headers={"Origin": origen})
+        except requests.RequestException:
+            return None
+
+    probe_origin = "https://evil.example.com"
+    cr = _fetch_origin(probe_origin)
+    if cr is not None:
+        acao = cr.headers.get("Access-Control-Allow-Origin", "")
+        acac = cr.headers.get("Access-Control-Allow-Credentials", "")
+        rep.cors = {"allow_origin": acao, "allow_credentials": acac}
+        veredicto_cors = _cors_verdict(acao, acac, probe_origin)
+        rep.cors["verdict"] = veredicto_cors
+        if veredicto_cors == "wildcard-credentials":
+            checks.append(_check(
+                "cors-wildcard", "CORS critico: wildcard '*' con credentials",
+                "HIGH"))
+        elif veredicto_cors == "reflects-origin":
+            checks.append(_check(
+                "cors", "CORS critico: refleja Origin arbitrario", "HIGH",
+                detail="Comprobado con varios origenes aleatorios: una "
+                       "lista blanca que coincide una vez no coincide "
+                       "tres."))
+
+    # ---- 11. Corroborar TODO antes de afirmar nada ----
+    # Hasta aqui nada se ha dado por cierto. Cada afirmacion se relanza
+    # con el control negativo que le corresponde; lo que no se pueda
+    # medir queda INCONCLUSIVE, que no es reportable. Antes, lo que no
+    # se verificaba entraba al informe por defecto: de ahi salian los
+    # falsos positivos contra un dominio real.
+    def _fetch_root():
+        try:
+            return sess.get(base + "/", timeout=timeout,
+                            allow_redirects=True)
+        except requests.RequestException:
+            return None
+
+    def _fetch_path(path):
+        try:
+            return sess.get(f"{base}/{path}", timeout=timeout,
+                            allow_redirects=False)
+        except requests.RequestException:
+            return None
+
+    def _fetch_url(u):
+        try:
+            return sess.get(u, timeout=timeout)
+        except requests.RequestException:
+            return None
+
+    def _send_method(metodo, cabeceras=None):
+        try:
+            return sess.request(metodo, base + "/", timeout=timeout,
+                                headers=cabeceras or {},
                                 allow_redirects=False)
-            except requests.RequestException:
-                return None
+        except requests.RequestException:
+            return None
 
-        def _fetch_url(u):
+    veredictos: Dict[str, int] = {}
+    if verify_findings:
+        if rep.sensitive_exposed or rep.info_leaks:
+            _say(f"verificando {len(rep.sensitive_exposed)} exposicion(es) "
+                 f"y {len(rep.info_leaks)} fuga(s)...")
+            veredictos = recon_verify.verify_findings(
+                _fetch_path, _fetch_url,
+                rep.sensitive_exposed, rep.info_leaks,
+                _leak_in, reps=verify_reps, progress=_say,
+                baseline=_fetch_root)
+        if checks:
+            _say(f"corroborando {len(checks)} afirmacion(es) del informe...")
+            cuerpo_404 = ""
             try:
-                return sess.get(u, timeout=timeout)
-            except requests.RequestException:
-                return None
+                nf = _fetch_path(discovery._random_path())
+                cuerpo_404 = getattr(nf, "text", "") or ""
+            except Exception:
+                pass
+            probes = recon_verify.ReconProbes(
+                fetch_root=_fetch_root, fetch_url=_fetch_url,
+                fetch_path=_fetch_path, send_method=_send_method,
+                fetch_origin=_fetch_origin, not_found_body=cuerpo_404)
+            resumen = recon_verify.verify_checks(
+                checks, probes, reps=verify_reps, progress=_say)
+            for estado, n in resumen.items():
+                veredictos[estado] = veredictos.get(estado, 0) + n
+    rep.checks = checks
+    rep.verdicts = veredictos
+    descartados = veredictos.get(verify.REFUTED, 0)
+    if descartados:
+        _say(f"verificacion: {descartados} afirmacion(es) refutada(s)")
 
-        rep.verdicts = recon_verify.verify_findings(
-            _fetch_path, _fetch_url,
-            rep.sensitive_exposed, rep.info_leaks,
-            _leak_in, reps=verify_reps, progress=_say)
-
-        descartados = rep.verdicts.get(verify.REFUTED, 0)
-        if descartados:
-            _say(f"verificacion: {descartados} hallazgo(s) refutado(s)")
-
-    # Solo lo corroborado llega al listado de hallazgos. Los refutados NO
-    # se borran de sensitive_exposed/info_leaks: quedan con su veredicto
-    # para que se vea que se descartaron y por que.
+    # ---- 12. Hallazgos: SOLO lo corroborado ----
+    # Lo refutado y lo no medido no se borra: queda en `checks`,
+    # `sensitive_exposed` e `info_leaks` con su veredicto y su motivo.
+    # Un informe que esconde lo que descarto no deja comprobar si esta
+    # filtrando de mas.
     for item in recon_verify.reportable(rep.sensitive_exposed):
         raw = (item.get("path") or "").lstrip("/")
         rep.findings.append(
@@ -622,57 +829,30 @@ def run_recon(base_url: str, timeout: float = 5.0,
     for lk in recon_verify.reportable(rep.info_leaks):
         rep.findings.append(
             f"Fuga de informacion ({lk.get('type')}) en {lk.get('url')}")
+    for c in recon_verify.reportable(checks):
+        datos = c.get("probe") or {}
+        if c["kind"] in _INFORMATIVOS:
+            # No es un hallazgo: solo sostiene otra cosa del informe.
+            continue
+        rep.findings.append(c["title"])
+        if c["kind"] == "method" and datos.get("method"):
+            rep.dangerous_methods.append(str(datos["method"]))
+        elif c["kind"] == "panel" and datos.get("path"):
+            rep.admin_panels.append("/" + str(datos["path"]).lstrip("/"))
 
-    # ---- 9. WAF detection (headers + pagina de bloqueo, NUNCA el HTML) ----
-    _say("detectando WAF...")
-    # solo pares "header:valor" (sin body) para evitar falsos positivos
-    # por CDN links o substrings cortos en el HTML
-    hdr_blob = _header_blob(r.headers)
-    block_blob = ""
-    try:
-        mal = sess.get(base + "/?q=<script>alert(1)</script>"
-                       "%27%20OR%201=1--", timeout=timeout)
-        hdr_blob += " " + _header_blob(mal.headers)
-        if mal.status_code in (403, 406, 419, 429):
-            block_blob = mal.text[:1200].lower()
-            rep.findings.append(
-                f"Posible WAF: bloqueo HTTP {mal.status_code} ante payload")
-    except requests.RequestException:
-        pass
+    # Si el banner ni siquiera se repite, la inferencia de CVEs no se
+    # sostiene sobre nada y se retira entera.
+    banner_ok = any(c["kind"] == "banner"
+                    for c in recon_verify.reportable(checks))
+    if rep.known_cves and checks and not banner_ok:
+        rep.known_cves = []
 
-    rep.waf = _waf_from_headers(hdr_blob)
-    if rep.waf:
-        rep.findings.append(f"WAF detectado por cabecera: {rep.waf}")
-    else:
-        rep.waf = _waf_from_block_page(block_blob)
-        if rep.waf:
-            rep.findings.append("WAF detectado por pagina de bloqueo")
-
-    # ---- 10. CORS misconfig ----
-    _say("probando CORS...")
-    try:
-        probe_origin = "https://evil.example.com"
-        cr = sess.get(base + "/", timeout=timeout,
-                      headers={"Origin": probe_origin})
-        acao = cr.headers.get("Access-Control-Allow-Origin", "")
-        acac = cr.headers.get("Access-Control-Allow-Credentials", "")
-        rep.cors = {"allow_origin": acao, "allow_credentials": acac}
-        verdict = _cors_verdict(acao, acac, probe_origin)
-        rep.cors["verdict"] = verdict
-        if verdict == "wildcard-credentials":
-            rep.findings.append(
-                "CORS critico: wildcard '*' con credentials")
-        elif verdict == "reflects-origin":
-            rep.findings.append(
-                "CORS critico: refleja Origin arbitrario")
-    except requests.RequestException:
-        pass
-
-    # ---- 10b. Analisis de dominio (DNS, correo, subdominios, TLS) ----
+    # ---- 12b. Analisis de dominio (DNS, correo, subdominios, TLS) ----
     _domain_block(rep, base, timeout, deep, authorized, verify_findings,
                   verify_reps, domain_checks, _say)
 
-    # ---- 11. Score de exposicion (0 seguro .. 100 muy expuesto) ----
+    # ---- 13. Score de exposicion (0 seguro .. 100 muy expuesto) ----
+    # Cuenta SOLO lo corroborado, igual que el listado de hallazgos.
     rep.exposure_score = _exposure_score(
         sensitive=len(recon_verify.reportable(rep.sensitive_exposed)),
         leaks=len(recon_verify.reportable(rep.info_leaks)),
