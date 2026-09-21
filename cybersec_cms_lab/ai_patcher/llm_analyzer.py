@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import json
 import logging
+import os
 import re
 import textwrap
 import time
@@ -78,6 +79,56 @@ MODEL_PREFERENCE = (
     "llama-3.3-70b-versatile",    # si vuelven, se prefieren antes que nada
     "llama-3.1-8b-instant",
 )
+
+
+# ---------------------------------------------------------------
+# Presupuesto por minuto
+# ---------------------------------------------------------------
+# El plan gratuito de Groq limita TOKENS POR MINUTO (8000 en esta
+# cuenta), y cuenta tanto el prompt como los `max_tokens` que se
+# RESERVAN para la respuesta. Con ~1900 tokens por analisis eso son
+# unas cuatro peticiones por minuto.
+#
+# Medido antes de esto: los 12 vectores lanzados seguidos daban 3 con
+# analisis del modelo y 9 caidos al catalogo local. No fallaban por el
+# prompt ni por el modelo: fallaban por ir demasiado rapido. Y
+# reintentar no arregla ir demasiado rapido — solo lo reparte.
+#
+# Asi que se espera ANTES de pedir. Una corrida de 12 vectores pasa de
+# 156 s con 9 fallos a unos tres minutos sin ninguno: mas lenta y
+# correcta, que es el intercambio que interesa en una medicion.
+class _Pacer:
+    """Espacia las peticiones para no pasarse del limite por minuto."""
+
+    def __init__(self, tpm: int = 8000):
+        self.tpm = max(1000, int(tpm))
+        self._eventos: List = []          # [(momento, tokens)]
+
+    def _purgar(self, ahora: float) -> None:
+        self._eventos = [(t, c) for t, c in self._eventos
+                         if ahora - t < 60.0]
+
+    def esperar(self, coste: int) -> float:
+        """Duerme lo justo para que quepa `coste`. Devuelve la espera."""
+        ahora = time.time()
+        self._purgar(ahora)
+        usado = sum(c for _, c in self._eventos)
+        dormido = 0.0
+        if self._eventos and usado + coste > self.tpm:
+            # Esperar a que la peticion mas vieja salga de la ventana.
+            espera = 60.0 - (ahora - self._eventos[0][0]) + 0.5
+            if espera > 0:
+                log.info(f"limite por minuto: esperando {espera:.1f}s")
+                time.sleep(espera)
+                dormido = espera
+                ahora = time.time()
+                self._purgar(ahora)
+        self._eventos.append((ahora, coste))
+        return dormido
+
+
+# Ajustable con GROQ_TPM si la cuenta sube de plan.
+_PACER = _Pacer(int(os.environ.get("GROQ_TPM", "8000")))
 
 
 def elegir_modelo(disponibles, preferencia=MODEL_PREFERENCE):
@@ -215,7 +266,7 @@ class SecurityAnalysis:
 class LLMSecurityAnalyzer:
 
     def __init__(self, api_key: Optional[str] = None,
-                 timeout: float = 45.0, max_retries: int = 1):
+                 timeout: float = 45.0, max_retries: int = 3):
         # `None` = automatico: entorno y, si no, el `.env` del proyecto
         # (ver lab/config.py). Una cadena vacia significa "sin clave" a
         # proposito, y se respeta: es como los tests piden el fallback.
@@ -252,10 +303,49 @@ class LLMSecurityAnalyzer:
         # dos intentos antes de caer al catalogo de parches predefinidos.
         self.temperature = 0.2
         self.max_attempts = 2
+        # Groq RESERVA este numero del limite por minuto de la
+        # cuenta (8000 TPM en el plan gratuito): pedir 2000 se
+        # comia un cuarto del presupuesto en cada llamada, y
+        # aun asi se quedaba corto cuando el modelo repetia el
+        # bloque. Ahora solo tiene que devolver el fix.
+        #
+        # `max_retries=3` (y no 1) porque el plan gratuito devuelve 429
+        # con un "reintenta en 7 s": con un solo reintento inmediato se
+        # chocaba dos veces contra el mismo limite y el analisis caia al
+        # catalogo local. La SDK respeta la espera que indica Groq.
+        self.max_tokens = 1500
+        # El limite es de la CUENTA, asi que el espaciador se
+        # comparte entre instancias del proceso.
+        self.pacer = _PACER
+        self.modelos_disponibles: List[str] = []
+        self._modelos_agotados: set = set()
         # Ultimo parche aplicado: ruta del respaldo y detalle, para que
         # el dashboard los persista en la bitacora de auditoria.
         self.last_backup_path = ""
         self.last_patch_report: Dict[str, Any] = {}
+
+    def _bajar_de_modelo(self) -> bool:
+        """Pasa al siguiente modelo disponible de la preferencia.
+
+        Los planes gratuitos limitan tokens POR DIA ademas de por
+        minuto, y cada modelo tiene su propia cuota. Cuando el
+        preferido se agota —medido: 199 223 de 200 000 en una tarde—,
+        seguir insistiendo con el solo produce dossiers del catalogo
+        local. Bajar de modelo mantiene el analisis con IA, que es lo
+        que se estaba midiendo.
+
+        Devuelve False si ya no queda ninguno por probar.
+        """
+        candidatos = [m for m in MODEL_PREFERENCE
+                      if m in (self.modelos_disponibles or ())
+                      and m not in self._modelos_agotados
+                      and m != self.model]
+        if not candidatos:
+            return False
+        self._modelos_agotados.add(self.model)
+        anterior, self.model = self.model, candidatos[0]
+        log.warning(f"{anterior} sin cuota; se continua con {self.model}")
+        return True
 
     def health_check(self, timeout: float = 8.0) -> ApiHealth:
         """Comprueba de VERDAD que la API responde, y por que no.
@@ -324,6 +414,10 @@ class LLMSecurityAnalyzer:
         resto = [m for m in MODEL_PREFERENCE
                  if m in disponibles and m != elegido]
         self.fallback_model = resto[0] if resto else elegido
+        # Se guardan TODOS los disponibles: si el elegido agota su
+        # cuota diaria a mitad de una corrida, se baja al siguiente en
+        # vez de caer al catalogo local (ver `_bajar_de_modelo`).
+        self.modelos_disponibles = list(disponibles)
 
         detalle = ("" if elegido == anterior else
                    f"{anterior} no esta en esta cuenta; se usa {elegido}")
@@ -343,16 +437,35 @@ class LLMSecurityAnalyzer:
              "espanol y SOLO con JSON valido, sin texto antes ni despues."},
             {"role": "user", "content": prompt},
         ]
+        # Coste estimado: el prompt (4 chars ~ 1 token) mas lo que se
+        # RESERVA para la respuesta. Groq cuenta las dos cosas.
+        coste = len(prompt) // 4 + self.max_tokens + 120
+        self.pacer.esperar(coste)
+
         kwargs = dict(model=self.model, messages=messages,
-                      temperature=self.temperature, max_tokens=2000)
+                      temperature=self.temperature,
+                      max_tokens=self.max_tokens)
         try:
             resp = self.client.chat.completions.create(
                 response_format={"type": "json_object"}, **kwargs)
         except TypeError:
             resp = self.client.chat.completions.create(**kwargs)
         except Exception as e:
-            if "response_format" not in str(e):
+            # Dos formas del mismo problema: el proveedor no soporta el
+            # parametro, o su modo JSON estricto no consigue cerrar el
+            # documento (los modelos pequenos lo fallan y devuelven
+            # `json_validate_failed` con la generacion vacia). En ambos
+            # casos se repite SIN el modo estricto: para eso existe
+            # `_extract_json`, que recorta el objeto aunque venga
+            # envuelto en prosa.
+            fallo = str(e).lower()
+            reintentable = ("response_format" in fallo
+                            or "json_validate_failed" in fallo
+                            or "failed to validate json" in fallo
+                            or "failed to generate json" in fallo)
+            if not reintentable:
                 raise
+            self.pacer.esperar(coste)
             resp = self.client.chat.completions.create(**kwargs)
         return json.loads(_extract_json(resp.choices[0].message.content))
 
@@ -372,6 +485,16 @@ class LLMSecurityAnalyzer:
             except Exception as e:
                 log.warning(f"error en Groq "
                             f"(intento {attempt}/{self.max_attempts}): {e}")
+                # Cuota agotada: no es un fallo del prompt, es que
+                # este modelo ya no atiende hoy. Se baja al siguiente
+                # en vez de rendirse al catalogo local.
+                if (_status_de_error(e) == API_RATE_LIMIT
+                        and self._bajar_de_modelo()):
+                    try:
+                        data = self._call_model(prompt)
+                        break
+                    except Exception as e2:
+                        log.warning(f"el modelo de respaldo tampoco: {e2}")
 
         # Tras `max_attempts` sin JSON valido se recurre al catalogo de
         # parches predefinidos (RF-12). `source="fallback"` deja claro en
@@ -390,9 +513,11 @@ class LLMSecurityAnalyzer:
                                       cvss_for(key, attack_result.severity))),
             explanation=data.get("explanation", ""),
             impact=data.get("impact", ""),
-            vulnerable_code=data.get("vulnerable_code",
-                                     getattr(attack_result,
-                                             "vulnerable_code", "")),
+            # El bloque vulnerable NO se le pide al modelo: se lo
+            # mandamos nosotros y repetirlo solo gastaba respuesta (y
+            # la truncaba). Se toma de la misma fuente que el prompt.
+            vulnerable_code=(data.get("vulnerable_code")
+                             or self._bloque_vulnerable(attack_result)),
             fixed_code=data.get("fixed_code", ""),
             mitigation_steps=data.get("mitigation_steps", []),
             owasp_category=data.get("owasp_category",
@@ -405,18 +530,46 @@ class LLMSecurityAnalyzer:
             timestamp=datetime.now().isoformat(),
         )
 
+    def _bloque_vulnerable(self, attack_result) -> str:
+        """El BLOQUE a corregir, no el archivo entero.
+
+        Mandar las 680 lineas del target costaba unos 8000 tokens por
+        peticion —el limite por minuto entero de una cuenta gratuita de
+        Groq— y ademas empujaba al modelo a devolver el archivo
+        completo, que no cabe en la respuesta: el JSON se cortaba a
+        medias y el analisis caia al catalogo local sin que nadie
+        supiera por que.
+
+        El parcheador nunca necesito el archivo: `apply_patch`
+        sustituye un bloque por otro. Asi que se manda el bloque.
+        """
+        bloque = (getattr(attack_result, "vulnerable_code", "") or "").strip()
+        if bloque:
+            return bloque
+        # Si el ataque no lo trajo, el catalogo sabe cual es para ese
+        # vector y ese target.
+        try:
+            from lab.catalog import patch_for, target_kind_from_file
+            clave = getattr(attack_result, "key", "") or ""
+            destino = target_kind_from_file(
+                getattr(attack_result, "target_file", "") or "")
+            patron, _ = patch_for(clave, destino)
+            return (patron or "").strip()
+        except Exception:
+            return ""
+
     def _build_analysis_prompt(self, attack_result) -> str:
-        file_context = ""
+        bloque = self._bloque_vulnerable(attack_result)
         tf = getattr(attack_result, "target_file", None)
-        if tf:
-            try:
-                with open(tf, "r", encoding="utf-8") as f:
-                    file_context = (
-                        f"\n**CODIGO FUENTE COMPLETO ({tf}):**\n"
-                        f"```python\n{f.read()}\n```\n"
-                    )
-            except Exception as e:
-                file_context = f"\n(No se pudo leer {tf}: {e})\n"
+        if bloque:
+            file_context = (
+                f"\n**BLOQUE VULNERABLE** (de {tf or 'el objetivo'}; es lo "
+                f"UNICO que hay que corregir):\n"
+                f"```python\n{bloque}\n```\n")
+        else:
+            file_context = ("\n(No se dispone del bloque vulnerable: "
+                            "deduce la correccion del payload y la "
+                            "evidencia.)\n")
 
         return f"""Analiza la siguiente vulnerabilidad y responde SOLO con JSON.
 
@@ -431,10 +584,12 @@ class LLMSecurityAnalyzer:
 **INSTRUCCIONES:**
 1. Identifica la vulnerabilidad (OWASP Top 10) y CWE.
 2. Calcula CVSS 0-10.
-3. Extrae EXACTAMENTE las lineas vulnerables del archivo (subcadena
-   exacta, preservando indentacion y saltos de linea).
-4. Genera el codigo Python corregido completo y compilable.
-5. Lista pasos de mitigacion.
+3. En "fixed_code" devuelve SOLO el bloque de arriba ya corregido,
+   con la misma firma de funcion y la misma indentacion. NO devuelvas
+   el archivo completo, ni los imports del modulo, ni repitas el
+   bloque vulnerable: ya lo tenemos.
+4. Lista pasos de mitigacion (maximo cinco, una linea cada uno).
+5. Se breve: explicacion e impacto en tres frases como mucho.
 
 **JSON:**
 {{
@@ -445,7 +600,6 @@ class LLMSecurityAnalyzer:
     "owasp_category": "A03:2021 - Injection",
     "explanation": "...",
     "impact": "...",
-    "vulnerable_code": "...",
     "fixed_code": "...",
     "mitigation_steps": ["...", "..."],
     "references": ["https://..."]
