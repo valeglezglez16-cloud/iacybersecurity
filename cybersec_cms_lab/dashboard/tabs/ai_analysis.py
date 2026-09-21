@@ -5,6 +5,7 @@ from pathlib import Path
 import streamlit as st
 
 from ai_patcher.llm_analyzer import LLMSecurityAnalyzer
+from dashboard import cache as C
 from dashboard.components import (
     cvss_dial,
     diff_view,
@@ -23,6 +24,19 @@ def render(ss):
         "codigo corregido y mitigaciones."),
         unsafe_allow_html=True)
 
+    # Quien va a pulsar "Analizar" merece saber ANTES si el dossier lo
+    # va a escribir el modelo o el catalogo local. Es la comprobacion
+    # real, la misma del LED de la barra lateral.
+    salud = C.api_health(ss.api_key)
+    if salud["ok"]:
+        st.caption(f"API conectada · {salud['model']} · "
+                   f"{salud['latency_ms']} ms · clave {salud['key_hint']}")
+    else:
+        st.warning(
+            f"Sin API: los dossiers saldran del catalogo local del "
+            f"laboratorio ({salud['mensaje']}). El analisis sigue "
+            f"funcionando, pero el texto no lo escribe el modelo.")
+
     if not ss.attack_results:
         st.info("Primero ejecuta ataques en la pestana **Ataques**.")
         return
@@ -39,8 +53,18 @@ def render(ss):
                         analyses.append(analyzer.analyze_vulnerability(r))
                 ss.analyses = analyses
                 sources = {a.source for a in analyses}
-                st.success(f"{len(analyses)} dossiers generados "
-                           f"({', '.join(sources)})")
+                if analyses and sources == {"fallback"} and salud["ok"]:
+                    # La API contestaba al conectar pero no sirvio ni un
+                    # dossier: decirlo, en vez de dejar al usuario
+                    # creyendo que el texto lo escribio el modelo.
+                    detalle = (f": {analyzer.last_error}"
+                               if analyzer.last_error else ".")
+                    st.warning(f"{len(analyses)} dossiers, todos del "
+                               f"catalogo local: la API no devolvio un "
+                               f"analisis utilizable{detalle}")
+                else:
+                    st.success(f"{len(analyses)} dossiers generados "
+                               f"({', '.join(sources)})")
                 st.rerun()
     with c2:
         if st.button("Generar reporte HTML", use_container_width=True):

@@ -341,6 +341,46 @@ def run_bandit():
         print(f"  {marker}\n")
 
 
+def load_env_file():
+    """Carga `.env` en el entorno de ESTE proceso.
+
+    Los hijos heredan el entorno (ver `spawn`), asi que con esto el
+    dashboard arranca con la clave ya puesta y la API se conecta sola.
+    Antes nadie llamaba a `load_dotenv()` y habia que pegar la clave en
+    la barra lateral en cada arranque.
+    """
+    try:
+        sys.path.insert(0, str(BASE_DIR))
+        from lab import config
+        config.load_env()
+        return config.summary()
+    except Exception:
+        return {}
+
+
+def api_status(timeout: float = 8.0) -> dict:
+    """Comprueba la API de verdad (red, clave y modelo)."""
+    try:
+        sys.path.insert(0, str(BASE_DIR))
+        from ai_patcher.llm_analyzer import LLMSecurityAnalyzer
+        return LLMSecurityAnalyzer().health_check(timeout=timeout).to_dict()
+    except Exception as e:
+        return {"ok": False, "status": "ERROR", "mensaje": str(e)[:120],
+                "model": "", "latency_ms": 0, "key_hint": ""}
+
+
+def print_api_status(salud: dict):
+    """Una linea con el estado real de la API."""
+    if salud.get("ok"):
+        print(f"  {OK}[ online  ]{E}  {TXT}{'API Groq':<14}{E}"
+              f"{INFO}{salud.get('model', '')}{E} "
+              f"{DIM}{salud.get('latency_ms', 0)} ms · "
+              f"clave {salud.get('key_hint', '')}{E}")
+    else:
+        print(f"  {DIM}[ offline ]{E}  {TXT}{'API Groq':<14}{E}"
+              f"{DIM}{salud.get('mensaje', '')}{E}")
+
+
 def check_status():
     print(f"  {BOLD}{TXT}Estado de servicios{E}")
     print()
@@ -357,6 +397,9 @@ def check_status():
         else:
             print(f"  {DIM}[ offline ]{E}  {TXT}{lbl:<14}{E}"
                   f"{DIM}{url}{E}")
+    # La API se comprueba igual que un puerto: preguntandole, no
+    # suponiendo que esta ahi porque hay una clave escrita.
+    print_api_status(api_status())
     print()
     try:
         sys.path.insert(0, str(BASE_DIR))
@@ -422,15 +465,21 @@ def self_test():
         _row("fail", "imports", str(e))
         ok = False
 
-    try:
-        import groq  # noqa
-        if os.environ.get("GROQ_API_KEY"):
-            _row("ok", "Groq + API key")
-        else:
-            _row("warn", "Groq",
-                 "instalado, sin GROQ_API_KEY (fallback local)")
-    except ImportError:
-        _row("warn", "Groq", "no instalado (fallback local)")
+    # Estado REAL de la API: que exista la clave no significa que
+    # funcione. Una revocada, una cuenta sin el modelo o la red caida
+    # dan el mismo "hay clave" y un analisis que sale del catalogo
+    # local sin decir por que.
+    salud = api_status(timeout=6.0)
+    if salud.get("ok"):
+        _row("ok", "API Groq",
+             f"{salud.get('model', '')} · {salud.get('latency_ms', 0)} ms")
+    elif salud.get("status") in ("NO_KEY", "SDK_MISSING"):
+        _row("warn", "API Groq", salud.get("mensaje", ""))
+    else:
+        # Hay clave pero NO funciona: eso si es un problema que hay que
+        # ver, no una nota al pie.
+        _row("fail", "API Groq", salud.get("mensaje", ""))
+        ok = False
 
     print()
     if ok:
@@ -505,6 +554,22 @@ def launch_all(kirby=True, browser=True):
         print(f"    {OK}>{E}  {TXT}{lbl:<14}{E} "
               f"{INFO}{url:<26}{E}  {DIM}{desc}{E}")
     print()
+    # Estado de la API antes de abrir el tablero: si la clave no sirve,
+    # mejor saberlo aqui que a mitad de un analisis.
+    salud = api_status(timeout=6.0)
+    if salud.get("ok"):
+        print(f"    {OK}>{E}  {TXT}{'API Groq':<14}{E} "
+              f"{INFO}{salud.get('model', ''):<26}{E}  "
+              f"{DIM}conectada · {salud.get('latency_ms', 0)} ms · "
+              f"clave {salud.get('key_hint', '')}{E}")
+    else:
+        print(f"    {DIM}>{E}  {TXT}{'API Groq':<14}{E} "
+              f"{DIM}{salud.get('mensaje', '')}{E}")
+        if salud.get("status") == "NO_KEY":
+            print(f"       {DIM}para conectarla: pon GROQ_API_KEY en "
+                  f".env (o pegala en el tablero y pulsa "
+                  f"'Guardar en .env'){E}")
+    print()
     print(f"    {DIM}credenciales lab:{E} {TXT}admin/admin123{E}  "
           f"{TXT}user/password123{E}")
     print(f"    {DIM}Ctrl+C apaga todo{E}")
@@ -535,6 +600,11 @@ def main():
     p.add_argument("--bandit", action="store_true",
                    help="ejecuta Bandit (SAST estatico) sobre cms y kirby")
     a = p.parse_args()
+
+    # Lo primero: la configuracion. `.env` entra al entorno de este
+    # proceso y de ahi lo heredan CMS, Kirby y dashboard, asi que la
+    # API queda conectada sin que nadie escriba nada.
+    load_env_file()
 
     banner()
 

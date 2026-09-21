@@ -4,25 +4,129 @@ from __future__ import annotations
 import ast
 import json
 import logging
-import os
 import re
 import textwrap
+import time
 import traceback
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from lab import config
 from lab.catalog import CATALOG, DEFAULT_CVSS, Vulnerability, cvss_for
 
 log = logging.getLogger("cybersec.analyzer")
 
-# Formato Groq: gsk_ + 50+ chars alfanumericos
-GROQ_API_KEY_RE = re.compile(r"^gsk_[A-Za-z0-9]{40,}$")
+# Formato Groq: gsk_ + 40+ chars alfanumericos. El criterio vive en
+# `lab/config.py` y aqui solo se reexporta: duplicarlo es como el
+# fuzzer se quedo con la version vieja de un criterio ya endurecido.
+GROQ_API_KEY_RE = config.GROQ_KEY_RE
+is_valid_groq_key = config.is_valid_groq_key
 
 
-def is_valid_groq_key(key: str) -> bool:
-    return bool(key and GROQ_API_KEY_RE.match(key))
+# ---------------------------------------------------------------
+# Estado de la conexion con la API
+# ---------------------------------------------------------------
+# "Groq: online" se decidia mirando si el campo de texto tenia algo
+# escrito. Con eso, una clave revocada, un paquete sin instalar o la
+# red caida daban igualmente el LED en verde, y el usuario descubria
+# la verdad cuando el analisis salia del catalogo local sin decir por
+# que. Es el mismo error que ya costo caro en el recon: afirmar sin
+# comprobar. Aqui se comprueba de verdad.
+API_ONLINE = "ONLINE"
+API_NO_KEY = "NO_KEY"
+API_BAD_KEY = "BAD_KEY"
+API_SDK_MISSING = "SDK_MISSING"
+API_AUTH = "AUTH"
+API_RATE_LIMIT = "RATE_LIMIT"
+API_NETWORK = "NETWORK"
+API_MODEL = "MODEL"
+API_ERROR = "ERROR"
+
+_MENSAJES = {
+    API_ONLINE: "conectado",
+    API_NO_KEY: "sin clave: se usa el analizador local del catalogo",
+    API_BAD_KEY: "la clave no tiene el formato de Groq (gsk_...)",
+    API_SDK_MISSING: "falta el paquete `groq` (pip install groq)",
+    API_AUTH: "la clave fue rechazada por Groq (revocada o incorrecta)",
+    API_RATE_LIMIT: "limite de peticiones alcanzado en Groq",
+    API_NETWORK: "no se pudo alcanzar la API (red o tiempo de espera)",
+    API_MODEL: "el modelo pedido no esta disponible para esta cuenta",
+    API_ERROR: "error inesperado al contactar la API",
+}
+
+
+def _status_de_error(exc: Exception) -> str:
+    """Traduce el fallo de la SDK a un motivo entendible.
+
+    Se compara por NOMBRE de clase y por codigo HTTP, no importando
+    las excepciones de `groq`: asi el mapeo se prueba con dobles y
+    sigue funcionando si la SDK reorganiza sus modulos.
+    """
+    nombre = type(exc).__name__
+    if nombre in ("AuthenticationError", "PermissionDeniedError"):
+        return API_AUTH
+    if nombre == "RateLimitError":
+        return API_RATE_LIMIT
+    if nombre in ("APITimeoutError", "APIConnectionError", "TimeoutError"):
+        return API_NETWORK
+    if nombre == "NotFoundError":
+        return API_MODEL
+    code = getattr(exc, "status_code", None)
+    if code in (401, 403):
+        return API_AUTH
+    if code == 429:
+        return API_RATE_LIMIT
+    if code == 404:
+        return API_MODEL
+    return API_ERROR
+
+
+def _ids_de_modelos(listado) -> set:
+    """Extrae los ids del listado de modelos, tolerando formatos."""
+    datos = getattr(listado, "data", None)
+    if datos is None and isinstance(listado, dict):
+        datos = listado.get("data")
+    ids = set()
+    for m in datos or []:
+        mid = getattr(m, "id", None)
+        if mid is None and isinstance(m, dict):
+            mid = m.get("id")
+        if mid:
+            ids.add(str(mid))
+    return ids
+
+
+@dataclass
+class ApiHealth:
+    """Resultado de comprobar la conexion, con el motivo del fallo."""
+
+    status: str = API_NO_KEY
+    model: str = ""
+    latency_ms: int = 0
+    detail: str = ""
+    key_hint: str = ""
+    checked_at: str = ""
+
+    @property
+    def ok(self) -> bool:
+        return self.status == API_ONLINE
+
+    @property
+    def usable(self) -> bool:
+        """Si no, el analisis saldra del catalogo local."""
+        return self.ok
+
+    def mensaje(self) -> str:
+        base = _MENSAJES.get(self.status, self.status)
+        return f"{base}: {self.detail}" if self.detail else base
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["ok"] = self.ok
+        d["mensaje"] = self.mensaje()
+        return d
 
 
 _VALID_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
@@ -74,20 +178,37 @@ class SecurityAnalysis:
 
 class LLMSecurityAnalyzer:
 
-    def __init__(self, api_key: Optional[str] = None):
-        self.api_key = api_key or os.environ.get("GROQ_API_KEY", "")
+    def __init__(self, api_key: Optional[str] = None,
+                 timeout: float = 45.0, max_retries: int = 1):
+        # `None` = automatico: entorno y, si no, el `.env` del proyecto
+        # (ver lab/config.py). Una cadena vacia significa "sin clave" a
+        # proposito, y se respeta: es como los tests piden el fallback.
+        if api_key is None:
+            self.api_key = config.groq_api_key()
+        else:
+            self.api_key = (api_key or "").strip()
         self.client = None
+        self.last_error = ""
+        self.health: Optional[ApiHealth] = None
+        self.model = "llama-3.3-70b-versatile"
+        self.fallback_model = "llama-3.1-8b-instant"
+        self.timeout = timeout
+
         if GROQ_AVAILABLE and self.api_key:
             if not is_valid_groq_key(self.api_key):
                 log.warning("GROQ_API_KEY no parece valida "
                             "(esperado: gsk_<40+ chars>). Usando fallback.")
             else:
                 try:
-                    self.client = Groq(api_key=self.api_key)
+                    # Con timeout explicito: sin el, un analisis podia
+                    # quedarse esperando a la API y el dashboard con el
+                    # spinner girando sin decir nada.
+                    self.client = Groq(api_key=self.api_key,
+                                       timeout=timeout,
+                                       max_retries=max_retries)
                 except Exception as e:
+                    self.last_error = str(e)[:200]
                     log.warning(f"Groq init fallo: {e}")
-        self.model = "llama-3.3-70b-versatile"
-        self.fallback_model = "llama-3.1-8b-instant"
         # Parametros del prompt especializado (Anexo D del reporte):
         # temperatura baja para acotar el no-determinismo del modelo y
         # dos intentos antes de caer al catalogo de parches predefinidos.
@@ -97,6 +218,65 @@ class LLMSecurityAnalyzer:
         # el dashboard los persista en la bitacora de auditoria.
         self.last_backup_path = ""
         self.last_patch_report: Dict[str, Any] = {}
+
+    def health_check(self, timeout: float = 8.0) -> ApiHealth:
+        """Comprueba de VERDAD que la API responde, y por que no.
+
+        Pide la LISTA DE MODELOS: es la llamada mas barata —no gasta
+        tokens— y aun asi ejerce las tres cosas que pueden fallar: la
+        red, la autenticacion y la disponibilidad del modelo.
+
+        Ademas corrige sola un caso que antes aparecia a mitad de un
+        analisis: si el modelo preferido no esta habilitado en la
+        cuenta pero si el de respaldo, se cambia aqui y queda dicho en
+        el detalle.
+        """
+        ahora = datetime.now().isoformat(timespec="seconds")
+        pista = config.mask(self.api_key)
+
+        def _h(status: str, detail: str = "", latency: int = 0,
+               model: str = "") -> ApiHealth:
+            h = ApiHealth(status=status, detail=detail, latency_ms=latency,
+                          model=model, key_hint=pista, checked_at=ahora)
+            self.health = h
+            self.last_error = "" if h.ok else h.mensaje()
+            return h
+
+        if not GROQ_AVAILABLE:
+            return _h(API_SDK_MISSING)
+        if not self.api_key:
+            return _h(API_NO_KEY)
+        if not is_valid_groq_key(self.api_key):
+            return _h(API_BAD_KEY)
+        if self.client is None:
+            return _h(API_ERROR,
+                      self.last_error or "el cliente no se inicializo")
+
+        cliente = self.client
+        try:
+            cliente = self.client.with_options(timeout=timeout)
+        except Exception:
+            pass       # SDK sin with_options: vale el timeout del cliente
+
+        t0 = time.time()
+        try:
+            listado = cliente.models.list()
+        except Exception as e:
+            return _h(_status_de_error(e), str(e)[:160],
+                      int((time.time() - t0) * 1000))
+        latencia = int((time.time() - t0) * 1000)
+
+        disponibles = _ids_de_modelos(listado)
+        if disponibles and self.model not in disponibles:
+            if self.fallback_model in disponibles:
+                anterior, self.model = self.model, self.fallback_model
+                return _h(API_ONLINE,
+                          f"{anterior} no disponible en esta cuenta; se usa "
+                          f"{self.fallback_model}", latencia, self.model)
+            return _h(API_MODEL,
+                      f"{self.model} no esta entre los "
+                      f"{len(disponibles)} modelos de la cuenta", latencia)
+        return _h(API_ONLINE, "", latencia, self.model)
 
     def _call_model(self, prompt: str) -> dict:
         """Una llamada al modelo. Devuelve el JSON ya parseado.
@@ -1076,25 +1256,98 @@ def _html_esc(s: Any) -> str:
                   .replace('"', "&quot;"))
 
 
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
+def verify_api(verbose: bool = True) -> dict:
+    """Comprueba que la API SIRVE, no solo que contesta.
 
-    class Mock:
+    Tres niveles, porque fallan por separado:
+
+      1. CONFIGURACION: de donde sale la clave y que forma tiene.
+      2. CONEXION: red, autenticacion y modelo (`health_check`).
+      3. ANALISIS REAL: se manda una vulnerabilidad de prueba y se
+         exige que la respuesta venga del modelo (`source == "ai"`) y
+         traiga las partes que el informe necesita. Una clave puede
+         autenticar y aun asi devolver JSON inservible; hasta aqui no
+         se sabe si el analizador funciona.
+
+    Devuelve el detalle y no imprime NUNCA la clave entera.
+    """
+    class _Prueba:
+        success = True
         attack_type = "SQL Injection - Login Bypass"
         severity = "CRITICAL"
-        target_url = "http://localhost:5000/login"
+        target_url = "http://127.0.0.1:5000/login"
         payload = "admin'--"
-        response_snippet = "Acceso confirmado"
-        vulnerable_code = "query = f\"SELECT * FROM user WHERE u='{u}'\"\ncursor.execute(query)"
+        response_snippet = "Acceso confirmado como admin"
+        vulnerable_code = ("query = f\"SELECT * FROM user WHERE u='{u}'\"\n"
+                           "cursor.execute(query)")
         target_file = None
         owasp = "A03:2021"
         cwe = "CWE-89"
         key = "sql"
 
+    cfg = config.summary()
     a = LLMSecurityAnalyzer()
-    analysis = a.analyze_vulnerability(Mock())
-    print(f"vuln:    {analysis.vulnerability_name}")
-    print(f"source:  {analysis.source}")
-    print(f"cvss:    {analysis.cvss_score}")
-    print(f"owasp:   {analysis.owasp_category}")
-    print(f"fix len: {len(analysis.fixed_code)}")
+    salud = a.health_check()
+    out: Dict[str, Any] = {"config": cfg, "health": salud.to_dict(),
+                           "analysis": None, "ok": False}
+
+    if verbose:
+        print("1. Configuracion")
+        print(f"   .env          : {cfg['env_file'] or '(no existe)'}")
+        aviso = ("" if (cfg["groq_key_valid_format"]
+                        or not cfg["groq_key_present"])
+                 else "  <- no tiene forma de clave de Groq")
+        print(f"   clave         : {cfg['groq_key']}{aviso}")
+        print()
+        print("2. Conexion")
+        print(f"   estado        : {salud.status}")
+        print(f"   detalle       : {salud.mensaje()}")
+        if salud.ok:
+            print(f"   modelo        : {salud.model}")
+            print(f"   latencia      : {salud.latency_ms} ms")
+        print()
+
+    if not salud.ok:
+        if verbose:
+            print("3. Analisis real: omitido (la conexion no esta lista)")
+        return out
+
+    t0 = time.time()
+    analysis = a.analyze_vulnerability(_Prueba())
+    tardo = int((time.time() - t0) * 1000)
+    completo = bool(analysis.explanation and analysis.fixed_code
+                    and analysis.mitigation_steps)
+    out["analysis"] = {
+        "source": analysis.source,
+        "severity": analysis.severity,
+        "cvss": analysis.cvss_score,
+        "fix_chars": len(analysis.fixed_code),
+        "mitigaciones": len(analysis.mitigation_steps),
+        "latency_ms": tardo,
+        "completo": completo,
+    }
+    out["ok"] = analysis.source == "ai" and completo
+
+    if verbose:
+        print("3. Analisis real (vulnerabilidad de prueba: SQLi)")
+        print(f"   origen        : {analysis.source}"
+              f"{'' if analysis.source == 'ai' else '  <- salio del catalogo local'}")
+        print(f"   severidad     : {analysis.severity} (CVSS {analysis.cvss_score})")
+        print(f"   fix propuesto : {len(analysis.fixed_code)} caracteres")
+        print(f"   mitigaciones  : {len(analysis.mitigation_steps)}")
+        print(f"   tardo         : {tardo} ms")
+        if a.last_error:
+            print(f"   ultimo error  : {a.last_error}")
+        print()
+        print("OK: la API sirve correctamente." if out["ok"]
+              else "La API NO esta sirviendo el analisis; se usa el "
+                   "catalogo local.")
+    return out
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    resultado = verify_api(verbose=True)
+    _sys.exit(0 if resultado["ok"] else 1)

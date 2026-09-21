@@ -206,9 +206,36 @@
   externo solo con autorización explícita del llamador). El tab
   "Avanzado" y el de Recon pasan `authorized=` según su casilla; la CLI
   exige `--authorized`.
+- `lab/config.py` — configuración y secretos, en un solo sitio.
+  `python-dotenv` llevaba tiempo en `requirements.txt` y `.env.example`
+  decía "copia esto a .env"… pero **nadie llamaba a `load_dotenv()`**:
+  la clave solo llegaba exportándola a mano o pegándola en la barra
+  lateral, en CADA arranque. De ahí que "la API no se conectara sola".
+  `load_env()` la carga (sin pisar lo que ya esté exportado: quien
+  lanza con `GROQ_API_KEY=… python start.py` manda), `save_groq_key()`
+  la persiste en `.env` solo desde una acción explícita del usuario, y
+  `mask()` es la ÚNICA forma en que una clave sale por pantalla o a un
+  log. La llaman `start.py` (antes de lanzar nada, para que los hijos
+  hereden el entorno) y `dashboard/app.py`.
 - `ai_patcher/llm_analyzer.py` — `LLMSecurityAnalyzer` (Groq + Llama
-  3.3; `GPTSecurityAnalyzer` queda como alias retrocompatible). El
-  fallback deriva el target del `AttackResult.target_file` y usa
+  3.3; `GPTSecurityAnalyzer` queda como alias retrocompatible).
+  `health_check()` comprueba la API de VERDAD pidiendo la lista de
+  modelos: no gasta tokens y aun así ejerce red, autenticación y
+  disponibilidad del modelo; si el preferido no está en la cuenta pero
+  sí el de respaldo, cambia solo. Devuelve `ApiHealth` con el MOTIVO
+  (`NO_KEY`, `BAD_KEY`, `AUTH`, `RATE_LIMIT`, `NETWORK`, `MODEL`,
+  `SDK_MISSING`), porque un LED rojo sin motivo no ayuda a arreglarlo.
+  `verify_api()` va un paso más allá y es lo que hay que correr para
+  decir que la API *sirve*: manda una vulnerabilidad de prueba y exige
+  que el dossier venga del modelo (`source == "ai"`) y esté completo —
+  una clave puede autenticar y devolver JSON inservible. CLI:
+  `python -m ai_patcher.llm_analyzer` (sale 1 si no sirve).
+  El cliente se crea con `timeout` explícito: sin él un análisis podía
+  dejar el spinner girando sin decir nada.
+  `api_key=None` significa automático (entorno/.env) y `api_key=""`
+  significa "sin clave" a propósito — es como los tests piden el
+  fallback, y por eso no se colapsan los dos casos.
+  El fallback deriva el target del `AttackResult.target_file` y usa
   `patch_for(key, target)`. Temperatura 0.2, `response_format`
   json_object y 2 intentos antes de caer al fallback.
   `apply_patch` NO escribe si: el path sale de `project_root`, el fix no
@@ -593,6 +620,20 @@ verificados. `init_db()` migra bases viejas con ALTER TABLE.
 - 5000 — CMS Flask
 - 8000 — Tienda Kirby
 - 8501 — Streamlit dashboard
+
+## Secretos
+
+- La clave de la API vive en `.env` (gitignoreado) y la carga
+  `lab/config.py`. Nunca se escribe a disco sin que el usuario lo pida
+  explícitamente.
+- **Nunca imprimir una clave entera**: ni en pantalla, ni en logs, ni
+  en un informe. Para eso está `config.mask()`, que enseña prefijo y
+  últimos cuatro. `tests/test_config_api.py` lo exige sobre
+  `ApiHealth.to_dict()`.
+- El estado de la API se COMPRUEBA, no se supone. `bool(api_key)` daba
+  el LED en verde con una clave revocada, sin paquete `groq` o sin red,
+  y el usuario se enteraba cuando el dossier salía del catálogo local
+  sin explicación. Es el mismo error que ya costó caro en el recon.
 
 ## Cómo no ayudar
 

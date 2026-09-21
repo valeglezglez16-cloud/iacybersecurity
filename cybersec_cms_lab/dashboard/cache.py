@@ -38,6 +38,24 @@ def list_baselines(target: str):
     return P.list_baselines(target)
 
 
+# TTL propio: una comprobacion de la API es una llamada de red, no una
+# lectura de SQLite. Cinco minutos es suficiente para que el LED no
+# mienta y para no preguntar a Groq en cada clic.
+_TTL_API = 300
+
+
+@st.cache_data(ttl=_TTL_API, show_spinner=False)
+def api_health(api_key: str) -> dict:
+    """Estado REAL de la API de Groq (red, clave y modelo).
+
+    La clave entra como argumento para que la cache se invalide sola
+    cuando cambia. `api_health.clear()` la fuerza a rehacerse, que es
+    lo que hace el boton "Probar API".
+    """
+    from ai_patcher.llm_analyzer import LLMSecurityAnalyzer
+    return LLMSecurityAnalyzer(api_key=api_key or "").health_check().to_dict()
+
+
 def invalidate() -> None:
     """Limpia todas las lecturas cacheadas. Llamar tras escribir
     (save_run, save_patch, save_baseline, reset)."""

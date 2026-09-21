@@ -1,5 +1,4 @@
 """Punto de entrada del dashboard. Compone tema, sidebar y tabs."""
-import os
 import sys
 from pathlib import Path
 
@@ -11,6 +10,7 @@ sys.path.insert(0, str(ROOT))
 
 
 from attacks.cms_attacker import CMSAttacker  # noqa: E402
+from dashboard import cache as CACHE  # noqa: E402
 from dashboard.components import (  # noqa: E402
     is_port_open,
     led,
@@ -33,7 +33,13 @@ from dashboard.tabs import (  # noqa: E402
     validation,
 )
 from dashboard.theme import css  # noqa: E402
+from lab import config as LABCFG  # noqa: E402
 from lab import persistence as P  # noqa: E402
+
+# La clave de la API se carga SOLA desde `.env` (ver lab/config.py).
+# Antes habia que exportarla a mano o pegarla en la barra lateral en
+# cada arranque, y por eso "la API no se conectaba sola".
+LABCFG.load_env()
 
 st.set_page_config(
     page_title="CyberSec CMS Lab",
@@ -50,8 +56,14 @@ ss = st.session_state
 ss.setdefault("attack_results", [])
 ss.setdefault("analyses", [])
 ss.setdefault("cms_url", "http://localhost:5000")
-ss.setdefault("api_key", os.getenv("GROQ_API_KEY", ""))
+ss.setdefault("api_key", LABCFG.groq_api_key())
 ss.setdefault("last_run_id", None)
+
+
+# La comprobacion de la API vive en dashboard/cache.py —es una lectura
+# cacheada mas— para que las pestanas puedan usarla sin importar este
+# modulo, que las importa a ellas.
+api_health = CACHE.api_health
 
 
 # ---- header ----
@@ -113,10 +125,21 @@ with st.sidebar:
     kirby_up = is_port_open("localhost", 8000)
     st.markdown(led("CMS Flask", cms_up, "5000"), unsafe_allow_html=True)
     st.markdown(led("Kirby store", kirby_up, "8000"), unsafe_allow_html=True)
-    groq_ok = bool(ss.api_key)
-    st.markdown(led("Groq", groq_ok,
-                    "llama-3.3" if groq_ok else "fallback"),
+
+    # El LED de la API se enciende con una COMPROBACION real contra
+    # Groq, no con "hay algo escrito en el campo". Con lo anterior, una
+    # clave revocada o la red caida daban verde igualmente y el usuario
+    # se enteraba cuando el analisis salia del catalogo local.
+    salud = api_health(ss.api_key)
+    st.markdown(led("Groq", salud["ok"],
+                    salud["model"].replace("-versatile", "")
+                    if salud["ok"] else "fallback"),
                 unsafe_allow_html=True)
+    if not salud["ok"]:
+        st.caption(salud["mensaje"])
+    elif salud["latency_ms"]:
+        st.caption(f"API verificada · {salud['latency_ms']} ms · "
+                   f"clave {salud['key_hint']}")
 
     if st.button("Refrescar estado", use_container_width=True):
         # `is_port_open` no esta cacheada a proposito (ver components.py):
@@ -161,12 +184,43 @@ with st.sidebar:
         if manual_url and manual_url != ss.cms_url:
             ss.cms_url = manual_url
 
+    # ---- Clave de la API ----
+    # Se rellena sola con lo que haya en `.env` o en el entorno. Solo
+    # hay que escribirla la primera vez.
     api_key_input = st.text_input(
         "Groq API key", value=ss.api_key, type="password",
-        help="Sin key se usa el analizador local.")
-    if api_key_input:
+        help="Se carga sola desde .env. Sin clave, el analisis sale del "
+             "catalogo local del laboratorio.")
+    if api_key_input != ss.api_key:
         ss.api_key = api_key_input
-        os.environ["GROQ_API_KEY"] = api_key_input
+        LABCFG.set_groq_key(api_key_input)
+        api_health.clear()          # la comprobacion vuelve a hacerse
+
+    ka, kb = st.columns(2)
+    if ka.button("Probar API", use_container_width=True,
+                 help="Pide la lista de modelos a Groq: comprueba red, "
+                      "clave y modelo sin gastar tokens."):
+        api_health.clear()
+        with st.spinner("Comprobando la API..."):
+            s = api_health(ss.api_key)
+        if s["ok"]:
+            st.success(f"API conectada · {s['model']} · {s['latency_ms']} ms")
+        else:
+            st.error(s["mensaje"])
+
+    # Guardar es una accion EXPLICITA: escribir un secreto a disco lo
+    # decide quien lo escribe. `.env` esta en .gitignore.
+    if kb.button("Guardar en .env", use_container_width=True,
+                 disabled=not ss.api_key,
+                 help="Persiste la clave para que el lab se conecte solo "
+                      "en el proximo arranque."):
+        try:
+            destino = LABCFG.save_groq_key(ss.api_key)
+            st.success(f"Clave guardada en {destino.name} "
+                       f"({LABCFG.mask(ss.api_key)}). El proximo arranque "
+                       f"se conecta solo.")
+        except Exception as e:
+            st.error(f"No se pudo guardar: {e}")
 
     st.markdown("<div style='font-size:.7rem;color:var(--txt-dim);"
                 "letter-spacing:.08em;text-transform:uppercase;"

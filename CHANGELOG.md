@@ -77,6 +77,28 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   guía de remediación descargable en Markdown.
 
 ### Changed
+- **La API se conecta sola.** `lab/config.py` carga `.env` al arrancar
+  (`start.py` antes de lanzar nada, para que CMS, Kirby y dashboard
+  hereden la clave; y el propio dashboard). Antes `python-dotenv`
+  estaba en requirements y `.env.example` documentaba el archivo, pero
+  nadie llamaba a `load_dotenv()`: había que pegar la clave en la barra
+  lateral en cada arranque.
+- **El estado de la API se comprueba, no se supone.** `health_check()`
+  pide la lista de modelos (no gasta tokens) y devuelve el motivo del
+  fallo: sin clave, formato inválido, rechazada, límite, red, modelo no
+  disponible o falta el paquete. El LED de la barra lateral, la pestaña
+  de Análisis IA, `start.py --check` y el arranque lo usan. Antes se
+  encendía con `bool(api_key)`.
+- `verify_api()` y `python -m ai_patcher.llm_analyzer`: verificación de
+  punta a punta —configuración, conexión y un análisis real que debe
+  venir del modelo y estar completo—, porque una clave puede autenticar
+  y devolver JSON inservible.
+- Cliente de Groq con `timeout` y `max_retries` explícitos; si el
+  modelo preferido no está en la cuenta se cambia al de respaldo al
+  conectar, no a mitad de un análisis.
+- La clave se puede guardar en `.env` desde el tablero (acción
+  explícita) y nunca se imprime entera: `config.mask()` enseña prefijo
+  y últimos cuatro.
 - **Nada entra al informe del recon sin corroborar.** `reportable()`
   exige veredicto: antes, lo que no se había llegado a comprobar pasaba
   por defecto. Se añadió un control negativo por tipo de afirmación
