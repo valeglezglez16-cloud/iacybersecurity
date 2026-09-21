@@ -29,6 +29,8 @@ from ai_patcher.llm_analyzer import (
     API_RATE_LIMIT,
     ApiHealth,
     LLMSecurityAnalyzer,
+    _es_cuota_diaria,
+    _espera_sugerida,
     _ids_de_modelos,
     _status_de_error,
 )
@@ -344,3 +346,59 @@ def test_health_check_avisa_si_no_hay_ningun_modelo_utilizable():
     v = a.health_check()
     assert v.status == API_MODEL
     assert not v.ok
+
+
+# ---------------------------------------------------------------
+# Un 429 no dice lo mismo que otro 429
+# ---------------------------------------------------------------
+# Medido en la corrida de los 12 vectores contra la API real: un
+# limite POR MINUTO ("try again in 5.3s") se leyo como cuota diaria
+# agotada, se descarto `gpt-oss-20b` -que habria respondido seis
+# segundos despues- y el resto de la corrida se sirvio de un modelo
+# peor. El caso inverso es igual de malo: insistir contra un modelo
+# sin cuota diaria solo produce dossiers del catalogo local.
+_MSG_TPM = ("Error code: 429 - Rate limit reached for model "
+            "`openai/gpt-oss-20b` on tokens per minute (TPM): Limit 8000, "
+            "Used 6632, Requested 2075. Please try again in 5.302499999s.")
+_MSG_TPD = ("Error code: 429 - Rate limit reached for model "
+            "`openai/gpt-oss-120b` on tokens per day (TPD): Limit 200000, "
+            "Used 199223, Requested 1200. Please try again in 3h24m12s.")
+
+
+def _err(msg, code=429):
+    e = Exception(msg)
+    e.status_code = code
+    return e
+
+
+def test_el_limite_por_minuto_no_cuenta_como_cuota_agotada():
+    assert _es_cuota_diaria(_err(_MSG_TPM)) is False
+    assert _status_de_error(_err(_MSG_TPM)) == API_RATE_LIMIT
+
+
+def test_el_limite_por_dia_si_cuenta_como_cuota_agotada():
+    assert _es_cuota_diaria(_err(_MSG_TPD)) is True
+
+
+def test_un_429_sin_detalle_se_lee_como_transitorio():
+    """La lectura conservadora es la que NO descarta un modelo bueno:
+    reintentar cuesta una espera, degradar cuesta toda la corrida."""
+    assert _es_cuota_diaria(_err("Error code: 429 - Too Many Requests")) \
+        is False
+
+
+def test_un_error_que_no_es_429_nunca_degrada_el_modelo():
+    assert _es_cuota_diaria(_err("json_validate_failed", 400)) is False
+    assert _es_cuota_diaria(_err("invalid api key", 401)) is False
+
+
+def test_se_espera_lo_que_pide_groq_y_solo_si_lo_pide():
+    assert _espera_sugerida(_err(_MSG_TPM)) == pytest.approx(5.8, abs=0.1)
+    assert _espera_sugerida(_err("Error code: 429")) == 0.0
+
+
+def test_la_espera_esta_acotada_para_no_dormir_horas():
+    """Un limite diario puede pedir 3 horas: ahi no se espera, se baja
+    de modelo. El tope evita que un mensaje asi cuelgue el analisis."""
+    assert _espera_sugerida(_err("try again in 12000s")) == 30.0
+    assert _espera_sugerida(_err(_MSG_TPD)) == 0.0

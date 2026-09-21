@@ -170,6 +170,41 @@ def _status_de_error(exc: Exception) -> str:
     return API_ERROR
 
 
+# Groq devuelve el MISMO 429 para dos limites que no significan lo
+# mismo, y confundirlos sale caro en direcciones opuestas:
+#   - TPM (tokens por minuto) es transitorio. El mensaje trae "try
+#     again in 5.3s" y el modelo sigue sirviendo.
+#   - TPD (tokens por dia) significa que ESE modelo no atiende hasta
+#     que el plan se renueve.
+# Medido en la corrida de los 12 vectores: un TPM leido como cuota
+# agotada descarto `gpt-oss-20b` -que habria respondido seis segundos
+# despues- y degrado el resto de la corrida a un modelo peor sin
+# necesidad. Un 429 SIN detalle se lee como transitorio, que es la
+# interpretacion que no tira un modelo bueno.
+_LIMITE_DIARIO = ("per day", "tpd", "rpd")
+_ESPERA = re.compile(r"try again in ([0-9]+(?:\.[0-9]+)?)\s*s")
+
+
+def _es_cuota_diaria(exc: Exception) -> bool:
+    """True solo si el 429 viene del limite DIARIO."""
+    if _status_de_error(exc) != API_RATE_LIMIT:
+        return False
+    msg = str(exc).lower()
+    return any(s in msg for s in _LIMITE_DIARIO)
+
+
+def _espera_sugerida(exc: Exception, tope: float = 30.0) -> float:
+    """Los segundos que Groq pide esperar, acotados.
+
+    El tope existe porque el mensaje de un limite diario puede pedir
+    horas: ahi no se espera, se baja de modelo.
+    """
+    m = _ESPERA.search(str(exc))
+    if not m:
+        return 0.0
+    return min(float(m.group(1)) + 0.5, tope)
+
+
 def _ids_de_modelos(listado) -> set:
     """Extrae los ids del listado de modelos, tolerando formatos."""
     datos = getattr(listado, "data", None)
@@ -485,16 +520,23 @@ class LLMSecurityAnalyzer:
             except Exception as e:
                 log.warning(f"error en Groq "
                             f"(intento {attempt}/{self.max_attempts}): {e}")
-                # Cuota agotada: no es un fallo del prompt, es que
-                # este modelo ya no atiende hoy. Se baja al siguiente
-                # en vez de rendirse al catalogo local.
-                if (_status_de_error(e) == API_RATE_LIMIT
-                        and self._bajar_de_modelo()):
-                    try:
-                        data = self._call_model(prompt)
-                        break
-                    except Exception as e2:
-                        log.warning(f"el modelo de respaldo tampoco: {e2}")
+                # Cuota DIARIA agotada: no es un fallo del prompt, es
+                # que este modelo ya no atiende hoy. Se baja al
+                # siguiente en vez de rendirse al catalogo local.
+                if _es_cuota_diaria(e):
+                    if self._bajar_de_modelo():
+                        try:
+                            data = self._call_model(prompt)
+                            break
+                        except Exception as e2:
+                            log.warning(f"el modelo de respaldo tampoco: {e2}")
+                elif _status_de_error(e) == API_RATE_LIMIT:
+                    # Limite por minuto: el modelo sigue bueno. Se
+                    # espera lo que pide Groq y se reintenta con el.
+                    espera = _espera_sugerida(e)
+                    if espera:
+                        log.info(f"limite por minuto: esperando {espera:.1f}s")
+                        time.sleep(espera)
 
         # Tras `max_attempts` sin JSON valido se recurre al catalogo de
         # parches predefinidos (RF-12). `source="fallback"` deja claro en
