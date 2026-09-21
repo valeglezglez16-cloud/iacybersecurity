@@ -206,6 +206,37 @@
   externo solo con autorización explícita del llamador). El tab
   "Avanzado" y el de Recon pasan `authorized=` según su casilla; la CLI
   exige `--authorized`.
+- `lab/attack_map.py` — trazabilidad al marco adversario. Cada vector
+  y cada tipo de hallazgo del recon se mapea a ATT&CK (técnica y
+  táctica), CAPEC, D3FEND y la señal que deja en el objetivo. Tres
+  reglas duras:
+  · **no duplica el catálogo** — severidad, CVSS, OWASP y CWE siguen
+    en `lab/catalog.py`; `traceability_rows()` une, no copia;
+  · **no inventa un identificador** — todo se leyó de su ficha
+    oficial (21/09/2026). Donde la fuente no publica correspondencia
+    la celda queda vacía y el motivo se escribe: CWE-639 y CWE-1336
+    no listan CAPEC, y **ATT&CK no tiene técnica para CSRF**;
+  · **`completa=True`** marca solo las técnicas de las que se leyó la
+    ficha entera (mitigaciones y detección).
+  `coverage()` usa criterio ESTRICTO: cuenta solo lo que ejerce el
+  módulo de recon —que un vector reproduzca una técnica no significa
+  que el recon sepa descubrirla— y las parciales no suman. La primera
+  versión contaba las dos cosas y daba 100 %. Medido hoy: **9/11
+  (81,8 %)**, y la lista de aplicables incluye a propósito lo que NO
+  se cubre.
+- `lab/detection.py` — el eslabón que faltaba: atacar → **detectar** →
+  parchear → verificar. Una regla Sigma por vector, con su etiqueta
+  ATT&CK (de `attack_map`) y su severidad (del catálogo). **Cada regla
+  declara de qué log sale su señal**: el log de acceso no registra el
+  cuerpo, así que los ataques por POST —SQLi, XSS almacenado, subida,
+  CSRF— NO son detectables ahí y lo dicen (`requiere_instrumentacion`).
+  Medido: 7 de 12 detectables con el log de acceso, 5 exigen
+  instrumentar. Cada regla dispara con el ataque real URL-encodeado y
+  **no** dispara contra un corpus de tráfico legítimo.
+- `lab/annex.py` — `python -m lab.annex` genera el anexo de la tesis:
+  trazabilidad (md + csv), cobertura ATT&CK y las reglas Sigma. Une
+  las tres fuentes sin copiarlas, así que se regenera y no se
+  desincroniza.
 - `lab/config.py` — configuración y secretos, en un solo sitio.
   `python-dotenv` llevaba tiempo en `requirements.txt` y `.env.example`
   decía "copia esto a .env"… pero **nadie llamaba a `load_dotenv()`**:
@@ -232,6 +263,23 @@
   `python -m ai_patcher.llm_analyzer` (sale 1 si no sirve).
   El cliente se crea con `timeout` explícito: sin él un análisis podía
   dejar el spinner girando sin decir nada.
+  **El prompt manda el BLOQUE vulnerable, no el archivo.** Mandar las
+  680 líneas del target costaba ~6.200 tokens por petición —el límite
+  por minuto entero de la cuenta gratuita— y empujaba al modelo a
+  devolver el archivo completo, que no cabe en la respuesta: el JSON
+  se cortaba y el dossier caía al catálogo local sin decir por qué.
+  El parcheador nunca necesitó el archivo: `apply_patch` sustituye un
+  bloque. Medido: **6.190 → 365 tokens, 95 % menos**. Tampoco se le
+  pide que devuelva el bloque vulnerable: ya se lo mandamos nosotros.
+  Tres límites distintos del plan gratuito, y cada uno con su remedio:
+  · **TPM (8.000/min)** — `_Pacer` espera ANTES de pedir. Reintentar
+    no arregla ir demasiado rápido, solo lo reparte. Ajustable con
+    `GROQ_TPM`.
+  · **TPD (200.000/día, por modelo)** — `_bajar_de_modelo()` pasa al
+    siguiente de `MODEL_PREFERENCE` en vez de rendirse al catálogo.
+  · **modo JSON estricto** — los modelos pequeños fallan
+    `json_validate_failed`; se reintenta sin `response_format` y
+    `_extract_json` recorta el objeto.
   `api_key=None` significa automático (entorno/.env) y `api_key=""`
   significa "sin clave" a propósito — es como los tests piden el
   fallback, y por eso no se colapsan los dos casos.
@@ -499,6 +547,24 @@ hallazgo. Fijadas en `tests/test_domain_recon.py`:
   correo; contarlo como MX invierte justo lo que se quería saber. Los
   registros vacíos se descartan en `_records_text`.
 
+Tres más salieron al añadir RDAP y las reglas de detección. Fijadas en
+`tests/test_domain_recon.py` y `tests/test_detection.py`:
+
+- **RDAP que contesta sobre otro dominio** — un servidor puede
+  devolver una referencia, un objeto de error o el dominio
+  equivocado. Si `ldhName` no coincide con lo pedido, no se reporta
+  nada. Medido con la trampa del arnés: sin ese guardia salen **2
+  falsos positivos, uno HIGH**, sobre un dominio del que el servidor
+  ni siquiera hablaba.
+- **TLD sin servidor RDAP** — muchos ccTLD no publican ninguno, y
+  **`.mx` está entre ellos**. Ahí lo correcto es "no medido", nunca
+  "sin candado de transferencia". Es la misma regla que el resolver
+  caído: no haber podido preguntar no es haber comprobado.
+- **regla de detección sobre un log que no ve el cuerpo** — el log de
+  acceso solo trae la línea de petición. Una regla que dijera detectar
+  ahí un POST de inyección estaría mintiendo. Cada regla declara su
+  fuente, y 5 de las 12 exigen instrumentar la aplicación.
+
 Y una más, la mayor de todas, en el recon. Fijada en
 `tests/test_discovery.py` y `tests/test_e2e_recon_fp.py`:
 
@@ -575,6 +641,8 @@ pytest -m slow               # e2e: levanta el CMS y verifica que los
 python -m lab.validation --reps 3   # medición del Capítulo IV (~80s)
 python -m lab.recon_validation      # matriz del recon de rutas
 python -m lab.domain_validation     # matriz del recon de dominio
+python -m lab.annex                 # anexo de trazabilidad + Sigma
+python -m ai_patcher.llm_analyzer   # ¿la API sirve de verdad?
 ```
 
 Los e2e y el arnés de validación mutan `cms/app.py` / `tienda_kirby/app.py`

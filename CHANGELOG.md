@@ -76,7 +76,35 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   `FuzzReport.reportable`; ambos expuestos en el tab Avanzado, con la
   guía de remediación descargable en Markdown.
 
+### Added
+- **Trazabilidad al marco adversario** (`lab/attack_map.py`): cada
+  vector y cada hallazgo del recon mapeado a MITRE ATT&CK (técnica y
+  táctica), CAPEC, D3FEND y su señal observable. Nada inventado: todo
+  se leyó de su ficha oficial, y donde la fuente no publica
+  correspondencia queda el hueco con su motivo (ATT&CK no tiene
+  técnica para CSRF; CWE-639 y CWE-1336 no listan CAPEC).
+- **Detección** (`lab/detection.py`): una regla Sigma por cada uno de
+  los 12 vectores, con etiqueta ATT&CK, cierra el ciclo atacar →
+  **detectar** → parchear → verificar. Cada regla declara de qué log
+  sale su señal: 7 se detectan con el log de acceso y 5 exigen
+  instrumentar la aplicación, porque ese log no registra el cuerpo.
+- **Anexo para la tesis** (`python -m lab.annex`): tabla de
+  trazabilidad en Markdown y CSV, cobertura ATT&CK y las reglas Sigma,
+  generados desde las tres fuentes sin copiarlas.
+- **RDAP en el recon de dominio**: caducidad del dominio y candado de
+  transferencia (estado EPP), vía el bootstrap de IANA. Cubre
+  T1596.002 y T1590.001. Cobertura de Reconnaissance 7/11 → 9/11.
+
 ### Changed
+- **El prompt del analizador manda el bloque vulnerable, no el
+  archivo entero**: de ~6.190 a 365 tokens por petición (95 % menos).
+  Antes agotaba el límite por minuto de la cuenta en una sola llamada
+  y el modelo se quedaba sin respuesta para cerrar el JSON, así que
+  el 100 % de los parches salía del catálogo local.
+- Tres límites del plan gratuito, cada uno con su remedio: espaciador
+  para los tokens por minuto, cambio automático de modelo cuando uno
+  agota su cuota diaria, y reintento sin modo JSON estricto cuando el
+  modelo pequeño no consigue cerrarlo.
 - **La API se conecta sola.** `lab/config.py` carga `.env` al arrancar
   (`start.py` antes de lanzar nada, para que CMS, Kirby y dashboard
   hereden la clave; y el propio dashboard). Antes `python-dotenv`
