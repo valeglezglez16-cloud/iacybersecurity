@@ -99,6 +99,11 @@ _DKIM_SELECTORS = ("default", "google", "selector1", "selector2", "k1",
 _CT_URL = "https://crt.sh/?q=%25.{domain}&output=json"
 _CT_MAX = 80
 
+# Bootstrap RDAP de IANA (RFC 7484): que servidor sirve cada TLD.
+# Se cachea por proceso.
+_RDAP_BOOTSTRAP_URL = "https://data.iana.org/rdap/dns.json"
+_RDAP_BOOTSTRAP: Dict[str, str] = {}
+
 
 # ---------------------------------------------------------------
 # Objetivo
@@ -230,6 +235,65 @@ class LiveProbes:
         https_ok = None if cert.error and "timed out" in cert.error else (
             not cert.error)
         return (r.status_code, r.headers.get("Location", ""), https_ok)
+
+    # -- RDAP (el WHOIS estructurado) -----------------------------
+    def _rdap_bootstrap(self) -> Dict[str, str]:
+        """Indice TLD -> servidor RDAP del registro (RFC 7484).
+
+        Lo publica IANA. Se pide una sola vez por proceso: es una tabla
+        de 591 servicios que cambia cada pocos dias, no en mitad de una
+        auditoria.
+        """
+        if _RDAP_BOOTSTRAP:
+            return _RDAP_BOOTSTRAP
+        try:
+            r = self._http.get(_RDAP_BOOTSTRAP_URL, timeout=self.timeout)
+            datos = r.json()
+        except Exception:
+            return {}
+        for tlds, urls in datos.get("services", []):
+            if not urls:
+                continue
+            for tld in tlds:
+                _RDAP_BOOTSTRAP[str(tld).lower()] = str(urls[0]).rstrip("/")
+        return _RDAP_BOOTSTRAP
+
+    def rdap(self, dominio: str) -> domain.RdapInfo:
+        """Datos de registro del dominio.
+
+        Devuelve siempre un `RdapInfo`: si no hay servidor para ese TLD
+        —muchos ccTLD, `.mx` entre ellos, no publican RDAP— vuelve con
+        `error` puesto y sin datos, que es distinto de "no tiene
+        candado".
+        """
+        dominio = (dominio or "").strip().lower().rstrip(".")
+        tld = dominio.rsplit(".", 1)[-1] if "." in dominio else ""
+        servidores = self._rdap_bootstrap()
+        base = servidores.get(tld, "")
+        if not base:
+            return domain.RdapInfo(
+                consultado=dominio,
+                error=(f"no hay servidor RDAP publicado para .{tld}"
+                       if tld else "dominio sin TLD"))
+        try:
+            r = self._http.get(f"{base}/domain/{dominio}",
+                               timeout=self.timeout,
+                               headers={"Accept": "application/rdap+json"})
+        except requests.RequestException as e:
+            return domain.RdapInfo(consultado=dominio, server=base,
+                                   error=str(e)[:120])
+        if r.status_code == 404:
+            return domain.RdapInfo(consultado=dominio, server=base,
+                                   error="el registro no conoce el dominio")
+        if r.status_code != 200:
+            return domain.RdapInfo(consultado=dominio, server=base,
+                                   error=f"RDAP respondio {r.status_code}")
+        try:
+            datos = r.json()
+        except ValueError:
+            return domain.RdapInfo(consultado=dominio, server=base,
+                                   error="respuesta RDAP no es JSON")
+        return domain.parse_rdap(dominio, datos, server=base)
 
     # -- TCP ------------------------------------------------------
     def connect(self, host: str, port: int) -> Optional[bool]:
@@ -371,6 +435,8 @@ class DomainReport:
     # pero verlos explica por que se descartaron.
     wildcard_hits: List[Dict[str, Any]] = field(default_factory=list)
     email: Dict[str, Any] = field(default_factory=dict)
+    # Datos de registro del dominio (RDAP / WHOIS estructurado).
+    rdap: Dict[str, Any] = field(default_factory=dict)
     tls: Dict[str, Any] = field(default_factory=dict)
     open_ports: List[int] = field(default_factory=list)
     zone_transfer: List[Dict[str, Any]] = field(default_factory=list)
@@ -545,6 +611,21 @@ def run_domain_recon(target: str, timeout: float = 5.0,
                 s["name"], cname, estado, motivo, sign,
                 evidencia=(cuerpo or "")[:220])
 
+    # ---- 4b. Registro del dominio (RDAP) ----
+    # Cubre T1596.002 (WHOIS) y T1590.001 (Domain Properties), que el
+    # laboratorio no ejercia. Responde dos preguntas que ningun otro
+    # modulo responde: cuando caduca y si esta bloqueado.
+    _say("consultando el registro del dominio (RDAP)...")
+    registro = P.rdap(zona) if hasattr(P, "rdap") else None
+    if registro is not None:
+        rep.rdap = registro.to_dict()
+        if registro.medido:
+            hallazgos += domain.rdap_findings(zona, registro)
+        else:
+            motivo = (registro.error
+                      or "el servidor contesto sobre otro dominio")
+            rep.notes.append(f"registro del dominio no comprobado: {motivo}")
+
     # ---- 5. TLS ----
     _say("revisando el certificado...")
     cert = P.tls(zona)
@@ -605,6 +686,7 @@ def run_domain_recon(target: str, timeout: float = 5.0,
             fetch=getattr(P, "fetch", None),
             axfr=getattr(P, "axfr", None),
             connect=getattr(P, "connect", None),
+            rdap=getattr(P, "rdap", None),
             tls=getattr(P, "tls", None),
             http_posture=getattr(P, "http_posture", None),
             calibration=cal)

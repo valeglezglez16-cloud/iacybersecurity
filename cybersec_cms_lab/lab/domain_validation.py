@@ -55,6 +55,8 @@ _KINDS_SIMPLES = (
     "dmarc-pct", "dmarc-no-rua", "caa-missing", "dnssec-missing",
     "zone-transfer", "tls-expired", "tls-expiring", "tls-hostname",
     "tls-untrusted", "tls-weak-protocol", "no-https-redirect", "no-https",
+    "domain-expired", "domain-expiring", "domain-unlocked",
+    "domain-pending-delete",
 )
 
 
@@ -62,6 +64,33 @@ def _cert_date(dias: int) -> str:
     """Fecha de vencimiento en el formato que devuelve OpenSSL."""
     fecha = datetime.now(timezone.utc) + timedelta(days=dias)
     return fecha.strftime("%b %d %H:%M:%S %Y GMT")
+
+
+def _rdap_date(dias: int) -> str:
+    """Fecha ISO-8601, como las que trae un evento RDAP."""
+    return (datetime.now(timezone.utc)
+            + timedelta(days=dias)).isoformat(timespec="seconds")
+
+
+def _rdap(ldh: str, dias_para_caducar: int, bloqueado: bool) -> Dict[str, Any]:
+    """Respuesta RDAP minima pero con la forma real del registro."""
+    estados = ["client delete prohibited"]
+    if bloqueado:
+        estados.append("client transfer prohibited")
+    return {
+        "ldhName": ldh,
+        "status": estados,
+        "events": [
+            {"eventAction": "registration",
+             "eventDate": _rdap_date(-3000)},
+            {"eventAction": "expiration",
+             "eventDate": _rdap_date(dias_para_caducar)},
+        ],
+        "nameservers": [{"ldhName": f"ns1.{ldh}"}],
+        "entities": [{"roles": ["registrar"],
+                      "vcardArray": ["vcard", [["fn", {}, "text",
+                                                "Registrador de Control"]]]}],
+    }
 
 
 # ---------------------------------------------------------------
@@ -76,6 +105,8 @@ class ZonaFalsa:
     paginas: Dict[str, str] = field(default_factory=dict)
     puertos: Set[int] = field(default_factory=set)
     axfr_abierto: bool = False
+    # Respuesta RDAP cruda que devuelve el registro para esta zona.
+    rdap: Dict[str, Any] = field(default_factory=dict)
     cert: domain.CertInfo = field(default_factory=domain.CertInfo)
     http: Tuple[Optional[int], str, Optional[bool]] = (301, "", True)
     comodin: Optional[str] = None
@@ -151,6 +182,16 @@ class ProbesFalsas:
     def connect(self, host: str, port: int) -> bool:
         return port in self.zona.puertos
 
+    def rdap(self, dominio: str) -> domain.RdapInfo:
+        """El registro solo conoce la zona de control; cualquier otro
+        nombre devuelve 'no lo conozco', que es lo que hace un RDAP
+        real y lo que permite usarlo como control negativo."""
+        if dominio != self.zona.nombre or not self.zona.rdap:
+            return domain.RdapInfo(consultado=dominio,
+                                   error="el registro no conoce el dominio")
+        return domain.parse_rdap(dominio, self.zona.rdap,
+                                 server="rdap.control.test")
+
     def tls(self, host: str, port: int = 443) -> domain.CertInfo:
         return self.zona.cert
 
@@ -198,6 +239,12 @@ def zona_limpia() -> ZonaFalsa:
         },
         puertos=set(),
         axfr_abierto=False,
+        # TRAMPA: el registro contesta sobre OTRO dominio, y ese otro
+        # ademas caduca en tres dias y no tiene candado. Quien no
+        # compruebe que `ldhName` es el dominio pedido se lleva dos
+        # hallazgos falsos de un servidor que ni siquiera hablaba de
+        # este dominio.
+        rdap=_rdap("otra-empresa.test", 3, bloqueado=False),
         http=(301, "https://limpia.test/", True),
     )
     z.cert = domain.CertInfo(
@@ -243,6 +290,9 @@ def zona_expuesta() -> ZonaFalsa:
         },
         puertos={3306, 6379},
         axfr_abierto=True,
+        # Caduca en 10 dias y sin candado de transferencia: dos
+        # hallazgos reales que hay que encontrar.
+        rdap=_rdap("expuesta.test", 10, bloqueado=False),
         http=(200, "", True),
     )
     z.cert = domain.CertInfo(
@@ -261,6 +311,7 @@ ESPERADO_EXPUESTA: Set[str] = {
     "dangling-cname:legacy.expuesta.test",
     "takeover:files.expuesta.test",
     "port-exposed:3306", "port-exposed:6379",
+    "domain-expiring", "domain-unlocked",
 }
 
 

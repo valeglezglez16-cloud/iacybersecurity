@@ -893,6 +893,211 @@ def https_findings(domain_name: str, status: Optional[int],
     return out
 
 
+# ---------------------------------------------------------------
+# Registro del dominio (RDAP)
+# ---------------------------------------------------------------
+# RDAP es el sucesor de WHOIS (RFC 7482/7483) y, a diferencia de este,
+# devuelve JSON estructurado. Se llega al servidor correcto por el
+# bootstrap de IANA (RFC 7484): un indice TLD -> servidor del registro.
+#
+# Cubre dos tecnicas ATT&CK que el laboratorio no ejercia: T1596.002
+# (Search Open Technical Databases: WHOIS) y T1590.001 (Domain
+# Properties). Y responde a dos preguntas que ningun otro modulo
+# responde: cuando caduca el dominio, y si esta bloqueado contra
+# transferencias.
+#
+# Dos cosas que NO se pueden dar por supuestas:
+#
+#   · Que el servidor haya contestado sobre NUESTRO dominio. Un RDAP
+#     puede devolver una referencia, un objeto de error o el dominio
+#     equivocado. Si `ldhName` no coincide con lo que se pidio, no se
+#     reporta nada: es el mismo principio del control negativo.
+#   · Que exista servidor RDAP. Muchos ccTLD no publican ninguno —`.mx`
+#     entre ellos—, y ahi lo correcto es decir "no medido", nunca
+#     "sin bloqueo de transferencia".
+
+# Codigos EPP que interesan, en las dos formas en que aparecen: RDAP
+# los normaliza a minusculas con espacios, pero algunos registros
+# devuelven el nombre EPP crudo.
+_EPP_TRANSFER_LOCK = ("client transfer prohibited", "clienttransferprohibited")
+_EPP_DELETE_LOCK = ("client delete prohibited", "clientdeleteprohibited")
+_EPP_PENDING_DELETE = ("pending delete", "pendingdelete", "redemptionperiod",
+                       "redemption period")
+
+# Margenes de caducidad. Renovar es rutina; lo que deja de serlo es
+# llegar al limite: si el dominio expira, cualquiera puede registrarlo
+# y el takeover es total.
+CADUCIDAD_CRITICA = 0
+CADUCIDAD_ALTA = 15
+CADUCIDAD_MEDIA = 45
+
+
+@dataclass
+class RdapInfo:
+    """Datos de registro de un dominio, ya normalizados."""
+
+    consultado: str = ""
+    ldh_name: str = ""
+    status: List[str] = field(default_factory=list)
+    registration: str = ""
+    expiration: str = ""
+    last_changed: str = ""
+    nameservers: List[str] = field(default_factory=list)
+    registrar: str = ""
+    server: str = ""
+    error: str = ""
+
+    @property
+    def corresponde(self) -> bool:
+        """El objeto devuelto es el dominio que se pidio."""
+        a = (self.ldh_name or "").strip().lower().rstrip(".")
+        b = (self.consultado or "").strip().lower().rstrip(".")
+        return bool(a and b and a == b)
+
+    @property
+    def medido(self) -> bool:
+        return not self.error and self.corresponde
+
+    @property
+    def bloqueado(self) -> bool:
+        """Tiene candado de transferencia."""
+        estados = {s.strip().lower() for s in self.status}
+        return any(e in estados for e in _EPP_TRANSFER_LOCK)
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d.update(corresponde=self.corresponde, medido=self.medido,
+                 bloqueado=self.bloqueado)
+        return d
+
+
+def days_until_iso(fecha: str,
+                   ahora: Optional[datetime] = None) -> Optional[int]:
+    """Dias hasta una fecha ISO-8601 de RDAP, o None si no se entiende."""
+    if not fecha:
+        return None
+    texto = fecha.strip().replace("Z", "+00:00")
+    try:
+        cuando = datetime.fromisoformat(texto)
+    except ValueError:
+        try:
+            cuando = datetime.strptime(texto[:10], "%Y-%m-%d")
+        except ValueError:
+            return None
+    if cuando.tzinfo is None:
+        cuando = cuando.replace(tzinfo=timezone.utc)
+    ahora = ahora or datetime.now(timezone.utc)
+    return int((cuando - ahora).total_seconds() // 86400)
+
+
+def parse_rdap(dominio: str, data: object, server: str = "") -> RdapInfo:
+    """Normaliza una respuesta RDAP. No decide nada: solo ordena."""
+    info = RdapInfo(consultado=(dominio or "").strip().lower(),
+                    server=server)
+    if not isinstance(data, dict):
+        info.error = "respuesta RDAP ilegible"
+        return info
+    info.ldh_name = str(data.get("ldhName") or "").strip().lower()
+    info.status = [str(s) for s in (data.get("status") or [])]
+    for ev in data.get("events") or []:
+        if not isinstance(ev, dict):
+            continue
+        accion = str(ev.get("eventAction") or "").strip().lower()
+        cuando = str(ev.get("eventDate") or "")
+        if accion == "registration":
+            info.registration = cuando
+        elif accion == "expiration":
+            info.expiration = cuando
+        elif accion == "last changed":
+            info.last_changed = cuando
+    info.nameservers = [str(n.get("ldhName") or "").lower()
+                        for n in (data.get("nameservers") or [])
+                        if isinstance(n, dict) and n.get("ldhName")]
+    for ent in data.get("entities") or []:
+        if not isinstance(ent, dict):
+            continue
+        roles = {str(r).lower() for r in (ent.get("roles") or [])}
+        if "registrar" in roles:
+            info.registrar = _nombre_de_entidad(ent) or str(
+                ent.get("handle") or "")
+            break
+    if not info.ldh_name:
+        info.error = "la respuesta no trae ldhName"
+    return info
+
+
+def _nombre_de_entidad(ent: dict) -> str:
+    """Saca el nombre de una entidad jCard, si lo trae."""
+    tarjeta = ent.get("vcardArray")
+    if not (isinstance(tarjeta, list) and len(tarjeta) > 1):
+        return ""
+    for campo in tarjeta[1]:
+        if (isinstance(campo, list) and len(campo) >= 4
+                and campo[0] == "fn"):
+            return str(campo[3])
+    return ""
+
+
+def rdap_findings(domain_name: str,
+                  info: Optional[RdapInfo]) -> List[DomainFinding]:
+    """Hallazgos del registro del dominio.
+
+    Si no se pudo medir —sin servidor RDAP para ese TLD, o el servidor
+    contesto sobre otro dominio— no se reporta NADA. La ausencia de
+    dato no es un hallazgo.
+    """
+    if info is None or not info.medido:
+        return []
+    out: List[DomainFinding] = []
+
+    dias = days_until_iso(info.expiration)
+    if dias is not None:
+        if dias < CADUCIDAD_CRITICA:
+            out.append(DomainFinding(
+                kind="domain-expired", target=domain_name, severity=CRITICAL,
+                title=f"El dominio caduco hace {abs(dias)} dias",
+                detail="Un dominio expirado puede registrarlo cualquiera. "
+                       "Es la forma mas completa de apropiacion: correo, "
+                       "web y certificados del nombre entero.",
+                evidence=info.expiration,
+                probe={"campo": "expiration"}))
+        elif dias <= CADUCIDAD_ALTA:
+            out.append(DomainFinding(
+                kind="domain-expiring", target=domain_name, severity=HIGH,
+                title=f"El dominio caduca en {dias} dias",
+                detail="Si la renovacion falla, el nombre queda libre.",
+                evidence=info.expiration,
+                probe={"campo": "expiration"}))
+        elif dias <= CADUCIDAD_MEDIA:
+            out.append(DomainFinding(
+                kind="domain-expiring", target=domain_name, severity=MEDIUM,
+                title=f"El dominio caduca en {dias} dias",
+                detail="Conviene confirmar que la renovacion automatica "
+                       "esta activa.",
+                evidence=info.expiration,
+                probe={"campo": "expiration"}))
+
+    if info.status and not info.bloqueado:
+        out.append(DomainFinding(
+            kind="domain-unlocked", target=domain_name, severity=MEDIUM,
+            title="Sin candado de transferencia (clientTransferProhibited)",
+            detail="Sin ese estado EPP, un secuestro por cambio de "
+                   "registrador encuentra menos resistencia.",
+            evidence=", ".join(info.status[:5]),
+            probe={"campo": "status"}))
+
+    estados = {s.strip().lower() for s in info.status}
+    if any(e in estados for e in _EPP_PENDING_DELETE):
+        out.append(DomainFinding(
+            kind="domain-pending-delete", target=domain_name,
+            severity=HIGH,
+            title="El dominio esta en proceso de borrado",
+            detail="Pasado el periodo de redencion vuelve a estar libre.",
+            evidence=", ".join(info.status[:5]),
+            probe={"campo": "status"}))
+    return out
+
+
 def severity_rank(sev: str) -> int:
     orden = {CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3}
     return orden.get((sev or "").upper(), 4)

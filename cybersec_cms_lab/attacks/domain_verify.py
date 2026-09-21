@@ -60,6 +60,7 @@ class DomainProbes:
     fetch: Optional[Callable[[str], object]] = None
     axfr: Optional[Callable[[str, str], List[str]]] = None
     connect: Optional[Callable[[str, int], Optional[bool]]] = None
+    rdap: Optional[Callable[[str], object]] = None
     tls: Optional[Callable[[str], domain.CertInfo]] = None
     http_posture: Optional[Callable[[str], Tuple]] = None
     calibration: domain.DnsCalibration = field(
@@ -254,6 +255,37 @@ def verify_port(probes: DomainProbes, host: str, port: int,
                   reps)
 
 
+def verify_rdap(probes: DomainProbes, kind: str,
+                reps: int = 2) -> verify.Verdict:
+    """Corrobora un hallazgo del registro del dominio.
+
+    Control: se pide al MISMO servidor RDAP un dominio inventado del
+    mismo TLD. Debe responder que no lo conoce; si devuelve un objeto
+    valido, ese servidor contesta cualquier cosa y lo que diga sobre
+    el dominio real no vale nada.
+    """
+    if probes.rdap is None:
+        return verify.judge(0, 0, 0, 0)
+
+    def payload():
+        info = probes.rdap(probes.zone)
+        if info is None or not getattr(info, "medido", False):
+            return None
+        return kind in {f.kind
+                        for f in domain.rdap_findings(probes.zone, info)}
+
+    def control():
+        tld = probes.zone.rsplit(".", 1)[-1] if "." in probes.zone else "test"
+        inventado = f"{domain.random_label(18)}.{tld}"
+        info = probes.rdap(inventado)
+        if info is None:
+            return None
+        # Si "mide" un dominio que no existe, el servidor no discrimina.
+        return bool(getattr(info, "medido", False))
+
+    return _judge(payload, control, reps)
+
+
 # ---------------------------------------------------------------
 # Re-evaluacion por tipo (reusa los criterios de attacks/domain.py)
 # ---------------------------------------------------------------
@@ -345,6 +377,9 @@ def verify_finding(f: domain.DomainFinding, probes: DomainProbes,
     if kind == "dangling-cname":
         return verify_dangling(probes, str(f.probe.get("cname", "")),
                                reps=reps)
+
+    if kind.startswith("domain-"):
+        return verify_rdap(probes, kind, reps=2)
 
     if kind == "zone-transfer":
         return verify_axfr(probes, str(f.probe.get("ns", "")), reps=2)

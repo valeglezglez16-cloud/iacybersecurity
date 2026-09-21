@@ -424,3 +424,114 @@ def test_la_calibracion_es_lo_que_evita_los_falsos_positivos(monkeypatch):
     assert {s["name"] for s in rep2.subdomains} == {
         "www.limpia.test", "mail.limpia.test", "blog.limpia.test"}
     assert len(rep2.wildcard_hits) > 50
+
+
+# ---------------------------------------------------------------
+# Registro del dominio (RDAP): WHOIS estructurado
+# ---------------------------------------------------------------
+# Cubre T1596.002 y T1590.001, que el lab no ejercia. Su falso
+# positivo propio es creerle al servidor sin comprobar SOBRE QUE
+# dominio contesto.
+def _rdap_crudo(ldh, dias, bloqueado=True, extra=()):
+    from datetime import datetime, timedelta, timezone
+    cuando = (datetime.now(timezone.utc)
+              + timedelta(days=dias)).isoformat(timespec="seconds")
+    estados = ["client delete prohibited"] + list(extra)
+    if bloqueado:
+        estados.append("client transfer prohibited")
+    return {"ldhName": ldh, "status": estados,
+            "events": [{"eventAction": "expiration", "eventDate": cuando}],
+            "nameservers": [{"ldhName": f"ns1.{ldh}"}],
+            "entities": [{"roles": ["registrar"],
+                          "vcardArray": ["vcard", [["fn", {}, "text",
+                                                    "Mi Registrador"]]]}]}
+
+
+def test_rdap_que_contesta_sobre_otro_dominio_no_se_reporta():
+    """EL falso positivo de RDAP: un servidor puede devolver una
+    referencia o el objeto equivocado. Si `ldhName` no es el dominio
+    pedido, no se afirma nada sobre el."""
+    datos = _rdap_crudo("otra-empresa.com", 3, bloqueado=False)
+    info = domain.parse_rdap("miempresa.com", datos)
+    assert not info.corresponde
+    assert not info.medido
+    assert domain.rdap_findings("miempresa.com", info) == []
+
+
+def test_dominio_bien_registrado_no_genera_hallazgos():
+    info = domain.parse_rdap("x.com", _rdap_crudo("x.com", 300))
+    assert info.medido and info.bloqueado
+    assert domain.rdap_findings("x.com", info) == []
+
+
+def test_dominio_a_punto_de_caducar_es_hallazgo_alto():
+    info = domain.parse_rdap("x.com", _rdap_crudo("x.com", 9))
+    f = [x for x in domain.rdap_findings("x.com", info)
+         if x.kind == "domain-expiring"]
+    assert f and f[0].severity == domain.HIGH
+
+
+def test_dominio_ya_caducado_es_critico():
+    info = domain.parse_rdap("x.com", _rdap_crudo("x.com", -4))
+    f = [x for x in domain.rdap_findings("x.com", info)
+         if x.kind == "domain-expired"]
+    assert f and f[0].severity == domain.CRITICAL
+
+
+def test_sin_candado_de_transferencia_se_reporta():
+    info = domain.parse_rdap("x.com", _rdap_crudo("x.com", 300,
+                                                  bloqueado=False))
+    kinds = {f.kind for f in domain.rdap_findings("x.com", info)}
+    assert "domain-unlocked" in kinds
+
+
+def test_el_candado_se_reconoce_en_sus_dos_formas():
+    """RDAP normaliza a minusculas con espacios, pero algunos registros
+    devuelven el nombre EPP crudo."""
+    for forma in ("client transfer prohibited", "clientTransferProhibited"):
+        info = domain.parse_rdap("x.com", {"ldhName": "x.com",
+                                           "status": [forma]})
+        assert info.bloqueado, forma
+
+
+def test_sin_servidor_rdap_no_se_concluye_nada():
+    """Muchos ccTLD no publican RDAP —`.mx` entre ellos—. Ahi lo
+    correcto es 'no medido', nunca 'sin candado'."""
+    info = domain.RdapInfo(consultado="algo.mx",
+                           error="no hay servidor RDAP publicado para .mx")
+    assert not info.medido
+    assert domain.rdap_findings("algo.mx", info) == []
+
+
+def test_rdap_se_refuta_si_el_registro_conoce_dominios_inventados():
+    """Control negativo: si el servidor 'mide' un dominio que no puede
+    existir, lo que diga del real no vale."""
+    class _Todo:
+        def rdap(self, d):
+            return domain.parse_rdap(d, _rdap_crudo(d, 5, bloqueado=False))
+    p = _Todo()
+    probes = domain_verify.DomainProbes(zone="x.com", resolve=lambda n, t="A": None,
+                                        rdap=p.rdap)
+    v = domain_verify.verify_rdap(probes, "domain-expiring")
+    assert v.status == verify.REFUTED
+
+
+def test_rdap_se_confirma_si_el_registro_discrimina():
+    class _Serio:
+        def rdap(self, d):
+            if d != "x.com":
+                return domain.RdapInfo(consultado=d, error="no lo conozco")
+            return domain.parse_rdap(d, _rdap_crudo("x.com", 5,
+                                                    bloqueado=False))
+    probes = domain_verify.DomainProbes(zone="x.com", resolve=lambda n, t="A": None,
+                                        rdap=_Serio().rdap)
+    assert domain_verify.verify_rdap(probes, "domain-expiring").status == verify.CONFIRMED
+
+
+def test_fechas_iso_de_rdap():
+    from datetime import datetime, timedelta, timezone
+    manana = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    assert 29 <= domain.days_until_iso(manana) <= 30
+    assert domain.days_until_iso("2020-01-01T00:00:00Z") < 0
+    assert domain.days_until_iso("") is None
+    assert domain.days_until_iso("no es una fecha") is None
