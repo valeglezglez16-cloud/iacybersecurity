@@ -163,3 +163,63 @@ def test_los_alias_de_hallazgo_resuelven_al_mismo_mapeo():
     assert attack_map.for_finding("tls-untrusted") is \
         attack_map.for_finding("tls-expired")
     assert attack_map.for_finding("no-existe-este-tipo") is None
+
+
+# ---------------------------------------------------------------
+# Quien usa esto: se cita, no se implementa
+# ---------------------------------------------------------------
+_ACTOR = re.compile(r"^[GS]\d{4}$")
+
+
+def test_los_identificadores_de_adversario_tienen_la_forma_del_estandar():
+    for tid, actores in attack_map.ADVERSARIOS.items():
+        assert tid in attack_map.TECHNIQUES, tid
+        assert actores, tid
+        for a in actores:
+            assert _ACTOR.match(a.aid), f"{tid}: {a.aid}"
+            assert a.nombre and a.nota, a.aid
+
+
+def test_la_url_distingue_grupo_de_software():
+    """Un G#### vive en /groups/ y un S#### en /software/: cruzarlos
+    da un enlace roto en el anexo, que es justo donde se revisa."""
+    for actores in attack_map.ADVERSARIOS.values():
+        for a in actores:
+            carpeta = "/groups/" if a.aid.startswith("G") else "/software/"
+            assert carpeta in a.url, a.aid
+            assert a.url.endswith(f"/{a.aid}/")
+            assert a.es_grupo == a.aid.startswith("G")
+
+
+def test_solo_se_citan_adversarios_de_tecnicas_que_el_lab_reproduce():
+    """Citar un grupo de una tecnica que el laboratorio no toca seria
+    decorar el anexo con nombres que no vienen a cuento."""
+    reproducidas = set(attack_map.covered_techniques())
+    for tid in attack_map.ADVERSARIOS:
+        assert tid in reproducidas, tid
+
+
+def test_adversarios_de_vuln_no_repite_y_resuelve_por_tecnica():
+    de_sql = attack_map.adversarios_de_vuln("sql")
+    ids = [a.aid for a in de_sql]
+    assert ids and len(ids) == len(set(ids))
+    assert "S0225" in ids           # sqlmap, via T1190
+    assert attack_map.adversarios_de_vuln("csrf") == []   # sin tecnica
+
+
+def test_ningun_adversario_citado_se_implementa_en_el_codigo():
+    """La linea que no se cruza: esto es marco teorico. Si algun dia
+    aparece un modulo que emule a G0007 o empaquete a S0225, este test
+    lo detiene antes de que llegue a la tesis."""
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parent.parent
+    ids = {a.aid for ac in attack_map.ADVERSARIOS.values() for a in ac}
+    permitidos = {raiz / "lab" / "attack_map.py"}
+    for py in list((raiz / "attacks").rglob("*.py")) + \
+            list((raiz / "lab").rglob("*.py")):
+        if py in permitidos or py.name.startswith("test_"):
+            continue
+        texto = py.read_text(encoding="utf-8", errors="ignore")
+        for aid in ids:
+            assert aid not in texto, f"{py.name} menciona {aid}"

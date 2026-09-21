@@ -174,6 +174,29 @@ def cobertura_markdown() -> str:
             continue
         out.append(f"| {t} | {tec.name} | {tec.tactic} | "
                    f"{', '.join(claves)} |")
+    out += ["", "## Quien emplea estas tecnicas", "",
+            "ATT&CK cataloga tambien a los adversarios (G####) y al "
+            "software ofensivo (S####) asociados a cada tecnica. Se "
+            "incluye porque responde a la pregunta que da sentido al "
+            "laboratorio: esto que se reproduce en un entorno "
+            "controlado, quien lo usa de verdad.", "",
+            "Es CITA, no implementacion: el laboratorio no contiene "
+            "ninguna de estas herramientas ni reproduce el "
+            "comportamiento de ninguno de estos grupos. Se listan pocos "
+            "y verificados en la ficha de la propia tecnica, en vez de "
+            "una lista larga sin respaldo.", ""]
+    for tid, actores in sorted(attack_map.ADVERSARIOS.items()):
+        tec = attack_map.technique(tid)
+        out += ["", f"### {tid} - {tec.name if tec else ''}", ""]
+        if todas.get(tid):
+            out += [f"Lo reproduce el laboratorio en: "
+                    f"{', '.join(todas[tid])}.", ""]
+        out += ["| Identificador | Tipo | Nombre | Como la emplea |",
+                "|---|---|---|---|"]
+        for a in actores:
+            out.append(f"| [{a.aid}]({a.url}) | "
+                       f"{'Grupo' if a.es_grupo else 'Software'} | "
+                       f"{a.nombre} | {a.nota} |")
     return "\n".join(out) + "\n"
 
 

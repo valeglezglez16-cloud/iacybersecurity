@@ -221,6 +221,70 @@ def technique(tid: str) -> Optional[Technique]:
 
 
 # ---------------------------------------------------------------
+# Quien usa esto de verdad
+# ---------------------------------------------------------------
+# ATT&CK cataloga tambien a los adversarios (G####) y al software
+# ofensivo (S####) que emplean cada tecnica. Sirve para lo que un
+# jurado pregunta: "esto que reproduce el laboratorio, ¿quien lo usa?".
+#
+# Es MAPEO Y CITA, no implementacion: aqui no se escribe ni se
+# distribuye ninguna de estas herramientas. Se listan pocos y bien
+# citados —de la tabla "Procedure Examples" de la propia ficha,
+# consultada el 21/09/2026— en vez de una lista larga sin respaldo.
+@dataclass(frozen=True)
+class Adversario:
+    aid: str            # G#### (grupo) o S#### (software)
+    nombre: str
+    nota: str
+
+    @property
+    def es_grupo(self) -> bool:
+        return self.aid.startswith("G")
+
+    @property
+    def url(self) -> str:
+        carpeta = "groups" if self.es_grupo else "software"
+        return f"https://attack.mitre.org/{carpeta}/{self.aid}/"
+
+
+ADVERSARIOS: Dict[str, Tuple[Adversario, ...]] = {
+    "T1190": (
+        Adversario("G0007", "APT28",
+                   "explota vulnerabilidades de Exchange y lanza "
+                   "inyeccion SQL contra sitios web externos"),
+        Adversario("G0096", "APT41",
+                   "accede por ProxyLogon o por inyeccion SQL"),
+        Adversario("G1017", "Volt Typhoon",
+                   "entra explotando software y dispositivos expuestos "
+                   "a internet"),
+        Adversario("G0125", "HAFNIUM",
+                   "compromete servidores Exchange en las instalaciones"),
+        Adversario("S0225", "sqlmap",
+                   "automatiza la explotacion de inyeccion SQL"),
+        Adversario("S0224", "Havij",
+                   "automatiza la inyeccion SQL"),
+    ),
+}
+
+
+def adversarios_de(tid: str) -> Tuple[Adversario, ...]:
+    """Grupos y software que ATT&CK asocia a esa tecnica."""
+    return ADVERSARIOS.get(tid, ())
+
+
+def adversarios_de_vuln(key: str) -> List[Adversario]:
+    """Quien usa las tecnicas que reproduce este vector, sin repetir."""
+    vistos, out = set(), []
+    m = for_vuln(key)
+    for tid in (m.techniques if m else ()):
+        for a in adversarios_de(tid):
+            if a.aid not in vistos:
+                vistos.add(a.aid)
+                out.append(a)
+    return out
+
+
+# ---------------------------------------------------------------
 # Mapeo
 # ---------------------------------------------------------------
 @dataclass(frozen=True)
