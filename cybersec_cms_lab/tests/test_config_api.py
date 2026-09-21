@@ -192,10 +192,13 @@ def test_online_exige_que_la_api_conteste():
 def test_si_falta_el_modelo_preferido_se_cambia_al_de_respaldo():
     """Antes esto aparecia a mitad de un analisis, no al conectar."""
     a = _analizador(_cliente(["llama-3.1-8b-instant"]))
+    preferido = a.model
     h = a.health_check()
     assert h.ok
     assert a.model == "llama-3.1-8b-instant"
-    assert "no disponible" in h.detail
+    # El detalle tiene que nombrar el que NO estaba, o el cambio pasa
+    # desapercibido en el informe.
+    assert preferido in h.detail
 
 
 def test_sin_ningun_modelo_conocido_no_se_dice_online():
@@ -298,3 +301,46 @@ def test_verify_api_exige_que_el_analisis_venga_del_modelo(monkeypatch):
     monkeypatch.setattr(LLMSecurityAnalyzer, "analyze_vulnerability",
                         _fallback)
     assert LA.verify_api(verbose=False)["ok"] is False
+
+
+# ---------------------------------------------------------------
+# Eleccion de modelo: Groq retira modelos
+# ---------------------------------------------------------------
+# Medido contra una cuenta real: `llama-3.3-70b-versatile` y
+# `llama-3.1-8b-instant` —los dos que el proyecto tenia fijos— ya no
+# existen. Con nombres fijos, la retirada de un modelo solo se nota a
+# mitad de un analisis; con lista de preferencia, al conectar.
+def test_se_elige_el_primero_de_la_preferencia_que_exista():
+    disponibles = {"openai/gpt-oss-20b", "qwen/qwen3.8-27b",
+                   "whisper-large-v3"}
+    assert LA.elegir_modelo(disponibles) == "openai/gpt-oss-20b"
+
+
+def test_sin_ningun_modelo_soportado_se_dice_que_no_hay():
+    assert LA.elegir_modelo({"whisper-large-v3", "allam-2-7b"}) == ""
+    assert LA.elegir_modelo(set()) == ""
+    assert LA.elegir_modelo(None) == ""
+
+
+def test_la_preferencia_solo_lleva_modelos_de_chat():
+    """Whisper transcribe audio y prompt-guard clasifica: ninguno
+    redacta un dossier."""
+    for m in LA.MODEL_PREFERENCE:
+        assert "whisper" not in m
+        assert "prompt-guard" not in m
+
+
+def test_health_check_cambia_al_modelo_que_la_cuenta_si_tiene():
+    a = _analizador(_cliente(["openai/gpt-oss-120b", "whisper-large-v3"]))
+    a.model = "llama-3.3-70b-versatile"      # el retirado
+    h = a.health_check()
+    assert h.ok
+    assert a.model == "openai/gpt-oss-120b"
+    assert "no esta en esta cuenta" in h.detail
+
+
+def test_health_check_avisa_si_no_hay_ningun_modelo_utilizable():
+    a = _analizador(_cliente(["whisper-large-v3", "allam-2-7b"]))
+    v = a.health_check()
+    assert v.status == API_MODEL
+    assert not v.ok

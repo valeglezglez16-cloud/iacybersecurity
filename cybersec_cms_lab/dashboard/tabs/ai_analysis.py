@@ -20,7 +20,8 @@ REPORTS_DIR = Path(__file__).resolve().parent.parent.parent / "reports"
 def render(ss):
     st.markdown(tab_header(
         "Motor de IA", "Analisis de vulnerabilidades",
-        "Llama 3.3 70b o fallback local generan diagnostico, CVSS, "
+        "El modelo de Groq disponible en la cuenta, o el fallback local, "
+        "generan diagnostico, CVSS, "
         "codigo corregido y mitigaciones."),
         unsafe_allow_html=True)
 

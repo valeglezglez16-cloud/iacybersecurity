@@ -57,6 +57,42 @@ _MENSAJES = {
 }
 
 
+# ---------------------------------------------------------------
+# Modelos
+# ---------------------------------------------------------------
+# Groq retira modelos con cierta frecuencia: `llama-3.3-70b-versatile`
+# y `llama-3.1-8b-instant` —los dos que el proyecto tenia fijos— ya no
+# existen en las cuentas nuevas. Fijar un nombre concreto convierte esa
+# retirada en un fallo que solo aparece a mitad de un analisis.
+#
+# Por eso hay una LISTA DE PREFERENCIA y `health_check` se queda con el
+# primero que la cuenta tenga DE VERDAD. Solo entran modelos de chat:
+# whisper transcribe audio y prompt-guard clasifica, no sirven para
+# redactar un dossier.
+MODEL_PREFERENCE = (
+    "openai/gpt-oss-120b",        # el mas capaz de los abiertos en Groq
+    "openai/gpt-oss-20b",         # mismo formato, mas rapido
+    "qwen/qwen3.8-27b",
+    "groq/compound",
+    "groq/compound-mini",
+    "llama-3.3-70b-versatile",    # si vuelven, se prefieren antes que nada
+    "llama-3.1-8b-instant",
+)
+
+
+def elegir_modelo(disponibles, preferencia=MODEL_PREFERENCE):
+    """Primer modelo de la preferencia que la cuenta tenga.
+
+    Devuelve "" si no hay ninguno: mejor decirlo que llamar a un
+    modelo inexistente y fallar en la primera peticion real.
+    """
+    ids = set(disponibles or ())
+    for m in preferencia:
+        if m in ids:
+            return m
+    return ""
+
+
 def _status_de_error(exc: Exception) -> str:
     """Traduce el fallo de la SDK a un motivo entendible.
 
@@ -190,8 +226,10 @@ class LLMSecurityAnalyzer:
         self.client = None
         self.last_error = ""
         self.health: Optional[ApiHealth] = None
-        self.model = "llama-3.3-70b-versatile"
-        self.fallback_model = "llama-3.1-8b-instant"
+        # Provisionales: `health_check` los sustituye por lo que la
+        # cuenta tenga de verdad (ver MODEL_PREFERENCE).
+        self.model = MODEL_PREFERENCE[0]
+        self.fallback_model = MODEL_PREFERENCE[1]
         self.timeout = timeout
 
         if GROQ_AVAILABLE and self.api_key:
@@ -267,16 +305,29 @@ class LLMSecurityAnalyzer:
         latencia = int((time.time() - t0) * 1000)
 
         disponibles = _ids_de_modelos(listado)
-        if disponibles and self.model not in disponibles:
-            if self.fallback_model in disponibles:
-                anterior, self.model = self.model, self.fallback_model
-                return _h(API_ONLINE,
-                          f"{anterior} no disponible en esta cuenta; se usa "
-                          f"{self.fallback_model}", latencia, self.model)
+        if not disponibles:
+            # La cuenta no listo modelos, pero autentico: se sigue con
+            # el preferido en vez de bloquear por no poder comprobarlo.
+            return _h(API_ONLINE, "la cuenta no devolvio lista de modelos",
+                      latencia, self.model)
+
+        elegido = elegir_modelo(disponibles)
+        if not elegido:
             return _h(API_MODEL,
-                      f"{self.model} no esta entre los "
-                      f"{len(disponibles)} modelos de la cuenta", latencia)
-        return _h(API_ONLINE, "", latencia, self.model)
+                      f"ninguno de los {len(MODEL_PREFERENCE)} modelos "
+                      f"soportados esta entre los {len(disponibles)} de la "
+                      f"cuenta", latencia)
+
+        anterior = self.model
+        self.model = elegido
+        # El de respaldo es el siguiente de la preferencia que exista.
+        resto = [m for m in MODEL_PREFERENCE
+                 if m in disponibles and m != elegido]
+        self.fallback_model = resto[0] if resto else elegido
+
+        detalle = ("" if elegido == anterior else
+                   f"{anterior} no esta en esta cuenta; se usa {elegido}")
+        return _h(API_ONLINE, detalle, latencia, self.model)
 
     def _call_model(self, prompt: str) -> dict:
         """Una llamada al modelo. Devuelve el JSON ya parseado.
@@ -984,7 +1035,7 @@ Responde SOLO con el JSON, sin texto adicional."""
         return html
 
 
-# Alias retrocompatible: el analizador usa Groq + Llama 3.3, no GPT de
+# Alias retrocompatible: el analizador usa Groq, no GPT de
 # OpenAI. Se conserva el nombre viejo para no romper imports externos.
 GPTSecurityAnalyzer = LLMSecurityAnalyzer
 

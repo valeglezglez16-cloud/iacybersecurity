@@ -71,7 +71,7 @@ def render(ss):
 
     col_opts, col_run = st.columns([3, 1])
     with col_opts:
-        run_analysis = st.checkbox("Analisis con IA (Groq · Llama 3.3)",
+        run_analysis = st.checkbox("Analisis con IA (Groq)",
                                    value=True)
         gen_report = st.checkbox("Generar reporte HTML descargable",
                                  value=True)

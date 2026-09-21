@@ -16,7 +16,7 @@ def render(ss):
 
 ```
 1. Attack    pestana Ataques        ejecutar 1 o 12 vectores
-2. Analyze   pestana Analisis IA    Llama-3.3 o fallback local
+2. Analyze   pestana Analisis IA    modelo de Groq o fallback local
 3. Patch     pestana Parches        fix automatico con backup
 4. Verify    re-ejecutar el ataque  debe fallar tras el parche
 ```
@@ -59,7 +59,8 @@ posture = 100 - (penalty_actual / penalty_maximo) * 100
 
 ### Modo IA
 
-- Con `GROQ_API_KEY` en el environment se usa Llama 3.3 70b.
+- Con `GROQ_API_KEY` en `.env` se usa el mejor modelo de chat que
+  tenga la cuenta (ver MODEL_PREFERENCE); sin ella, el catalogo local.
 - Sin API key se aplica el fallback local con plantillas de fix por
   categoria.
 
