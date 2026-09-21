@@ -741,12 +741,33 @@ code { color: var(--txt-mid); font-size: 0.8rem; }
 .chip.danger  { color: #e2a094; background: rgba(201,112,100,0.18); }
 .chip.info    { color: #9cb6d2; background: rgba(107,138,175,0.20); }
 
-/* Cromo de Streamlit fuera: el menu, el pie, la barra de "Deploy" y la
-   cinta de color superior. Lo que queda en pantalla es el contenido. */
+/* Cromo de Streamlit fuera: el menu, el pie, el boton de "Deploy" y la
+   cinta de color superior. Lo que queda en pantalla es el contenido.
+
+   OJO: no se puede ocultar `stToolbar` entero. Streamlit mete DENTRO de
+   esa barra el boton que vuelve a abrir la barra lateral
+   (`stExpandSidebarButton`), asi que ocultarla dejaba la lateral
+   irrecuperable en cuanto se cerraba —y se cierra sola si la ventana
+   es estrecha—. Con ella se iban el selector de objetivo y el campo de
+   la clave. Se ocultan solo las ACCIONES. */
 #MainMenu, footer { visibility: hidden; }
 [data-testid="stHeader"] { background: transparent !important; }
-[data-testid="stToolbar"], [data-testid="stDecoration"] {
+[data-testid="stToolbarActions"],
+[data-testid="stAppDeployButton"],
+[data-testid="stMainMenu"],
+[data-testid="stDecoration"] {
   display: none !important;
+}
+/* El boton de reabrir la lateral se queda, y con el material del tema. */
+[data-testid="stExpandSidebarButton"] {
+  background: var(--glass-strong) !important;
+  border: 1px solid var(--glass-border) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--txt) !important;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+[data-testid="stExpandSidebarButton"]:hover {
+  background: rgba(255,255,255,.17) !important;
 }
 /* El indicador de "ejecutando" se queda: es la unica senal de que una
    corrida larga sigue viva, y trae el boton de parar. */

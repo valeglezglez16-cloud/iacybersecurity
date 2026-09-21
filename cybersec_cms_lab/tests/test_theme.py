@@ -124,3 +124,30 @@ def test_app_uses_the_reloading_loader():
     app = (Path(__file__).resolve().parent.parent / "dashboard" / "app.py"
            ).read_text(encoding="utf-8")
     assert "css()" in app, "app.py debe llamar theme.css(), no la constante"
+
+
+def test_no_se_oculta_la_barra_de_herramientas_entera():
+    """Ocultar `stToolbar` deja la barra lateral irrecuperable.
+
+    Streamlit pinta DENTRO de esa barra el boton que vuelve a abrir la
+    lateral (`stExpandSidebarButton`). Al ocultarla entera para quitar
+    el boton de "Deploy", una vez cerrada la lateral —y se cierra sola
+    si la ventana es estrecha— no habia forma de recuperarla, y con
+    ella se iban el selector de objetivo y el campo de la clave de la
+    API. Se ocultan solo `stToolbarActions` / `stAppDeployButton` /
+    `stMainMenu`.
+    """
+    for m in re.finditer(r"([^{}]+)\{([^}]*)\}", BODY):
+        selector, cuerpo = m.group(1), m.group(2)
+        if '[data-testid="stToolbar"]' not in selector:
+            continue
+        compacto = cuerpo.replace(" ", "")
+        assert "display:none" not in compacto, (
+            "theme.css oculta stToolbar entero: eso esconde tambien el "
+            "boton de reabrir la barra lateral")
+
+
+def test_el_boton_de_reabrir_la_lateral_sigue_estilado():
+    """Si alguien lo quita del CSS, conviene que falle aqui y no en la
+    cara del usuario con la lateral cerrada."""
+    assert "stExpandSidebarButton" in CSS
