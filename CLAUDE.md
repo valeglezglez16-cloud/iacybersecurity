@@ -236,10 +236,16 @@
   ATT&CK (de `attack_map`) y su severidad (del catálogo). **Cada regla
   declara de qué log sale su señal**: el log de acceso no registra el
   cuerpo, así que los ataques por POST —SQLi, XSS almacenado, subida,
-  CSRF— NO son detectables ahí y lo dicen (`requiere_instrumentacion`).
-  Medido: 7 de 12 detectables con el log de acceso, 5 exigen
-  instrumentar. Cada regla dispara con el ataque real URL-encodeado y
-  **no** dispara contra un corpus de tráfico legítimo.
+  command injection— NO son detectables ahí y lo dicen
+  (`requiere_instrumentacion`). Medido contra el log REAL del CMS bajo
+  ataque (`tests/fixtures/acceso_real.log`): **6 de 12 desde el log de
+  acceso, 6 exigen instrumentar**.
+  **Una regla `LOG_APP` debe apoyarse en un campo que el servidor web
+  no escribe** —el cuerpo, o algo que solo la aplicación sabe
+  (`recurso_ajeno`, `token_csrf`)—. Cuando la marca era solo prosa,
+  IDOR y CSRF miraban únicamente `path` y disparaban 16 y 2 veces
+  sobre tráfico legítimo del propio log. `test_detection.py` lo fija
+  por estructura, no por el log de ejemplo.
 - `lab/annex.py` — `python -m lab.annex` genera el anexo de la tesis:
   trazabilidad (md + csv), cobertura ATT&CK y las reglas Sigma. Une
   las tres fuentes sin copiarlas, así que se regenera y no se
@@ -579,7 +585,33 @@ Tres más salieron al añadir RDAP y las reglas de detección. Fijadas en
 - **regla de detección sobre un log que no ve el cuerpo** — el log de
   acceso solo trae la línea de petición. Una regla que dijera detectar
   ahí un POST de inyección estaría mintiendo. Cada regla declara su
-  fuente, y 5 de las 12 exigen instrumentar la aplicación.
+  fuente, y 6 de las 12 exigen instrumentar la aplicación.
+
+Y tres más que salieron de **probar las reglas contra el log REAL** en
+vez de contra líneas escritas a mano. Es el error del recon —concluir
+de algo que uno mismo produjo— en su versión de detección: una regla
+que no se prueba contra el log que va a leer no está probada. Fijadas
+en `tests/test_detection.py` con `tests/fixtures/acceso_real.log`:
+
+- **la fuente declarada tiene que aguantar el tráfico real** —
+  `lab-cmd-injection` decía salir del log de acceso, pero la
+  herramienta se invoca por POST: lo único que queda escrito es
+  `POST /tools/ping`. La regla no habría disparado jamás en
+  producción, y los tests sintéticos no lo veían porque le pasaban un
+  GET que el atacante nunca envía.
+- **marcar `requiere_instrumentacion` no basta si el código no lo
+  cumple** — `lab-idor` y `lab-csrf` estaban bien clasificadas, pero
+  sus señales miraban solo `path`: contra un log de acceso disparaban
+  con cualquier visita legítima al endpoint, **16 y 2 veces en una
+  sola corrida**. Habrían llegado al anexo como generadoras de falsos
+  positivos. Ahora una regla `LOG_APP` debe apoyarse en un campo que
+  el servidor web no escribe, y hay un test estructural que lo exige
+  aunque el log de ejemplo no la active.
+- **el endpoint no es el ataque** — la ruta dice que se usó la
+  función; solo la aplicación sabe si el recurso era de otro
+  (`recurso_ajeno`) o si el token faltaba (`token_csrf`). Nombrar esos
+  campos es lo que convierte "exige instrumentar" en algo accionable:
+  dice QUÉ hay que registrar.
 
 Y una más, la mayor de todas, en el recon. Fijada en
 `tests/test_discovery.py` y `tests/test_e2e_recon_fp.py`:

@@ -210,11 +210,18 @@ RULES: Tuple[DetectionRule, ...] = (
         rule_id="lab-cmd-injection",
         vuln_key="cmd",
         titulo="Separador de comandos en el parametro de la herramienta",
-        fuente=LOG_ACCESO,
+        # Medido contra el log real del CMS bajo ataque: la herramienta
+        # se invoca por POST, asi que el payload va en el CUERPO y el
+        # log de acceso solo registra "POST /tools/ping". La regla
+        # estaba clasificada como detectable ahi y nunca habria
+        # disparado. Si la aplicacion expusiera la misma herramienta
+        # por GET el separador si seria visible en la linea de
+        # peticion, pero eso es otra aplicacion, no esta.
+        fuente=LOG_APP,
         senales=(
-            Signal("request_line", _p(r"/tools/ping"),
+            Signal("path", _p(r"/tools/ping"),
                    "peticion a la herramienta de diagnostico"),
-            Signal("request_line",
+            Signal("body",
                    _p(r"[;|&]\s*\w+|\$\(|`|%3b|%7c|%26\w"),
                    "separador de comandos (; | & $() ``) en el parametro"),
         ),
@@ -288,6 +295,14 @@ RULES: Tuple[DetectionRule, ...] = (
         senales=(
             Signal("path", _p(r"/admin/pages/edit/\d+"),
                    "edicion de una pagina por identificador"),
+            # Sin esta senal la regla dispara con CUALQUIER visita
+            # legitima al endpoint: medido contra el log real, 16
+            # coincidencias en una corrida. La ruta dice que se uso
+            # la funcion; solo la aplicacion sabe si el recurso era
+            # de otro. Por eso el campo lo emite ella.
+            Signal("recurso_ajeno", _p(r"^si$"),
+                   "el recurso pedido no pertenece al usuario de la "
+                   "sesion (lo determina la aplicacion)"),
         ),
         falsos_positivos=(
             "Un administrador legitimo navegando sus paginas. Sin "
@@ -320,6 +335,12 @@ RULES: Tuple[DetectionRule, ...] = (
         senales=(
             Signal("path", _p(r"/admin/pages/new"),
                    "endpoint de creacion"),
+            # Mismo caso que IDOR: el endpoint lo usa el administrador
+            # todos los dias. Lo que distingue el abuso es que la
+            # peticion llego sin token valido, y eso solo lo sabe la
+            # aplicacion que lo valida.
+            Signal("token_csrf", _p(r"^(ausente|invalido)$"),
+                   "la peticion de escritura llego sin token valido"),
         ),
         falsos_positivos=(
             "Clientes propios que no envian Referer.",
@@ -399,6 +420,11 @@ _CAMPO_SIGMA = {
     "query": "cs-uri-query",
     "status": "sc-status",
     "body": "cs-body",
+    # Campos que NO existen en un log de servidor web: los emite la
+    # aplicacion instrumentada. Se nombran tal cual para que en el
+    # SIEM quede claro que hay que producirlos.
+    "recurso_ajeno": "app-recurso-ajeno",
+    "token_csrf": "app-token-csrf",
 }
 
 

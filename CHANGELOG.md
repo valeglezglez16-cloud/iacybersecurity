@@ -86,8 +86,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
 - **Detección** (`lab/detection.py`): una regla Sigma por cada uno de
   los 12 vectores, con etiqueta ATT&CK, cierra el ciclo atacar →
   **detectar** → parchear → verificar. Cada regla declara de qué log
-  sale su señal: 7 se detectan con el log de acceso y 5 exigen
+  sale su señal: 6 se detectan con el log de acceso y 6 exigen
   instrumentar la aplicación, porque ese log no registra el cuerpo.
+  Los números salen de medir contra el log real del CMS bajo ataque,
+  guardado como fixture.
 - **Anexo para la tesis** (`python -m lab.annex`): tabla de
   trazabilidad en Markdown y CSV, cobertura ATT&CK y las reglas Sigma,
   generados desde las tres fuentes sin copiarlas.
