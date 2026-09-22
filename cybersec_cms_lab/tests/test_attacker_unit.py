@@ -141,3 +141,65 @@ def test_health_check_gives_up_after_all_attempts(monkeypatch):
     hc = a.health_check()
     assert hc["alive"] is False
     assert len(hc["errors"]) == a.HEALTH_ATTEMPTS
+
+
+# ---------------------------------------------------------------
+# Un hallazgo sale de una respuesta real, o no sale
+# ---------------------------------------------------------------
+# La regla del proyecto -cada hallazgo viene de una peticion que se
+# lanzo y de una respuesta que volvio- estaba garantizada solo por
+# como estan escritos los 12 vectores: todos comprueban
+# `if r is None: continue` antes de concluir. Es una garantia por
+# CONVENCION, y una convencion no la comprueba nadie: un vector nuevo
+# que concluya de un valor por defecto, de una excepcion tragada o de
+# una constante entraria al informe como hallazgo legitimo.
+#
+# `_ok()` lo convierte en invariante. Estos tests la fijan.
+def _atacante():
+    return CMSAttacker("http://127.0.0.1:5999", target_file="cms/app.py")
+
+
+def test_no_hay_hallazgo_sin_respuesta_del_objetivo():
+    a = _atacante()
+    a._start_clock()                 # 0 respuestas recibidas
+    r = a._ok("sql", "http://127.0.0.1:5999/login", "payload",
+              "snippet", "deberia descartarse")
+    assert r.success is False
+    assert "sin respuesta" in r.error
+
+
+def test_con_una_respuesta_recibida_el_hallazgo_sale():
+    """El control: la invariante no puede tragarse hallazgos reales."""
+    a = _atacante()
+    a._start_clock()
+    a._resp_count = 1                # como si hubiera vuelto una
+    r = a._ok("sql", "http://127.0.0.1:5999/login", "payload",
+              "snippet", "hallazgo legitimo")
+    assert r.success is True
+    assert r.key == "sql"
+
+
+def test_los_intentos_no_cuentan_como_respuestas():
+    """`_req_count` se incrementa ANTES de salir a la red y sigue
+    contando aunque la peticion reviente. Si la invariante mirara ese
+    contador, un objetivo caido daria hallazgos: cada intento fallido
+    lo subiria igual."""
+    a = _atacante()
+    a._start_clock()
+    # El puerto 5999 no escucha: los intentos suben, las respuestas no.
+    a._get("http://127.0.0.1:5999/nada")
+    a._post("http://127.0.0.1:5999/nada", data={})
+    assert a._req_count == 2
+    assert a._resp_count == 0
+    assert a._ok("sql", "u", "p", "s", "d").success is False
+
+
+def test_el_reloj_reinicia_las_respuestas_entre_ataques():
+    """Cada vector llama a `_start_clock()` al entrar. Si el contador
+    no se reiniciara, la respuesta de un ataque anterior dejaria pasar
+    al siguiente sin que este hubiera tocado el objetivo."""
+    a = _atacante()
+    a._start_clock()
+    a._resp_count = 5
+    a._start_clock()
+    assert a._resp_count == 0

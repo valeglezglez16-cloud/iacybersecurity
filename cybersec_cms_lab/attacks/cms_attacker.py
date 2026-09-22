@@ -140,6 +140,7 @@ class CMSAttacker:
         self.session = _build_session(fast=fast)
         self.results: List[AttackResult] = []
         self._req_count = 0
+        self._resp_count = 0
         self._t0 = 0.0
         self._file_log = _setup_file_logger()
 
@@ -161,6 +162,11 @@ class CMSAttacker:
 
     def _start_clock(self):
         self._req_count = 0
+        # `_req_count` cuenta INTENTOS: se incrementa antes de salir a
+        # la red y sigue contando aunque la peticion reviente. Para
+        # afirmar que el objetivo se ejercio hace falta saber cuantas
+        # respuestas VOLVIERON, que no es lo mismo.
+        self._resp_count = 0
         self._t0 = time.time()
 
     def _elapsed_ms(self) -> int:
@@ -170,7 +176,9 @@ class CMSAttacker:
         kw.setdefault("timeout", self.timeout)
         try:
             self._req_count += 1
-            return self.session.get(url, **kw)
+            r = self.session.get(url, **kw)
+            self._resp_count += 1
+            return r
         except requests.RequestException as e:
             self._emit("debug", f"GET {url} -> {e}")
             return None
@@ -179,7 +187,9 @@ class CMSAttacker:
         kw.setdefault("timeout", self.timeout)
         try:
             self._req_count += 1
-            return self.session.post(url, **kw)
+            r = self.session.post(url, **kw)
+            self._resp_count += 1
+            return r
         except requests.RequestException as e:
             self._emit("debug", f"POST {url} -> {e}")
             return None
@@ -187,6 +197,29 @@ class CMSAttacker:
     def _ok(self, key: str, target_url: str, payload, snippet: str,
             description: str, evidence: Optional[dict] = None,
             confidence: str = "high") -> AttackResult:
+        """Construye un hallazgo. Exige haber ejercido el objetivo.
+
+        La regla del proyecto es que un hallazgo sale de una peticion
+        que se lanzo y de una respuesta que volvio. Eso estaba
+        garantizado solo por como escriben los vectores: cada uno
+        comprueba `if r is None: continue` antes de concluir. Es una
+        garantia por CONVENCION, y una convencion no es una medicion.
+
+        Aqui se vuelve invariante: si en este ataque no volvio ni una
+        respuesta, no se emite el hallazgo. Un vector nuevo que
+        concluya de un valor por defecto, de una excepcion tragada o
+        de una constante, cae aqui en vez de llegar al informe.
+        """
+        if getattr(self, "_resp_count", 0) <= 0:
+            self._emit("error",
+                       f"{key}: se intento reportar un hallazgo sin "
+                       f"ninguna respuesta del objetivo; descartado")
+            return self._fail(
+                key, target_url, payload,
+                description="Descartado: el objetivo no devolvio "
+                            "ninguna respuesta en este ataque, asi que "
+                            "no hay nada que sostenga el hallazgo.",
+                error="sin respuesta del objetivo")
         v: Vulnerability = CATALOG[key]
         return AttackResult(
             success=True, key=key, attack_type=v.name, severity=v.severity,
