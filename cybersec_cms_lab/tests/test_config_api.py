@@ -402,3 +402,66 @@ def test_la_espera_esta_acotada_para_no_dormir_horas():
     de modelo. El tope evita que un mensaje asi cuelgue el analisis."""
     assert _espera_sugerida(_err("try again in 12000s")) == 30.0
     assert _espera_sugerida(_err(_MSG_TPD)) == 0.0
+
+
+# ---------------------------------------------------------------
+# La degradacion tiene que funcionar donde de verdad se usa
+# ---------------------------------------------------------------
+# Medido corriendo el arnes del Capitulo IV contra la API real: con la
+# cuota diaria de `gpt-oss-120b` agotada, insistio contra ese modelo
+# durante toda la corrida sin bajar nunca, hasta agotar el limite de
+# tiempo. Dos causas, ninguna visible desde un test que llamara antes
+# a `health_check()`:
+#
+#   · `_bajar_de_modelo()` exigia `modelos_disponibles`, que solo
+#     rellena `health_check()`. `lab/validation.py` no lo llama, asi
+#     que la lista estaba vacia, no habia candidatos y devolvia False:
+#     la degradacion existia solo si alguien se habia acordado de
+#     comprobar la API antes.
+#   · el conjunto de modelos agotados era POR INSTANCIA, y el arnes
+#     crea un analizador en cada repeticion, asi que lo aprendido se
+#     perdia y se volvia a empezar por el modelo agotado.
+@pytest.fixture(autouse=True)
+def _limpiar_agotados():
+    """El conjunto de agotados es de modulo: aislarlo entre tests."""
+    LA._AGOTADOS.clear()
+    yield
+    LA._AGOTADOS.clear()
+
+
+def test_degrada_sin_haber_llamado_a_health_check():
+    """El caso del arnes: nadie comprobo la API antes."""
+    a = LLMSecurityAnalyzer(api_key=CLAVE)
+    assert a.modelos_disponibles == []
+    inicial = a.model
+    assert a._bajar_de_modelo() is True
+    assert a.model != inicial
+    assert a.model in LA.MODEL_PREFERENCE
+
+
+def test_la_cuota_agotada_es_de_la_cuenta_no_de_la_instancia():
+    """Un analizador nuevo no repite el modelo que ya se sabe agotado:
+    en el arnes eso eran 12 peticiones tiradas por repeticion."""
+    a = LLMSecurityAnalyzer(api_key=CLAVE)
+    agotado = a.model
+    a._bajar_de_modelo()
+    otro = LLMSecurityAnalyzer(api_key=CLAVE)
+    assert otro.model != agotado
+    assert agotado in otro._modelos_agotados
+
+
+def test_si_la_cuenta_declara_sus_modelos_se_respeta_esa_lista():
+    """Cuando `health_check()` si corrio, la lista real manda: no se
+    baja a un modelo que la cuenta no tiene habilitado."""
+    a = LLMSecurityAnalyzer(api_key=CLAVE)
+    a.modelos_disponibles = [LA.MODEL_PREFERENCE[0]]
+    assert a._bajar_de_modelo() is False
+    assert a.model == LA.MODEL_PREFERENCE[0]
+
+
+def test_cuando_no_queda_ningun_modelo_se_rinde_al_catalogo():
+    a = LLMSecurityAnalyzer(api_key=CLAVE)
+    while a._bajar_de_modelo():
+        pass
+    assert a._bajar_de_modelo() is False
+    assert set(LA.MODEL_PREFERENCE) - {a.model} <= a._modelos_agotados

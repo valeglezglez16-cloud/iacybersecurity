@@ -299,6 +299,20 @@
     sirvió el resto de la corrida desde un modelo peor. Un 429 sin
     detalle se lee como transitorio: reintentar cuesta una espera,
     degradar cuesta toda la corrida.
+    **El conjunto de modelos sin cuota (`_AGOTADOS`) es de MÓDULO**,
+    como `_PACER`: que un modelo se agotó hoy es un hecho de la
+    cuenta, no de la instancia. `lab/validation.py` crea un analizador
+    por repetición, así que con el conjunto por instancia lo aprendido
+    se perdía y se volvía a empezar por el modelo agotado.
+    **Y `_bajar_de_modelo()` no exige `modelos_disponibles`**: esa
+    lista solo la rellena `health_check()`, que el arnés no llama, así
+    que estaba vacía, no había candidatos y la degradación existía
+    solo si alguien se había acordado de comprobar la API antes.
+    Medido corriendo el arnés con la cuota de `gpt-oss-120b` agotada:
+    insistió contra ese modelo toda la corrida hasta agotar el límite
+    de tiempo. Sin saber qué tiene la cuenta se prueba
+    `MODEL_PREFERENCE` entera — un modelo no habilitado cuesta una
+    petición, rendirse cuesta la medición.
   · **modo JSON estricto** — los modelos pequeños fallan
     `json_validate_failed`; se reintenta sin `response_format` y
     `_extract_json` recorta el objeto.

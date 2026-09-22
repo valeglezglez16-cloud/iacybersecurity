@@ -109,6 +109,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   Antes agotaba el límite por minuto de la cuenta en una sola llamada
   y el modelo se quedaba sin respuesta para cerrar el JSON, así que
   el 100 % de los parches salía del catálogo local.
+- **La degradación de modelo ahora funciona donde de verdad se usa**:
+  exigía la lista de modelos que solo rellena `health_check()`, y el
+  arnés de validación no lo llama, así que nunca degradaba. Con la
+  cuota diaria agotada insistió contra el mismo modelo toda la corrida
+  hasta agotar el límite de tiempo. Además el conjunto de modelos sin
+  cuota pasa a ser de módulo, como el espaciador: es un hecho de la
+  cuenta y el arnés crea un analizador por repetición.
 - **Un 429 por minuto ya no descarta el modelo**: Groq devuelve el
   mismo código para el límite por minuto (transitorio, "reintenta en
   5,3 s") y para el diario (ese modelo no atiende hasta mañana).

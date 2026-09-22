@@ -130,6 +130,15 @@ class _Pacer:
 # Ajustable con GROQ_TPM si la cuenta sube de plan.
 _PACER = _Pacer(int(os.environ.get("GROQ_TPM", "8000")))
 
+# Que un modelo se quedo sin cuota DIARIA es un hecho de la cuenta, no
+# de una instancia, asi que se comparte igual que el espaciador.
+# Medido: `lab/validation.py` crea un analizador nuevo en cada
+# repeticion, asi que con el conjunto por instancia se volvia a
+# empezar por el modelo agotado una y otra vez. En la corrida del
+# arnes eso fueron 40 peticiones consecutivas contra un modelo que ya
+# no atendia, hasta agotar el tiempo limite.
+_AGOTADOS: set = set()
+
 
 def elegir_modelo(disponibles, preferencia=MODEL_PREFERENCE):
     """Primer modelo de la preferencia que la cuenta tenga.
@@ -314,7 +323,11 @@ class LLMSecurityAnalyzer:
         self.health: Optional[ApiHealth] = None
         # Provisionales: `health_check` los sustituye por lo que la
         # cuenta tenga de verdad (ver MODEL_PREFERENCE).
-        self.model = MODEL_PREFERENCE[0]
+        # Se arranca en el primero que NO se haya quedado sin cuota
+        # hoy: descubrirlo con una peticion fallida cuesta una llamada
+        # por instancia, y el arnes crea una por repeticion.
+        self.model = next((m for m in MODEL_PREFERENCE
+                           if m not in _AGOTADOS), MODEL_PREFERENCE[0])
         self.fallback_model = MODEL_PREFERENCE[1]
         self.timeout = timeout
 
@@ -353,7 +366,7 @@ class LLMSecurityAnalyzer:
         # comparte entre instancias del proceso.
         self.pacer = _PACER
         self.modelos_disponibles: List[str] = []
-        self._modelos_agotados: set = set()
+        self._modelos_agotados = _AGOTADOS
         # Ultimo parche aplicado: ruta del respaldo y detalle, para que
         # el dashboard los persista en la bitacora de auditoria.
         self.last_backup_path = ""
@@ -371,8 +384,17 @@ class LLMSecurityAnalyzer:
 
         Devuelve False si ya no queda ninguno por probar.
         """
+        # `modelos_disponibles` lo rellena `health_check()`. Quien no
+        # lo llame —el arnes de validacion no lo hacia— se quedaba con
+        # la lista vacia, y entonces NO habia candidatos y esto
+        # devolvia False: la degradacion existia solo si alguien se
+        # habia acordado de comprobar la API antes. Sin saber que tiene
+        # la cuenta se prueba la preferencia completa; un modelo que no
+        # este habilitado cuesta una peticion fallida, rendirse cuesta
+        # la corrida entera.
+        universo = self.modelos_disponibles or MODEL_PREFERENCE
         candidatos = [m for m in MODEL_PREFERENCE
-                      if m in (self.modelos_disponibles or ())
+                      if m in universo
                       and m not in self._modelos_agotados
                       and m != self.model]
         if not candidatos:
