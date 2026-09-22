@@ -343,6 +343,19 @@ _ABSENCE_QUERIES = {
     "dnssec-missing": ("{zone}", "DNSKEY"),
 }
 
+# Transporte del correo. NO van por `_ABSENCE_QUERIES` a proposito:
+# ese procedimiento comprueba "el nombre no contesta", y el hallazgo
+# aqui afirma otra cosa, "no hay politica con este marcador". Un
+# dominio cuyo `_mta-sts` solo acumula tokens de verificacion de
+# terceros tiene el nombre contestando Y la politica ausente: el
+# hallazgo es cierto y `verify_absence` lo habria refutado. Es el
+# mismo error que las reglas de deteccion mirando `path` en vez del
+# campo que de verdad distingue.
+_TRANSPORT_KINDS = {
+    "mta-sts-missing": ("_mta-sts.{zone}", "v=STSv1"),
+    "tls-rpt-missing": ("_smtp._tls.{zone}", "v=TLSRPTv1"),
+}
+
 _EMAIL_KINDS = ("spf-missing", "spf-multiple", "spf-permissive",
                 "spf-no-all", "spf-lookups", "dmarc-missing", "dmarc-none",
                 "dmarc-sp-none", "dmarc-pct", "dmarc-no-rua")
@@ -357,6 +370,28 @@ def verify_finding(f: domain.DomainFinding, probes: DomainProbes,
         plantilla, rdtype = _ABSENCE_QUERIES[kind]
         qname = plantilla.format(zone=probes.zone)
         return verify_absence(probes, qname, rdtype, reps=reps)
+
+    if kind in _TRANSPORT_KINDS:
+        plantilla, marcador = _TRANSPORT_KINDS[kind]
+        qname = plantilla.format(zone=probes.zone)
+
+        def _check_transporte():
+            # El MISMO criterio que uso el descubrimiento. Si se
+            # reimplementara aqui, una correccion en uno dejaria al
+            # otro midiendo lo de antes.
+            presente = domain.marcador_en_txt(
+                probes.resolve(qname, "TXT"), marcador)
+            return None if presente is None else (not presente)
+
+        def _control_resolver():
+            # Si el apex tampoco responde por SOA, el resolver esta
+            # roto y no se afirma ninguna ausencia.
+            r = probes.resolve(probes.zone, "SOA")
+            if r is None or r.unmeasured:
+                return None
+            return r.absent
+
+        return _judge(_check_transporte, _control_resolver, reps)
 
     if kind in _EMAIL_KINDS:
         def _check():

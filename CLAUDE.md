@@ -158,6 +158,18 @@
   de más. `_leer_clave_y_firma()` parsea el DER con `cryptography`
   porque `getpeercert()` no expone ni el tipo de clave, ni su tamaño,
   ni el algoritmo de firma; si no puede leerlo devuelve "no medido".
+- `attacks/domain.py::transport_findings` — protección del TRANSPORTE
+  del correo: MTA-STS (RFC 8461) y TLS-RPT (RFC 8460). SPF y DMARC
+  dicen *quién* puede enviar; no dicen si el correo viaja cifrado.
+  STARTTLS es oportunista por diseño, así que un atacante en la ruta
+  puede suprimirlo. **Sin MX no se reporta nada**: un dominio que no
+  recibe correo no tiene entrega que degradar, y darlo por carente es
+  el mismo error que contar un null MX como MX.
+  `marcador_en_txt()` vive en `domain.py`, no en el módulo de red,
+  porque lo usan los DOS lados —el que descubre y el que corrobora—;
+  tenerlo dos veces es como el fuzzer se quedó con la versión vieja.
+  Exige el marcador y mira TODOS los registros: un nombre `_algo`
+  acumula tokens de verificación de terceros.
 - `attacks/domain_verify.py` — corroboración, un control negativo por
   tipo de hallazgo: ausencia de registro → el apex por SOA (si también
   "falta", el resolver está roto); takeover → un hermano ALEATORIO de
@@ -668,6 +680,27 @@ relajados: **FP = 0 → 2**):
   suites de exportación como `EXP-RC4-MD5`, no `EXPORT-...`. Con solo
   el marcador "EXPORT" se escapaban las que de verdad aparecen en un
   handshake.
+
+Y dos del transporte de correo, la segunda más interesante que la
+primera. Fijadas en `tests/test_domain_recon.py` y medidas en
+`lab/domain_validation.py` (criterio relajado: **FP = 0 → 2**):
+
+- **corroborar una afirmación distinta de la del hallazgo** — las
+  ausencias de MTA-STS y TLS-RPT se enrutaron primero por
+  `_ABSENCE_QUERIES`, que comprueba «el nombre no contesta». Pero el
+  hallazgo afirma «no hay política con este marcador», que no es lo
+  mismo: un `_mta-sts` que solo acumula tokens de verificación
+  contesta Y carece de política. El hallazgo era cierto y la
+  verificación lo habría refutado — un generador de falsos NEGATIVOS,
+  silencioso. Ahora tienen procedimiento propio, que re-mide el
+  criterio y controla con el SOA del apex.
+- **el criterio, en un solo sitio** — al darles procedimiento propio
+  quedaron dos implementaciones del mismo marcador, una en el módulo
+  de red y otra en el de corroboración. Con las dos, relajar una no
+  movía la matriz: la otra lo tapaba. Y peor, una corrección en una
+  dejaría a la otra midiendo lo de antes. Unificado en
+  `domain.marcador_en_txt`; solo entonces la trampa del fixture
+  empezó a registrar.
 
 Y una más, la mayor de todas, en el recon. Fijada en
 `tests/test_discovery.py` y `tests/test_e2e_recon_fp.py`:

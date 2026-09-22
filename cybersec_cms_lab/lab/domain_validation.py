@@ -57,6 +57,7 @@ _KINDS_SIMPLES = (
     "tls-untrusted", "tls-weak-protocol", "no-https-redirect", "no-https",
     "tls-weak-cipher", "tls-weak-cipher-bits", "tls-no-forward-secrecy",
     "tls-weak-key", "tls-weak-signature",
+    "mta-sts-missing", "tls-rpt-missing",
     "domain-expired", "domain-expiring", "domain-unlocked",
     "domain-pending-delete",
 )
@@ -230,6 +231,18 @@ def zona_limpia() -> ZonaFalsa:
                                  "CNAME": ["limpia.ghost.io"]},
             "_dmarc.limpia.test": {
                 "TXT": ["v=DMARC1; p=reject; rua=mailto:dmarc@limpia.test"]},
+            # Transporte del correo protegido: MTA-STS y TLS-RPT.
+            # La TRAMPA va delante de la politica: un nombre `_algo`
+            # suele acumular tokens de verificacion de terceros. Un
+            # criterio que mire "el nombre contesta" -o solo el primer
+            # registro- da por buena la politica que no esta; es
+            # literalmente el falso negativo que ya dio SPF.
+            "_mta-sts.limpia.test": {
+                "TXT": ["google-site-verification=Xy9_trampa",
+                        "v=STSv1; id=20260922T120000"]},
+            "_smtp._tls.limpia.test": {
+                "TXT": ["ms-domain-verification=abc-trampa",
+                        "v=TLSRPTv1; rua=mailto:tlsrpt@limpia.test"]},
         },
         externos={"limpia.ghost.io": {"A": ["198.51.100.5"]},
                   "ghost.io": {"A": ["198.51.100.1"]}},
@@ -331,6 +344,7 @@ ESPERADO_EXPUESTA: Set[str] = {
     "domain-expiring", "domain-unlocked",
     "tls-weak-cipher", "tls-weak-cipher-bits", "tls-no-forward-secrecy",
     "tls-weak-key", "tls-weak-signature",
+    "mta-sts-missing", "tls-rpt-missing",
 }
 
 

@@ -636,3 +636,83 @@ def test_el_lector_del_certificado_no_inventa_cuando_no_puede_leer():
     assert _leer_clave_y_firma(b"esto no es un certificado") == \
         ("", None, "")
     assert _leer_clave_y_firma(b"") == ("", None, "")
+
+
+# ---------------------------------------------------------------
+# Transporte del correo: MTA-STS y TLS-RPT
+# ---------------------------------------------------------------
+# SPF y DMARC dicen QUIEN puede enviar en nombre del dominio. No dicen
+# nada de si el correo viaja cifrado: STARTTLS es oportunista por
+# diseno, asi que un atacante en la ruta puede suprimirlo. MTA-STS
+# (RFC 8461) cierra esa degradacion y TLS-RPT (RFC 8460) avisa cuando
+# alguien la intenta.
+#
+# La afirmacion aqui es NEGATIVA -"no tiene politica"- y por eso
+# cualquier fallo de medicion se convierte en hallazgo si no se
+# vigila. Dos guardias, los dos ya pagados en este proyecto.
+def test_sin_mx_no_hay_transporte_que_proteger():
+    """Un dominio que no recibe correo no tiene entrega que degradar.
+    Reportarle falta de MTA-STS es el mismo error que contar un null
+    MX (RFC 7505) como si fuera un MX: dar por carente lo que esta
+    desactivado a proposito."""
+    assert domain.transport_findings("x.test", False, False, False) == []
+
+
+def test_con_mx_la_ausencia_si_se_reporta():
+    """El control del anterior: si el dominio SI recibe correo, la
+    ausencia es un hallazgo real y no se puede perder."""
+    kinds = [f.kind for f in
+             domain.transport_findings("x.test", True, False, False)]
+    assert kinds == ["mta-sts-missing", "tls-rpt-missing"]
+
+
+def test_no_medido_no_es_ausente():
+    """None significa que el resolver no contesto. Si se tratara como
+    False, un DNS caido produciria dos hallazgos por dominio."""
+    assert domain.transport_findings("x.test", True, None, None) == []
+    kinds = [f.kind for f in
+             domain.transport_findings("x.test", True, None, False)]
+    assert kinds == ["tls-rpt-missing"]
+
+
+def test_que_el_nombre_conteste_no_es_que_exista_la_politica():
+    """El falso negativo simetrico, y es literalmente la leccion de
+    SPF: un `google-site-verification=` hace que el nombre responda al
+    TXT sin que exista la politica. Hay que exigir el MARCADOR."""
+    class _Ans:
+        def __init__(self, records, answered=True, unmeasured=False):
+            self.records = records
+            self.answered = answered
+            self.unmeasured = unmeasured
+
+    otro = _Ans(["google-site-verification=abc123"])
+    assert domain.marcador_en_txt(otro, "v=STSv1") is False
+    real = _Ans(["v=STSv1; id=20260922T120000"])
+    assert domain.marcador_en_txt(real, "v=STSv1") is True
+    assert domain.marcador_en_txt(_Ans([], answered=False), "v=STSv1") is False
+    assert domain.marcador_en_txt(_Ans([], unmeasured=True), "v=STSv1") is None
+    assert domain.marcador_en_txt(None, "v=STSv1") is None
+
+
+# ---------------------------------------------------------------
+# Puertos de acceso remoto
+# ---------------------------------------------------------------
+def test_los_puertos_de_acceso_remoto_de_cisa_estan_cubiertos():
+    """VNC y TeamViewer salen de la lista de CISA "Internet Exposure
+    Reduction Guidance", junto con Telnet y RDP que ya estaban. Son
+    las vias de entrada que las asesorias #StopRansomware nombran una
+    y otra vez."""
+    puertos = set(domain.risky_ports())
+    for p in (23, 3389, 5900, 5938):
+        assert p in puertos, p
+
+
+def test_no_se_reportan_los_puertos_que_hacen_que_el_sitio_exista():
+    """CISA lista 22, 80 y 443 porque su guia es de INVENTARIO de
+    activos, y la propia guia dice que un puerto abierto no indica
+    necesariamente una vulnerabilidad. Copiarlos daria un hallazgo en
+    el 100 % de los objetivos, que es la definicion de un criterio que
+    no discrimina."""
+    puertos = set(domain.risky_ports())
+    for p in (22, 80, 443):
+        assert p not in puertos, p

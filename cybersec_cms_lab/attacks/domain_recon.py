@@ -623,8 +623,19 @@ def run_domain_recon(target: str, timeout: float = 5.0,
         spf = domain.parse_spf(respuestas["TXT"].records)
         dmarc = domain.parse_dmarc(respuestas["DMARC"].records)
         rep.email = {"spf": spf.to_dict(), "dmarc": dmarc.to_dict()}
-        hallazgos += domain.email_findings(
-            zona, spf, dmarc, bool(respuestas["MX"].answered))
+        tiene_mx = bool(respuestas["MX"].answered)
+        hallazgos += domain.email_findings(zona, spf, dmarc, tiene_mx)
+
+        # Transporte del correo. Solo se pregunta si el dominio recibe
+        # correo: sin MX no hay entrega que degradar, y preguntar de
+        # todos modos gasta dos consultas por nada.
+        if tiene_mx:
+            mta = P.resolve(f"_mta-sts.{zona}", "TXT")
+            rpt = P.resolve(f"_smtp._tls.{zona}", "TXT")
+            hallazgos += domain.transport_findings(
+                zona, tiene_mx,
+                domain.marcador_en_txt(mta, "v=STSv1"),
+                domain.marcador_en_txt(rpt, "v=TLSRPTv1"))
         hallazgos += domain.dns_hygiene_findings(
             zona, respuestas["CAA"], respuestas["DNSKEY"])
 

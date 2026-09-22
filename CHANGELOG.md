@@ -114,6 +114,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   testssl.sh, leídos del handshake que ya se hacía. Matriz de dominio:
   TP 20 → 25, TN 238 → 243, FP = 0 y FN = 0.
 
+- **Protección del transporte de correo** (`transport_findings`):
+  MTA-STS (RFC 8461) y TLS-RPT (RFC 8460), con el guardia de que sin
+  MX no hay nada que proteger.
+- **Puertos de acceso remoto**: VNC (5900) y TeamViewer (5938), de la
+  guía «Internet Exposure Reduction» de CISA. NO se copian 22, 80 ni
+  443 de esa lista: es una guía de inventario de activos, no de
+  vulnerabilidades, y reportarlos daría un hallazgo en el 100 % de los
+  objetivos. Matriz de dominio: TP 25 → 27, TN 243 → 249, FP y FN = 0.
+
 ### Changed
 - **El prompt del analizador manda el bloque vulnerable, no el
   archivo entero**: de ~6.190 a 365 tokens por petición (95 % menos).

@@ -528,6 +528,74 @@ class DomainFinding:
         return d
 
 
+def marcador_en_txt(ans, marcador: str) -> Optional[bool]:
+    """Si los TXT de `ans` contienen un registro con ese marcador.
+
+    Devuelve None cuando no se pudo medir, que no es lo mismo que
+    False. Vive aqui y no en el modulo de red porque lo usan los dos
+    lados: el que descubre y el que corrobora. Tenerlo dos veces es
+    como el fuzzer se quedo con la version vieja de un criterio ya
+    endurecido.
+
+    Exige el MARCADOR y mira TODOS los registros: un nombre `_algo`
+    suele acumular tokens de verificacion de terceros, asi que
+    comprobar "el nombre contesta" -o solo el primer registro- da por
+    buena una politica que no esta. Es el falso negativo que ya dio
+    SPF con `google-site-verification=`.
+    """
+    if ans is None or getattr(ans, "unmeasured", False):
+        return None
+    if not getattr(ans, "answered", False):
+        return False
+    m = marcador.lower()
+    return any(m in (r or "").lower() for r in (ans.records or ()))
+
+
+def transport_findings(domain_name: str, tiene_mx: bool,
+                       mta_sts: Optional[bool],
+                       tls_rpt: Optional[bool]) -> List[DomainFinding]:
+    """Proteccion del TRANSPORTE del correo: MTA-STS y TLS-RPT.
+
+    SPF y DMARC responden a "quien puede enviar en mi nombre". No
+    dicen nada sobre si el correo viaja cifrado: STARTTLS es
+    oportunista por diseno, asi que un atacante en la ruta puede
+    borrar la capacidad del servidor y forzar texto plano. MTA-STS
+    (RFC 8461) es lo que cierra esa degradacion, y TLS-RPT (RFC 8460)
+    es lo que avisa cuando alguien la intenta.
+
+    Dos guardias, y los dos ya se pagaron en este proyecto:
+
+      · **sin MX no hay nada que proteger.** Un dominio que NO recibe
+        correo -o que lo declara con un null MX `0 .` del RFC 7505-
+        no tiene transporte entrante que degradar. Reportarle falta de
+        MTA-STS es el mismo error que contar el null MX como MX: dar
+        por carente lo que esta desactivado a proposito.
+      · **None no es False.** `mta_sts=None` significa que el resolver
+        no contesto, no que el registro falte. Una ausencia solo
+        cuenta si se midio.
+    """
+    if not tiene_mx:
+        return []
+    out: List[DomainFinding] = []
+    if mta_sts is False:
+        out.append(DomainFinding(
+            kind="mta-sts-missing", target=domain_name, severity=MEDIUM,
+            title="Sin politica MTA-STS",
+            detail="STARTTLS es oportunista: sin MTA-STS (RFC 8461) un "
+                   "atacante en la ruta puede suprimir el cifrado y "
+                   "leer el correo entrante en texto plano.",
+            probe={"registro": f"_mta-sts.{domain_name}"}))
+    if tls_rpt is False:
+        out.append(DomainFinding(
+            kind="tls-rpt-missing", target=domain_name, severity=LOW,
+            title="Sin TLS-RPT",
+            detail="Sin TLS-RPT (RFC 8460) nadie avisa de los fallos de "
+                   "cifrado en la entrega, asi que un ataque de "
+                   "degradacion pasa desapercibido.",
+            probe={"registro": f"_smtp._tls.{domain_name}"}))
+    return out
+
+
 def email_findings(domain_name: str, spf: SpfRecord, dmarc: DmarcRecord,
                    tiene_mx: bool) -> List[DomainFinding]:
     """Hallazgos de suplantacion de correo.
@@ -932,6 +1000,20 @@ def tls_findings(host: str, cert: CertInfo) -> List[DomainFinding]:
 # ---------------------------------------------------------------
 # Solo puertos cuya exposicion a internet ES el hallazgo. No se listan
 # 80/443: que esten abiertos es el motivo de que exista el sitio.
+#
+# La lista de referencia es "Internet Exposure Reduction Guidance" de
+# CISA, que enumera los servicios que no deberian verse desde fuera.
+# Pero esa lista es para INVENTARIO de activos, no para reportar
+# vulnerabilidades, y la propia guia lo dice: "un puerto abierto no
+# indica necesariamente una vulnerabilidad". Por eso NO se copian tal
+# cual sus tres primeras entradas:
+#   · 80 y 443 son la razon de que el sitio exista;
+#   · 22 (SSH) es el canal de administracion normal de cualquier
+#     servidor Linux. Reportarlo daria un hallazgo en el 100 % de los
+#     objetivos, que es la definicion de un criterio que no discrimina.
+# De ahi se toman los de ACCESO REMOTO que no tienen esa lectura
+# inocente, porque son los que las asesorias #StopRansomware nombran
+# una y otra vez como via de entrada.
 _RISKY_PORTS: Dict[int, Tuple[str, str]] = {
     21: ("FTP", MEDIUM),
     23: ("Telnet", HIGH),
@@ -946,6 +1028,8 @@ _RISKY_PORTS: Dict[int, Tuple[str, str]] = {
     3389: ("RDP", HIGH),
     5432: ("PostgreSQL", HIGH),
     5601: ("Kibana", MEDIUM),
+    5900: ("VNC", HIGH),
+    5938: ("TeamViewer", MEDIUM),
     5984: ("CouchDB", HIGH),
     6379: ("Redis", CRITICAL),
     8080: ("HTTP alternativo", LOW),
