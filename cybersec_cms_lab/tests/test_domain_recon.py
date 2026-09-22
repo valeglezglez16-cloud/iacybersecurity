@@ -535,3 +535,104 @@ def test_fechas_iso_de_rdap():
     assert domain.days_until_iso("2020-01-01T00:00:00Z") < 0
     assert domain.days_until_iso("") is None
     assert domain.days_until_iso("no es una fecha") is None
+
+
+# ---------------------------------------------------------------
+# Criptografia TLS: los dos criterios que hay que implementar al reves
+# ---------------------------------------------------------------
+# Criterios de sslyze y testssl.sh. Se portan los deterministas -los
+# que se leen del handshake que ya se hizo-, y los dos que mas se
+# prestan a implementarse mal son justo los que marcarian como debil a
+# un servidor BIEN configurado. Los valores de la configuracion buena
+# salen de un certificado real: www.google.com, leido el 22/09/2026.
+_BUENO = dict(protocol="TLSv1.3", cipher="TLS_AES_256_GCM_SHA384",
+              cipher_bits=256, key_type="ec", key_bits=256,
+              sig_algorithm="ecdsa-with-SHA256")
+
+
+def _cert(**kw):
+    datos = dict(host="ejemplo.test")
+    datos.update(kw)
+    return domain.CertInfo(**datos)
+
+
+def test_tls13_no_se_marca_sin_forward_secrecy():
+    """TLS 1.3 renombro las suites: `TLS_AES_256_GCM_SHA384` no lleva
+    el intercambio de claves porque en 1.3 la FS es OBLIGATORIA
+    (RFC 8446). Buscar "ECDHE" en el nombre marca como sin-FS a los
+    servidores mejor configurados que existen."""
+    f = domain.tls_crypto_findings("ejemplo.test", _cert(**_BUENO))
+    assert f == [], [x.kind for x in f]
+
+
+def test_una_clave_ec_de_256_bits_no_es_una_clave_debil():
+    """Una curva de 256 bits equivale a RSA de ~3072. Aplicarle el
+    umbral de RSA marcaria practicamente todos los certificados
+    modernos."""
+    f = domain.tls_crypto_findings("ejemplo.test", _cert(**_BUENO))
+    assert not [x for x in f if x.kind == "tls-weak-key"]
+    # Y el control: el mismo tamano en RSA si es debil.
+    rsa = dict(_BUENO, key_type="rsa", key_bits=256)
+    kinds = [x.kind for x in domain.tls_crypto_findings("e.test",
+                                                        _cert(**rsa))]
+    assert "tls-weak-key" in kinds
+
+
+def test_sin_forward_secrecy_si_se_detecta_bajo_tls12():
+    """El otro lado: por debajo de 1.3 el nombre SI dice el
+    intercambio, y una suite RSA pura no da forward secrecy."""
+    malo = dict(_BUENO, protocol="TLSv1.2", cipher="AES128-SHA")
+    kinds = [x.kind for x in domain.tls_crypto_findings("e.test",
+                                                        _cert(**malo))]
+    assert "tls-no-forward-secrecy" in kinds
+
+
+@pytest.mark.parametrize("cipher,esperado", [
+    ("ECDHE-RSA-RC4-SHA", True),
+    ("ECDHE-RSA-DES-CBC3-SHA", True),
+    ("ADH-AES256-SHA", True),
+    ("EXP-RC2-CBC-MD5", True),
+    ("ECDHE-RSA-AES256-GCM-SHA384", False),
+    ("TLS_CHACHA20_POLY1305_SHA256", False),
+])
+def test_solo_los_cifrados_retirados_se_reportan(cipher, esperado):
+    c = _cert(**dict(_BUENO, protocol="TLSv1.2", cipher=cipher))
+    kinds = [x.kind for x in domain.tls_crypto_findings("e.test", c)]
+    assert ("tls-weak-cipher" in kinds) is esperado
+
+
+def test_lo_no_medido_no_produce_hallazgos():
+    """La regla de siempre: no haber podido leer la suite o la clave
+    no es haber comprobado que son correctas."""
+    assert domain.tls_crypto_findings("e.test", _cert(error="timeout")) == []
+    sin_datos = _cert(protocol="TLSv1.2")     # cipher="", bits=None
+    kinds = [x.kind for x in domain.tls_crypto_findings("e.test",
+                                                        sin_datos)]
+    assert "tls-weak-cipher" not in kinds
+    assert "tls-weak-cipher-bits" not in kinds
+    assert "tls-weak-key" not in kinds
+    assert "tls-weak-signature" not in kinds
+
+
+def test_una_firma_sha256_no_se_confunde_con_sha1():
+    """`sha1` como subcadena aparece en... casi nada, pero `ecdsa-with
+    -SHA256` contiene "sha2", no "sha1". El control de que el
+    emparejado no es demasiado laxo."""
+    for firma in ("sha256WithRSAEncryption", "ecdsa-with-SHA384",
+                  "ecdsa-with-SHA256"):
+        c = _cert(**dict(_BUENO, sig_algorithm=firma))
+        kinds = [x.kind for x in domain.tls_crypto_findings("e.test", c)]
+        assert "tls-weak-signature" not in kinds, firma
+    for firma in ("sha1WithRSAEncryption", "md5WithRSAEncryption"):
+        c = _cert(**dict(_BUENO, sig_algorithm=firma))
+        kinds = [x.kind for x in domain.tls_crypto_findings("e.test", c)]
+        assert "tls-weak-signature" in kinds, firma
+
+
+def test_el_lector_del_certificado_no_inventa_cuando_no_puede_leer():
+    """Si el DER no parsea o falta `cryptography`, se devuelve "no
+    medido". Un fallo de lectura nunca debe volverse un hallazgo."""
+    from attacks.domain_recon import _leer_clave_y_firma
+    assert _leer_clave_y_firma(b"esto no es un certificado") == \
+        ("", None, "")
+    assert _leer_clave_y_firma(b"") == ("", None, "")

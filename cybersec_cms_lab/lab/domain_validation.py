@@ -55,6 +55,8 @@ _KINDS_SIMPLES = (
     "dmarc-pct", "dmarc-no-rua", "caa-missing", "dnssec-missing",
     "zone-transfer", "tls-expired", "tls-expiring", "tls-hostname",
     "tls-untrusted", "tls-weak-protocol", "no-https-redirect", "no-https",
+    "tls-weak-cipher", "tls-weak-cipher-bits", "tls-no-forward-secrecy",
+    "tls-weak-key", "tls-weak-signature",
     "domain-expired", "domain-expiring", "domain-unlocked",
     "domain-pending-delete",
 )
@@ -251,7 +253,15 @@ def zona_limpia() -> ZonaFalsa:
         host="limpia.test", not_after=_cert_date(200),
         days_left=200, subject_cn="limpia.test",
         san=["limpia.test", "www.limpia.test"],
-        issuer="Let's Encrypt", protocol="TLSv1.3", trusted=True)
+        issuer="Let's Encrypt", protocol="TLSv1.3", trusted=True,
+        # La trampa criptografica, copiada de un certificado REAL
+        # (www.google.com, leido el 22/09/2026). Es la configuracion
+        # MODERNA, y es justo la que dispara los dos criterios
+        # ingenuos: la suite de TLS 1.3 no menciona ECDHE, y la clave
+        # EC de 256 bits esta muy por debajo del umbral de RSA.
+        cipher="TLS_AES_256_GCM_SHA384", cipher_bits=256,
+        key_type="ec", key_bits=256,
+        sig_algorithm="ecdsa-with-SHA256")
     return z
 
 
@@ -299,7 +309,14 @@ def zona_expuesta() -> ZonaFalsa:
         host="expuesta.test", not_after=_cert_date(-10), days_left=-10,
         subject_cn="otra-empresa.test", san=["otra-empresa.test"],
         issuer="DigiCert", protocol="TLSv1.2", trusted=False,
-        verify_error="certificate verify failed: certificate has expired")
+        verify_error="certificate verify failed: certificate has expired",
+        # Criptografia de 2011: 3DES (Sweet32), clave de sesion de 112
+        # bits, RSA de 1024 y firma SHA-1. Sin forward secrecy porque
+        # la suite es RSA pura, y aqui el protocolo SI es 1.2, asi que
+        # la comprobacion de FS corresponde.
+        cipher="DES-CBC3-SHA", cipher_bits=112,
+        key_type="rsa", key_bits=1024,
+        sig_algorithm="sha1WithRSAEncryption")
     return z
 
 
@@ -312,6 +329,8 @@ ESPERADO_EXPUESTA: Set[str] = {
     "takeover:files.expuesta.test",
     "port-exposed:3306", "port-exposed:6379",
     "domain-expiring", "domain-unlocked",
+    "tls-weak-cipher", "tls-weak-cipher-bits", "tls-no-forward-secrecy",
+    "tls-weak-key", "tls-weak-signature",
 }
 
 

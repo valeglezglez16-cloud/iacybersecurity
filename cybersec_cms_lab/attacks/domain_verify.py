@@ -314,7 +314,12 @@ def _tls_kinds(probes: DomainProbes, host: str) -> Optional[set]:
     cert = probes.tls(host)
     if cert is None or cert.error:
         return None
-    return {f.kind for f in domain.tls_findings(host, cert)}
+    # Los dos conjuntos, porque el despachador enruta por el prefijo
+    # `tls-` y los criterios criptograficos comparten ese prefijo. Si
+    # solo se devolvieran los del certificado, un hallazgo de cifrado
+    # se reproduciria como ausente y quedaria refutado siempre.
+    return ({f.kind for f in domain.tls_findings(host, cert)}
+            | {f.kind for f in domain.tls_crypto_findings(host, cert)})
 
 
 def _http_kinds(probes: DomainProbes, host: str) -> Optional[set]:

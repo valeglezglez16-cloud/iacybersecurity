@@ -41,6 +41,15 @@
 - `attacks/cms_attacker.py` — `CMSAttacker` consume el catálogo.
   `AttackResult.key` apunta al catálogo. Los vectores están en
   `attacks/vectors/<key>.py`.
+  **`_ok()` exige haber ejercido el objetivo**: si en ese ataque no
+  volvió ni una respuesta, no emite el hallazgo. Antes la regla
+  «cada hallazgo sale de una respuesta real» la garantizaba solo la
+  forma de escribir los 12 vectores (`if r is None: continue`), que es
+  una convención, y una convención no la comprueba nadie. Ojo con el
+  contador: `_req_count` cuenta INTENTOS y sube aunque la petición
+  reviente —con un objetivo caído daría hallazgos—, así que la
+  invariante mira `_resp_count`, que solo sube cuando vuelve una
+  respuesta. `_start_clock()` lo reinicia por ataque.
 - `attacks/recon.py` — `run_recon()` reconocimiento de pentest
   (fingerprint, cabeceras, cookies, métodos, dir-busting, archivos
   sensibles, leaks, WAF, CORS, exposure score). WAF se detecta SOLO
@@ -137,6 +146,18 @@
     NO implica takeover. `test_domain_recon.py` lo exige.
   · **ausencia ≠ no medido** — `DnsAnswer.absent` solo con NXDOMAIN o
     NODATA. Si el resolver falla, no se afirma que falte SPF.
+- `attacks/domain.py::tls_crypto_findings` — criptografía negociada y
+  del certificado, portado de sslyze y testssl.sh. Solo los criterios
+  DETERMINISTAS: salen del handshake que ya se hacía para leer el
+  certificado, así que no cuestan una petición más ni abren superficie
+  nueva de sondeo. Cifrados retirados (RC4, 3DES, DES, NULL, EXPORT,
+  anónimos, RC2), clave de sesión < 128 bits, ausencia de forward
+  secrecy, clave débil y firma SHA-1/MD5. Fuera quedan a propósito los
+  que exigen sondear suite por suite (renegociación, CRIME, grapado
+  OCSP): son varios handshakes más y no hay con qué medir si reportan
+  de más. `_leer_clave_y_firma()` parsea el DER con `cryptography`
+  porque `getpeercert()` no expone ni el tipo de clave, ni su tamaño,
+  ni el algoritmo de firma; si no puede leerlo devuelve "no medido".
 - `attacks/domain_verify.py` — corroboración, un control negativo por
   tipo de hallazgo: ausencia de registro → el apex por SOA (si también
   "falta", el resolver está roto); takeover → un hermano ALEATORIO de
@@ -626,6 +647,27 @@ en `tests/test_detection.py` con `tests/fixtures/acceso_real.log`:
   (`recurso_ajeno`) o si el token faltaba (`token_csrf`). Nombrar esos
   campos es lo que convierte "exige instrumentar" en algo accionable:
   dice QUÉ hay que registrar.
+
+Dos más al portar los criterios de TLS de sslyze y testssl.sh. Las dos
+marcarían como débil a un servidor **bien** configurado, que es el
+falso positivo más caro de todos. Fijadas en `tests/test_domain_recon.py`
+y medidas en `lab/domain_validation.py` (con los dos guardias
+relajados: **FP = 0 → 2**):
+
+- **TLS 1.3 renombró las suites** — `TLS_AES_256_GCM_SHA384` no lleva
+  el intercambio de claves en el nombre porque en 1.3 la forward
+  secrecy es OBLIGATORIA (RFC 8446). Buscar `ECDHE` en el nombre marca
+  como sin-FS justo a los servidores mejor configurados. La
+  comprobación solo corre por debajo de 1.3.
+- **una clave EC de 256 bits no es una clave de 256 bits** — equivale
+  a RSA de ~3072. Aplicarle el umbral de RSA marcaría casi todos los
+  certificados modernos; el umbral va por TIPO de clave
+  (`_MINIMO_CLAVE`). La trampa de la zona limpia es un certificado
+  REAL (www.google.com): TLS 1.3 + EC 256 + ECDSA-SHA256.
+- Y un hueco que encontró el test, no la lectura: OpenSSL abrevia las
+  suites de exportación como `EXP-RC4-MD5`, no `EXPORT-...`. Con solo
+  el marcador "EXPORT" se escapaban las que de verdad aparecen en un
+  handshake.
 
 Y una más, la mayor de todas, en el recon. Fijada en
 `tests/test_discovery.py` y `tests/test_e2e_recon_fp.py`:

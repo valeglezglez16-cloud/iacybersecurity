@@ -103,6 +103,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   implementación**: un test recorre `attacks/` y `lab/` y falla si uno
   de esos identificadores aparece fuera del mapa.
 
+- **Invariante del motor: no hay hallazgo sin respuesta del objetivo.**
+  `CMSAttacker._ok()` descarta el hallazgo si en ese ataque no volvió
+  ni una respuesta. Antes la regla la garantizaba solo la forma de
+  escribir los 12 vectores, que es una convención y nadie la
+  comprobaba.
+- **Criptografía TLS en el recon de dominio** (`tls_crypto_findings`):
+  cifrados retirados, clave de sesión corta, ausencia de forward
+  secrecy, clave débil y firma SHA-1/MD5. Criterios de sslyze y
+  testssl.sh, leídos del handshake que ya se hacía. Matriz de dominio:
+  TP 20 → 25, TN 238 → 243, FP = 0 y FN = 0.
+
 ### Changed
 - **El prompt del analizador manda el bloque vulnerable, no el
   archivo entero**: de ~6.190 a 365 tokens por petición (95 % menos).

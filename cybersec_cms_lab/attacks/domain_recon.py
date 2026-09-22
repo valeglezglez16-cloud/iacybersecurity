@@ -145,6 +145,62 @@ def is_domain_target(target: str) -> bool:
 # ---------------------------------------------------------------
 # Acceso a la red
 # ---------------------------------------------------------------
+def _leer_clave_y_firma(der: bytes):
+    """Tipo y tamano de la clave publica, y algoritmo de firma.
+
+    `getpeercert()` de la stdlib NO expone ninguno de los tres, asi que
+    hay que parsear el DER. Se usa `cryptography`, que ya es
+    dependencia transitiva de `requests` via `urllib3[secure]`; si no
+    estuviera, se devuelve "no medido" en vez de fallar: una ausencia
+    de medicion nunca debe convertirse en un hallazgo.
+
+    Devuelve `(tipo, bits, firma)` con "" y None donde no se pudo
+    leer.
+    """
+    try:
+        from cryptography import x509
+        from cryptography.hazmat.primitives.asymmetric import (
+            dsa,
+            ec,
+            ed448,
+            ed25519,
+            rsa,
+        )
+    except ImportError:
+        return "", None, ""
+
+    try:
+        cert = x509.load_der_x509_certificate(der)
+    except Exception:
+        return "", None, ""
+
+    tipo, bits = "", None
+    try:
+        pub = cert.public_key()
+        if isinstance(pub, rsa.RSAPublicKey):
+            tipo, bits = "rsa", pub.key_size
+        elif isinstance(pub, dsa.DSAPublicKey):
+            tipo, bits = "dsa", pub.key_size
+        elif isinstance(pub, ec.EllipticCurvePublicKey):
+            # Una curva de 256 bits equivale a RSA de ~3072: el umbral
+            # NO es el mismo, y por eso se guarda el tipo.
+            tipo, bits = "ec", pub.curve.key_size
+        elif isinstance(pub, (ed25519.Ed25519PublicKey,
+                              ed448.Ed448PublicKey)):
+            # Fuerza fija por definicion; no hay umbral que aplicar.
+            tipo, bits = "ed", None
+    except Exception:
+        pass
+
+    firma = ""
+    try:
+        alg = cert.signature_algorithm_oid
+        firma = getattr(alg, "_name", "") or alg.dotted_string
+    except Exception:
+        pass
+    return tipo, bits, firma
+
+
 class LiveProbes:
     """Implementacion real de las sondas (DNS, HTTP, TCP, TLS)."""
 
@@ -336,9 +392,30 @@ class LiveProbes:
                 with ctx.wrap_socket(sock, server_hostname=host) as ss:
                     info.protocol = ss.version() or ""
                     cert = ss.getpeercert()
+                    # La suite negociada y la clave del certificado
+                    # salen de ESTE handshake, el que ya se hacia. No
+                    # cuestan una peticion mas.
+                    try:
+                        suite = ss.cipher()
+                        if suite:
+                            info.cipher = suite[0] or ""
+                            info.cipher_bits = (int(suite[2])
+                                                if suite[2] is not None
+                                                else None)
+                    except Exception:
+                        pass
+                    try:
+                        der = ss.getpeercert(binary_form=True)
+                    except Exception:
+                        der = None
         except Exception as e:
             info.error = str(e)[:160]
             return info
+
+        if der:
+            tipo, bits, firma = _leer_clave_y_firma(der)
+            info.key_type, info.key_bits, info.sig_algorithm = (
+                tipo, bits, firma)
 
         if cert:
             info.not_after = cert.get("notAfter", "") or ""
@@ -631,6 +708,7 @@ def run_domain_recon(target: str, timeout: float = 5.0,
     cert = P.tls(zona)
     rep.tls = cert.to_dict()
     hallazgos += domain.tls_findings(zona, cert)
+    hallazgos += domain.tls_crypto_findings(zona, cert)
 
     # ---- 6. Postura HTTP/HTTPS ----
     postura = P.http_posture(zona)

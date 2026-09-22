@@ -677,6 +677,16 @@ class CertInfo:
     verify_error: str = ""
     weak_protocols: List[str] = field(default_factory=list)
     error: str = ""
+    # Criptografia negociada y del certificado. Sale del MISMO
+    # handshake que ya se hacia para leer el certificado, asi que no
+    # cuesta ni una peticion mas ni abre superficie nueva de falsos
+    # positivos por sondeo. Cadena vacia y None significan "no
+    # medido", nunca "correcto".
+    cipher: str = ""
+    cipher_bits: Optional[int] = None
+    key_type: str = ""                  # rsa | ec | dsa | ed25519...
+    key_bits: Optional[int] = None
+    sig_algorithm: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -736,6 +746,132 @@ def host_matches_cert(host: str, san: Sequence[str], cn: str = "") -> bool:
 # Margen para avisar de caducidad. Por debajo de esto, renovar deja de
 # ser rutina y empieza a ser un incidente.
 CERT_WARN_DAYS = 15
+
+
+# ---------------------------------------------------------------
+# Criptografia negociada y del certificado
+# ---------------------------------------------------------------
+# Criterios de sslyze y testssl.sh, que son las dos herramientas de
+# referencia para auditar TLS. Se portan los DETERMINISTAS: los que se
+# leen del handshake que ya se hizo, sin probar suite por suite. Un
+# criterio que hay que sondear anade peticiones y superficie de error;
+# estos no.
+#
+# Dos trampas, y las dos convertirian esto en una fabrica de falsos
+# positivos si se implementaran "como se leen":
+#
+#   1. TLS 1.3 renombro las suites. `TLS_AES_256_GCM_SHA384` no lleva
+#      el intercambio de claves en el nombre porque en 1.3 SIEMPRE hay
+#      forward secrecy: es obligatorio en el RFC 8446. Buscar "ECDHE"
+#      en el nombre marcaria como sin-FS justo a los servidores mejor
+#      configurados. Por eso la comprobacion de FS solo corre por
+#      debajo de TLS 1.3.
+#   2. Una clave ECDSA de 256 bits es MAS fuerte que una RSA de 2048,
+#      no diez veces mas debil. Aplicar el umbral de RSA a las curvas
+#      marcaria practicamente todos los certificados modernos. El
+#      umbral va por TIPO de clave.
+#
+# Fuera se quedan, a proposito, los criterios que exigen sondear:
+# suites debiles que el servidor acepta pero no eligio, renegociacion
+# insegura, compresion (CRIME) y grapado OCSP. No es que no importen:
+# es que cada uno son varios handshakes mas y aqui todavia no hay con
+# que medir si los reportan de mas.
+
+# Cifrados retirados. RC4 (RFC 7465), 3DES/DES por Sweet32, y las
+# familias NULL/EXPORT/anonimo, que no cifran o no autentican.
+_CIFRADOS_RETIRADOS = (
+    ("RC4", "RC4 esta prohibido desde el RFC 7465"),
+    ("3DES", "3DES es vulnerable a Sweet32 (CVE-2016-2183)"),
+    ("DES-", "DES tiene una clave de 56 bits efectivos"),
+    ("NULL", "la suite NULL no cifra el trafico"),
+    # Dos formas del mismo nombre: IANA escribe `TLS_RSA_EXPORT_WITH_`
+    # y OpenSSL abrevia `EXP-RC4-MD5` / `EXP1024-DES-CBC-SHA`. Con
+    # solo "EXPORT" se escapaban justo las que aparecen en la salida
+    # de un handshake real.
+    ("EXPORT", "las suites EXPORT estan limitadas a 40/56 bits"),
+    ("EXP-", "las suites EXPORT estan limitadas a 40/56 bits"),
+    ("EXP1024", "las suites EXPORT estan limitadas a 40/56 bits"),
+    ("RC2", "RC2 tiene una clave efectiva de 40 bits en estas suites"),
+    ("_anon", "la suite anonima no autentica al servidor"),
+    ("ADH", "Anonymous Diffie-Hellman no autentica al servidor"),
+    ("AECDH", "Anonymous ECDH no autentica al servidor"),
+)
+
+# Minimo por TIPO de clave, no un numero unico.
+_MINIMO_CLAVE = {"rsa": 2048, "dsa": 2048, "ec": 224}
+
+_FIRMAS_RETIRADAS = ("md5", "sha1")
+
+
+def _sin_forward_secrecy(cipher: str, protocolo: str) -> bool:
+    """True si la suite negociada no da forward secrecy.
+
+    Solo se pronuncia por debajo de TLS 1.3: en 1.3 la FS es
+    obligatoria y el nombre de la suite ya no menciona el intercambio
+    de claves, asi que buscarlo ahi da un falso positivo garantizado.
+    """
+    proto = (protocolo or "").upper().replace(" ", "").replace("V", "")
+    if not cipher or not proto:
+        return False
+    if "1.3" in proto:
+        return False
+    return not any(k in cipher.upper() for k in ("ECDHE", "DHE"))
+
+
+def tls_crypto_findings(host: str, cert: CertInfo) -> List[DomainFinding]:
+    """Hallazgos de la criptografia. Puro: no toca la red."""
+    out: List[DomainFinding] = []
+    if cert.error:
+        return out
+
+    cifrado = cert.cipher or ""
+    if cifrado:
+        for marca, motivo in _CIFRADOS_RETIRADOS:
+            if marca.upper() in cifrado.upper():
+                out.append(DomainFinding(
+                    kind="tls-weak-cipher", target=host, severity=HIGH,
+                    title=f"Cifrado retirado: {cifrado}",
+                    detail=f"El servidor negocio esta suite y {motivo}.",
+                    evidence=cifrado))
+                break
+
+    # `cipher_bits` es None cuando no se pudo leer: no se reporta.
+    if cert.cipher_bits is not None and cert.cipher_bits < 128:
+        out.append(DomainFinding(
+            kind="tls-weak-cipher-bits", target=host, severity=HIGH,
+            title=f"Clave de sesion de {cert.cipher_bits} bits",
+            detail="Por debajo de 128 bits el cifrado simetrico deja "
+                   "de considerarse seguro.",
+            evidence=f"{cifrado} ({cert.cipher_bits} bits)"))
+
+    if _sin_forward_secrecy(cifrado, cert.protocol):
+        out.append(DomainFinding(
+            kind="tls-no-forward-secrecy", target=host, severity=MEDIUM,
+            title="La suite negociada no da forward secrecy",
+            detail="Sin ECDHE/DHE, quien capture el trafico hoy puede "
+                   "descifrarlo entero si obtiene la clave privada "
+                   "manana.",
+            evidence=f"{cifrado} sobre {cert.protocol}"))
+
+    tipo = (cert.key_type or "").lower()
+    minimo = _MINIMO_CLAVE.get(tipo)
+    if minimo and cert.key_bits is not None and cert.key_bits < minimo:
+        out.append(DomainFinding(
+            kind="tls-weak-key", target=host, severity=HIGH,
+            title=f"Clave {tipo.upper()} de {cert.key_bits} bits",
+            detail=f"El minimo para {tipo.upper()} son {minimo} bits "
+                   f"(CA/Browser Forum Baseline Requirements).",
+            evidence=f"{tipo} {cert.key_bits}"))
+
+    firma = (cert.sig_algorithm or "").lower()
+    if firma and any(f in firma for f in _FIRMAS_RETIRADAS):
+        out.append(DomainFinding(
+            kind="tls-weak-signature", target=host, severity=MEDIUM,
+            title=f"Certificado firmado con {cert.sig_algorithm}",
+            detail="SHA-1 y MD5 tienen colisiones practicas; los "
+                   "navegadores rechazan estos certificados desde 2017.",
+            evidence=cert.sig_algorithm))
+    return out
 
 
 def tls_findings(host: str, cert: CertInfo) -> List[DomainFinding]:
