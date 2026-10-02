@@ -31,7 +31,7 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 
-from attacks import verify
+from attacks import exploitability, verify
 from attacks._reflect import reflect_executable as _reflect_executable
 
 # Los criterios de cmd y redirect ya se endurecieron una vez para
@@ -107,6 +107,15 @@ class Finding:
     # Veredicto de corroboracion (attacks.verify). None = no se
     # verifico. Campo nuevo al final por compatibilidad.
     verdict: Optional[dict] = None
+    # Demostracion de explotabilidad (attacks.exploitability).
+    # None = no se intento. NOT_PROVEN no es lo mismo que refutado.
+    exploit: Optional[dict] = None
+    # El formulario por el que se encontro, si fue por POST. La
+    # corroboracion tiene que repetir la prueba POR EL MISMO
+    # TRANSPORTE: verificar por GET un hallazgo de POST no lo refuta,
+    # lo deja INCONCLUSIVE -- y lo no corroborado no entra al
+    # informe, asi que la deteccion se pierde en silencio.
+    form: Optional[dict] = None
 
     def to_dict(self):
         from dataclasses import asdict
@@ -126,6 +135,10 @@ class FuzzReport:
     requests_skipped: int = 0   # omitidos por robots.txt
     # Conteo por estado tras corroborar (vacio si no se verifico).
     verdicts: Dict[str, int] = field(default_factory=dict)
+    # Conteo por estado tras DEMOSTRAR explotabilidad. Campo nuevo
+    # al final: `AttackResult` y compania son dataclasses con
+    # defaults y los campos nuevos van detras.
+    exploits: Dict[str, int] = field(default_factory=dict)
 
     def to_dict(self):
         d = {"target": self.target, "timestamp": self.timestamp,
@@ -136,6 +149,7 @@ class FuzzReport:
              "crawled_urls": self.crawled_urls,
              "errors": self.errors,
              "verdicts": self.verdicts,
+             "exploits": self.exploits,
              "findings": [f.to_dict() for f in self.findings]}
         return d
 
@@ -151,6 +165,24 @@ class FuzzReport:
             return list(self.findings)
         return [f for f in self.findings
                 if not f.verdict or f.verdict.get("reportable")]
+
+    @property
+    def demostrados(self) -> List[Finding]:
+        """Solo los que RINDIERON algo, no solo los corroborados.
+
+        Es la vista mas exigente del informe: cada uno devolvio del
+        objetivo un dato que no viajaba en el payload, asi que no
+        puede ser reflexion.
+
+        NO sustituye a `reportable`. Un hallazgo corroborado y no
+        demostrado sigue siendo un hallazgo: puede que sea explotable
+        y que este modulo no sepa probarlo (no hay demostracion
+        automatica para XSS ni para Open Redirect, por ejemplo).
+        Tratar esta lista como "las unicas reales" convertiria un
+        limite de la herramienta en una conclusion sobre el objetivo.
+        """
+        return [f for f in self.findings
+                if (f.exploit or {}).get("status") == "EXPLOITABLE"]
 
 
 class _Ctx:
@@ -204,6 +236,15 @@ class _Ctx:
             self._throttle()
 
 
+# Campos que el formulario lleva por mecanica del framework, no por
+# logica de la aplicacion. Inyectarlos hace que el servidor rechace
+# la peticion entera y enmascare los campos que si importan.
+_CAMPOS_TECNICOS = frozenset({
+    "csrfmiddlewaretoken", "csrf_token", "_csrf", "__requestverificationtoken",
+    "authenticity_token", "_token", "csrf",
+})
+
+
 def _load_robots(sess, base: str, timeout: float):
     """Descarga /robots.txt con la sesion del fuzzer y lo parsea.
 
@@ -232,10 +273,30 @@ def _same_host(a: str, b: str) -> bool:
     return urlparse(a).netloc == urlparse(b).netloc
 
 
-def _spider(ctx: _Ctx, base: str, max_pages: int) -> Tuple[
+def _spider(ctx: _Ctx, base: str, max_pages: int,
+            seeds: Optional[List[str]] = None) -> Tuple[
         List[str], List[dict]]:
+    """Recorre el objetivo siguiendo enlaces, mas las semillas.
+
+    **Seguir solo `<a href>` no alcanza la aplicacion entera.** Medido
+    contra OWASP PyGoat: sus paginas indice (`/cmd`, `/sql`, `/xss`)
+    NO enlazan a los laboratorios (`/cmd_lab`, `/sql_lab`, `/xssL`)
+    con ancla -- la navegacion la hace JavaScript. El barrido visito
+    51 paginas y encontro CERO formularios, no porque el objetivo no
+    los tuviera, sino porque los que importan estaban a un salto que
+    un spider de anclas no puede dar.
+
+    `seeds` es la salida honesta: quien audita suele conocer rutas
+    (de la documentacion, de un sitemap, del propio codigo) y puede
+    darlas. Ejecutar el JavaScript del objetivo queda fuera de
+    alcance, y fingir que se cubre seria peor que declararlo.
+    """
     seen: Set[str] = set()
     q = deque([base])
+    for sd in (seeds or []):
+        nu = urljoin(base + "/", sd.lstrip("/"))
+        if _same_host(base, nu):
+            q.append(nu.split("#")[0])
     pages: List[str] = []
     forms: List[dict] = []
     while q and len(pages) < max_pages:
@@ -266,13 +327,24 @@ def _spider(ctx: _Ctx, base: str, max_pages: int) -> Tuple[
             action = urljoin(url, f.get("action") or url)
             method = (f.get("method") or "get").lower()
             fields = []
+            # Los valores que el formulario YA trae. Sin ellos, el
+            # token anti-CSRF se sustituye por un valor inventado y el
+            # servidor rechaza la peticion entera con 403: no se
+            # prueba nada y el barrido parece limpio. Medido contra
+            # OWASP PyGoat -- Django rechazaba cada POST y el informe
+            # salia con cero hallazgos.
+            values: Dict[str, str] = {}
             for inp in f.find_all(["input", "textarea", "select"]):
                 nm = inp.get("name")
-                if nm:
-                    fields.append(nm)
+                if not nm:
+                    continue
+                fields.append(nm)
+                v = inp.get("value")
+                if v is not None:
+                    values[nm] = v
             if fields:
                 forms.append({"action": action, "method": method,
-                              "fields": fields})
+                              "fields": fields, "values": values})
     return pages, forms
 
 
@@ -390,14 +462,44 @@ def _time_based_confirms(base_median: float, injected_min: float) -> bool:
 
 
 def _test_param(ctx: _Ctx, url: str, param: str,
-                base_text: str) -> Optional[Finding]:
+                base_text: str,
+                form: Optional[dict] = None) -> Optional[Finding]:
+    """Bateria de inyeccion sobre UN parametro.
+
+    `form` decide el TRANSPORTE, no el criterio. Sin el, el valor viaja
+    en la query (GET); con el, en el cuerpo de ese formulario (POST).
+    Los criterios de exito son exactamente los mismos, y eso importa:
+    duplicarlos para POST es como el fuzzer se quedo una vez con la
+    version vieja del criterio de `cmd`.
+
+    Medido contra OWASP PyGoat, que es de autoria ajena: **43 de sus
+    46 entradas de usuario son `request.POST`**. Con solo GET el
+    barrido daba 0 hallazgos sobre 12.560 peticiones -- no porque el
+    objetivo estuviera sano, sino porque no se le estaba preguntando
+    por donde recibe.
+    """
+    if form is None:
+        def _enviar(valor):
+            return ctx.get(_set_param(url, param, valor))
+    else:
+        _campos = list(form.get("fields") or [])
+        _valores = dict(form.get("values") or {})
+        _accion = form.get("action") or url
+
+        def _enviar(valor):
+            # Los demas campos van con un valor inocuo: se prueba UN
+            # parametro por vez, como en GET, para que el hallazgo
+            # senale al campo correcto.
+            data = {x: _valores.get(x, "1") for x in _campos}
+            data[param] = valor
+            return ctx.post(_accion, data=data)
+
     # ---- XSS reflejado ----
     # El tag <x{MARK}> solo sobrevive literal si el server NO escapo '<'.
     # Ademas exigimos que no este dentro de <textarea>/<script> (donde no
     # ejecuta) para no inflar el hallazgo.
     xss = f"<x{_MARK}>'\"`"
-    u = _set_param(url, param, xss)
-    r = ctx.get(u)
+    r = _enviar(xss)
     if (r is not None and not _is_redirect(r.status_code)
             and _parsed_as_html(r) and f"<x{_MARK}>" in r.text
             and _reflect_executable(r.text, f"<x{_MARK}>")):
@@ -411,7 +513,7 @@ def _test_param(ctx: _Ctx, url: str, param: str,
     # Probe de 8 digitos: solo dispara si el resultado aritmetico aparece
     # y NO estaba ya en el baseline (descarta numeros que la pagina pinta
     # de por si) y el template no se devolvio literal.
-    r = ctx.get(_set_param(url, param, _SSTI_PROBE))
+    r = _enviar(_SSTI_PROBE)
     if (r is not None and _SSTI_EXPECT in r.text
             and _SSTI_EXPECT not in base_text
             and _SSTI_PROBE not in r.text):
@@ -423,7 +525,7 @@ def _test_param(ctx: _Ctx, url: str, param: str,
     # Solo cuenta una firma de error que NO estuviera ya en el baseline:
     # asi una pagina de docs que muestra "SQL syntax" como ejemplo no es
     # un falso positivo.
-    r = ctx.get(_set_param(url, param, "'\"`)"))
+    r = _enviar("'\"`)")
     if r is not None:
         low = r.text.lower()
         for sig in _SQL_ERRORS:
@@ -437,10 +539,10 @@ def _test_param(ctx: _Ctx, url: str, param: str,
     # paginas cambian de tamano entre requests (CSRF tokens, timestamps,
     # anuncios). Solo es senal si TRUE y FALSE divergen MUCHO mas que esa
     # varianza, y ademas una de las dos se parece al baseline.
-    b2 = ctx.get(_set_param(url, param, "1"))
+    b2 = _enviar("1")
     natural = abs(len(b2.text) - len(base_text)) if b2 is not None else 0
-    rt = ctx.get(_set_param(url, param, "1' OR '1'='1"))
-    rf = ctx.get(_set_param(url, param, "1' AND '1'='2"))
+    rt = _enviar("1' OR '1'='1")
+    rf = _enviar("1' AND '1'='2")
     if rt is not None and rf is not None and rt.status_code == 200:
         lt, lf, lb = len(rt.text), len(rf.text), len(base_text)
         margin = max(120, natural * 4)
@@ -458,7 +560,7 @@ def _test_param(ctx: _Ctx, url: str, param: str,
                "..%2f..%2f..%2f..%2fetc%2fpasswd",
                "../../../../windows/win.ini",
                "../lab_etc/passwd"):
-        r = ctx.get(_set_param(url, param, pl))
+        r = _enviar(pl)
         if r is None:
             continue
         txt = r.text
@@ -474,7 +576,7 @@ def _test_param(ctx: _Ctx, url: str, param: str,
                            f"{weak}", "file-read")
 
     # ---- Open redirect ----
-    r = ctx.get(_set_param(url, param, "https://evil.example.com"))
+    r = _enviar("https://evil.example.com")
     if r is not None and r.status_code in (301, 302, 303, 307, 308):
         loc = r.headers.get("Location", "")
         # `"evil.example.com" in loc` matchea aunque el host vaya
@@ -489,7 +591,7 @@ def _test_param(ctx: _Ctx, url: str, param: str,
     # ---- Command injection (eco token) ----
     for sep in (";", "|", "&&", "`"):
         pl = f"127.0.0.1 {sep} echo {_CMDTOK}"
-        r = ctx.get(_set_param(url, param, pl))
+        r = _enviar(pl)
         # El cuerpo de un 3xx lo genera el framework (incluye la URL
         # pedida, con el payload dentro) y no la aplicacion: no puede
         # ser evidencia de que se ejecuto nada.
@@ -508,14 +610,14 @@ def _test_param(ctx: _Ctx, url: str, param: str,
             base_samples = []
             for _ in range(3):
                 t0 = time.time()
-                ctx.get(_set_param(url, param, "1"))
+                _enviar("1")
                 base_samples.append(time.time() - t0)
             tb = _median(base_samples)
             delay = _DELAY_PAYLOAD
             inj_samples = []
             for _ in range(2):
                 t0 = time.time()
-                ctx.get(_set_param(url, param, delay))
+                _enviar(delay)
                 inj_samples.append(time.time() - t0)
             ti = min(inj_samples)   # el caso mas conservador
             if _time_based_confirms(tb, ti):
@@ -598,7 +700,13 @@ def _probe_for(ctx, f: "Finding", base_text: str, natural: int,
     habria encontrado; si se usara uno mas estricto, refutaria hallazgos
     validos.
     """
-    tech = f.technique
+    # El prefijo `post/` es para el informe -- dice por donde se
+    # encontro-- pero el despacho es por la TECNICA. Compararlo entero
+    # no casaba con ninguna rama y el sondeo devolvia None: el hallazgo
+    # quedaba INCONCLUSIVE y, como lo no corroborado no entra al
+    # informe, la deteccion se perdia sin dejar rastro. El transporte
+    # ya lo decide `f.form`, no el nombre.
+    tech = f.technique.split("/")[-1]
     marker = f"<x{nonce}>" if nonce else f"<x{_MARK}>"
     cmd_token = nonce or _CMDTOK
     ssti_expect = _SSTI_EXPECT
@@ -607,16 +715,32 @@ def _probe_for(ctx, f: "Finding", base_text: str, natural: int,
         ssti_expect = str(a * b)
     margin = max(120, natural * 4)
 
+    # Mismo transporte que la deteccion. `_set_param` mete el valor en
+    # la query; si el hallazgo salio de un formulario POST hay que
+    # mandarlo en el cuerpo, con los valores que el formulario traia.
+    if f.form:
+        _campos = list(f.form.get("fields") or [])
+        _valores = dict(f.form.get("values") or {})
+        _accion = f.form.get("action") or f.url
+
+        def _lanzar(value):
+            data = {x: _valores.get(x, "1") for x in _campos}
+            data[f.param] = value
+            return ctx.post(_accion, data=data)
+    else:
+        def _lanzar(value):
+            return ctx.get(_set_param(f.url, f.param, value))
+
     def probe(value):
         if tech == "time-based":
             t0 = time.time()
-            r = ctx.get(_set_param(f.url, f.param, value))
+            r = _lanzar(value)
             elapsed = time.time() - t0
             if r is None:
                 return None
             return elapsed > 2.0
 
-        r = ctx.get(_set_param(f.url, f.param, value))
+        r = _lanzar(value)
         if r is None:
             return None
         txt = r.text or ""
@@ -669,7 +793,10 @@ def run_fuzzer(base_url: str, timeout: float = 5.0,
                progress_cb=None,
                authorized: bool = False,
                verify_findings: bool = False,
-               verify_reps: int = 3) -> FuzzReport:
+               verify_reps: int = 3,
+               exploit_check: bool = True,
+               cookies: Optional[Dict[str, str]] = None,
+               seeds: Optional[List[str]] = None) -> FuzzReport:
     base = target_policy.normalize(base_url).rstrip("/")
     # RNF-02: hosts externos solo con autorizacion explicita.
     target_policy.check(base, authorized=authorized, what="el fuzzer")
@@ -677,6 +804,18 @@ def run_fuzzer(base_url: str, timeout: float = 5.0,
     sess = requests.Session()
     sess.headers["User-Agent"] = "CyberSec-CMS-Lab Fuzzer (Educational)"
     sess.max_redirects = 3
+    # Sesion ya autenticada, si quien llama la tiene. Sin esto, un
+    # objetivo que exige login se audita entero desde su pagina de
+    # acceso: medido contra OWASP PyGoat, 11.001 peticiones para
+    # recorrer UNA pagina, porque todo redirige a /login/. La
+    # superficie real de una aplicacion casi siempre esta detras del
+    # login, asi que sin esto no se esta auditando la aplicacion,
+    # se esta auditando su puerta.
+    # El fuzzer NO inicia sesion por su cuenta: cada aplicacion tiene
+    # su formulario y adivinarlo seria otra fuente de falsos. Quien
+    # llama se autentica y pasa las cookies.
+    if cookies:
+        sess.cookies.update(cookies)
 
     def _say(m):
         if progress_cb:
@@ -693,7 +832,7 @@ def run_fuzzer(base_url: str, timeout: float = 5.0,
     ctx = _Ctx(sess, timeout, fast, delay=delay, robots=robots)
 
     _say("spider: crawleando el sitio...")
-    pages, forms = _spider(ctx, base, max_pages)
+    pages, forms = _spider(ctx, base, max_pages, seeds)
     rep.pages_crawled = len(pages)
     rep.crawled_urls = pages[:50]
     _say(f"spider: {len(pages)} paginas, {len(forms)} formularios")
@@ -790,6 +929,46 @@ def run_fuzzer(base_url: str, timeout: float = 5.0,
     # Se hace al final, sobre hallazgos ya detectados, para no encarecer
     # el barrido. Los refutados NO se borran: quedan con su veredicto
     # para que se vea que se descartaron y por que.
+    # Los formularios se barren ANTES de corroborar: un
+    # hallazgo que llegue despues no pasaria por el control
+    # negativo y entraria al informe sin veredicto, que es
+    # justo lo que la regla dura del proyecto prohibe.
+    # ---- formularios POST: la bateria COMPLETA, campo por campo ----
+    # Antes esto probaba UN campo con UN payload de XSS. Contra el
+    # laboratorio propio no se notaba, porque sus vulnerabilidades son
+    # alcanzables por GET; contra OWASP PyGoat, donde 43 de las 46
+    # entradas son `request.POST`, el barrido daba 0 hallazgos con
+    # 12.560 peticiones. No estaba auditando la aplicacion: estaba
+    # auditando su puerta.
+    _say(f"probando {len(forms)} formulario(s) por POST...")
+    for fm in forms:
+        if fm["method"] != "post" or not fm["fields"]:
+            continue
+        base_post = ""
+        _vals = fm.get("values") or {}
+        r0 = ctx.post(fm["action"],
+                      data={x: _vals.get(x, "1") for x in fm["fields"]})
+        if r0 is not None:
+            base_post = r0.text or ""
+        for fld in fm["fields"]:
+            # El token anti-CSRF no es un parametro de la aplicacion:
+            # inyectarlo solo consigue que el servidor rechace la
+            # peticion entera, y de paso enmascara los demas campos.
+            if fld.lower() in _CAMPOS_TECNICOS:
+                continue
+            rep.params_tested += 1
+            f = _test_param(ctx, fm["action"], fld, base_post, form=fm)
+            if f is None:
+                continue
+            key = (urlparse(fm["action"]).path, fld, f.vuln)
+            if key in seen_vuln:
+                continue
+            seen_vuln.add(key)
+            f.technique = f"post/{f.technique}"
+            f.form = fm
+            rep.findings.append(f)
+
+
     if verify_findings and rep.findings:
         _say(f"verificando {len(rep.findings)} hallazgos "
              f"({verify_reps} repeticiones + control benigno)...")
@@ -810,24 +989,25 @@ def run_fuzzer(base_url: str, timeout: float = 5.0,
             _say(f"verificacion: {descartados} hallazgo(s) refutado(s) "
                  f"por el control negativo o por no reproducirse")
 
-    # forms POST: probar inyeccion en el primer campo (PoC)
-    for fm in forms:
-        if fm["method"] != "post" or not fm["fields"]:
-            continue
-        fld = fm["fields"][0]
-        data = {x: "1" for x in fm["fields"]}
-        data[fld] = f"<x{_MARK}>"
-        r = ctx.post(fm["action"], data=data)
-        rep.params_tested += 1
-        if (r is not None and f"<x{_MARK}>" in r.text
-                and _reflect_executable(r.text, f"<x{_MARK}>")):
-            key = (urlparse(fm["action"]).path, fld, "XSS Almacenado")
-            if key not in seen_vuln:
-                seen_vuln.add(key)
-                rep.findings.append(Finding(
-                    fm["action"], fld, "XSS (form POST)", "HIGH",
-                    f"<x{_MARK}>", "payload reflejado tras POST",
-                    "form-reflected"))
+        # Un escalon mas que corroborar: DEMOSTRAR. Se manda una carga
+        # cuyo resultado esperado NO viaja en ella (mandar `{{7*191}}`
+        # y exigir `1337`), asi que verlo de vuelta no puede ser
+        # reflexion. Solo sobre lo ya reportable, porque cuesta
+        # peticiones, y nunca durante el barrido.
+        if exploit_check:
+            _say("demostrando explotabilidad de lo corroborado...")
+
+            def _enviar(url, param, payload):
+                return ctx.get(url, params={param: payload})
+
+            rep.exploits = exploitability.confirm_findings(
+                rep.findings, _enviar,
+                lambda r: getattr(r, "text", "") or "",
+                progress=_say)
+            probados = rep.exploits.get(exploitability.EXPLOITABLE, 0)
+            if probados:
+                _say(f"demostracion: {probados} hallazgo(s) rindieron "
+                     f"algo que el payload no contenia")
 
     rep.requests_sent = ctx.req
     rep.requests_skipped = ctx.skipped

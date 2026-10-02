@@ -13,6 +13,23 @@ def esc(s: Optional[str]) -> str:
                      .replace(">", "&gt;"))
 
 
+def html(markup: str) -> str:
+    """Quita la sangria de cada linea de un bloque HTML.
+
+    Markdown trata como bloque de codigo toda linea con cuatro espacios o mas
+    al principio, asi que un HTML escrito con la sangria del Python que lo
+    rodea se imprime literal en vez de renderizarse. No basta con
+    textwrap.dedent: la primera linea sale pegada a las comillas triples, el
+    prefijo comun es cero y no quita nada.
+
+    Se une con un espacio y no en seco: dos lineas de texto seguidas
+    quedarian pegadas en una sola palabra, y un espacio de mas entre
+    etiquetas no se ve.
+    """
+    return " ".join(linea.strip() for linea in markup.splitlines()
+                    if linea.strip())
+
+
 # Sin cache: detectar caidas inmediatamente. Es una operacion local de < 1ms.
 def is_port_open(host: str, port: int, timeout: float = 0.4) -> bool:
     try:

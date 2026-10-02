@@ -7,6 +7,7 @@ from attacks.cms_attacker import CMSAttacker
 from dashboard import cache as C
 from dashboard.components import (
     diff_view,
+    html,
     severity_badge,
     severity_icon,
     tab_header,
@@ -178,7 +179,10 @@ def render(ss):
                     f"<span class='chip' title='Confianza de la "
                     f"deteccion' style='margin-left:8px;'>conf: "
                     f"{conf}</span>")
-            st.markdown(f"""
+            # html() es obligatorio: con la sangria del Python, Markdown lee
+            # estas lineas como bloque de codigo y las imprime literales en
+            # vez de renderizarlas.
+            st.markdown(html(f"""
             <div class='card'>
               <div style='display:flex;justify-content:space-between;
                           align-items:center;'>
@@ -196,7 +200,7 @@ def render(ss):
                 </div>
                 <div>{severity_badge(result.severity)}</div>
               </div>
-            </div>""", unsafe_allow_html=True)
+            </div>"""), unsafe_allow_html=True)
 
             with st.expander("Ver detalles"):
                 ca, cb = st.columns([1, 1])

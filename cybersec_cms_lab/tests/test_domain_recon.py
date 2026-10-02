@@ -716,3 +716,126 @@ def test_no_se_reportan_los_puertos_que_hacen_que_el_sitio_exista():
     puertos = set(domain.risky_ports())
     for p in (22, 80, 443):
         assert p not in puertos, p
+
+
+# ---------------------------------------------------------------
+# SPF: publicado y no evaluable
+# ---------------------------------------------------------------
+def test_spf_ptr_se_detecta():
+    """RFC 7208 sobre `ptr`: "This mechanism SHOULD NOT be published".
+    Obliga a una consulta inversa por comprobacion, lenta y falible."""
+    from attacks.domain import parse_spf
+    assert parse_spf(["v=spf1 a mx ptr -all"]).has_ptr
+    assert parse_spf(["v=spf1 ptr:otro.test -all"]).has_ptr
+
+
+def test_spf_sin_ptr_no_lo_marca():
+    from attacks.domain import parse_spf
+    assert not parse_spf(["v=spf1 a mx ip4:1.2.3.4 -all"]).has_ptr
+    # `ptr` como subcadena de otro token no cuenta.
+    assert not parse_spf(["v=spf1 include:ptr-ejemplo.test -all"]).has_ptr
+
+
+def test_exceso_de_consultas_pesa_como_la_ausencia():
+    """Pasar de 10 consultas obliga al receptor a devolver PermError:
+    la politica NO se evalua, asi que el dominio queda como si no
+    tuviera SPF. Rebajarlo a LOW diria que importa menos que faltar,
+    y es al reves -- quien lo publico se cree protegido."""
+    from attacks import domain
+    from attacks.domain import email_findings, parse_dmarc, parse_spf
+
+    spf = parse_spf(["v=spf1 " + " ".join(
+        f"include:s{i}.test" for i in range(11)) + " -all"])
+    fs = {f.kind: f for f in email_findings(
+        "x.test", spf,
+        parse_dmarc(["v=DMARC1; p=reject; rua=mailto:a@x.test"]),
+        True)}
+    assert "spf-lookups" in fs
+    assert fs["spf-lookups"].severity == domain.MEDIUM
+
+
+def test_todo_hallazgo_de_correo_tiene_procedimiento():
+    """Un tipo que falte en `_EMAIL_KINDS` no queda "sin corroborar":
+    queda INCONCLUSIVE, que no es reportable, asi que se PIERDE. Es el
+    agujero que ya dieron MTA-STS y TLS-RPT, y se paga en falsos
+    negativos silenciosos. Medido al anadir `spf-ptr`: sin esta linea,
+    el hallazgo se detectaba y la corroboracion lo tumbaba."""
+    from attacks import domain_verify
+    from attacks.domain import email_findings, parse_dmarc, parse_spf
+
+    spf = parse_spf(["v=spf1 a mx ptr " + " ".join(
+        f"include:s{i}.test" for i in range(11)) + " ?all"])
+    dmarc = parse_dmarc(["v=DMARC1; p=none; pct=10"])
+    emitidos = {f.kind for f in email_findings("x.test", spf, dmarc, True)}
+    faltan = emitidos - set(domain_verify._EMAIL_KINDS)
+    assert not faltan, f"sin procedimiento de corroboracion: {faltan}"
+
+
+# ---------------------------------------------------------------
+# Cobertura del arnes: un criterio sin trampa no esta medido
+# ---------------------------------------------------------------
+def test_todo_criterio_del_universo_lo_ejerce_alguna_zona():
+    """La regla del proyecto, exigida por estructura.
+
+    Un `kind` que este en `_KINDS_SIMPLES` pero que ninguna zona
+    dispare cuenta como verdadero negativo en las cuatro zonas -- sube
+    el TN -- sin que nadie compruebe que sabe detectar. Si ademas
+    estuviera roto, no dispararia nunca y la matriz seguiria saliendo
+    perfecta.
+
+    Medido el 29/09/2026: **13 de los 32 criterios estaban asi**. Al
+    anadir las zonas ROTA y CADUCA pasaron a 32 de 32, y la matriz
+    subio de TP=27 a TP=48 sin un solo falso positivo -- es decir, ya
+    detectaba casi todo, pero no constaba.
+    """
+    from lab import domain_validation as DV
+
+    universo = set(DV._KINDS_SIMPLES)
+    ejercidos = (set(DV.ESPERADO_LIMPIA) | set(DV.ESPERADO_EXPUESTA)
+                 | set(DV.ESPERADO_ROTA) | set(DV.ESPERADO_CADUCA))
+    sin_medir = universo - ejercidos
+    assert not sin_medir, (
+        f"criterios sin trampa en ninguna zona: {sorted(sin_medir)}. "
+        f"Anade la trampa a la zona que corresponda, o el TN sube sin "
+        f"que nadie mida la deteccion.")
+
+
+def test_lo_esperado_existe_en_el_universo():
+    """El simetrico: esperar un `kind` que el codigo ya no emite
+    dejaria un falso negativo permanente en la matriz."""
+    from lab import domain_validation as DV
+
+    universo = set(DV._KINDS_SIMPLES)
+    for nombre, esperado in (("ROTA", DV.ESPERADO_ROTA),
+                             ("CADUCA", DV.ESPERADO_CADUCA)):
+        fuera = {k for k in esperado if k not in universo}
+        assert not fuera, f"ESPERADO_{nombre} espera tipos inexistentes: {fuera}"
+
+
+# ---------------------------------------------------------------
+# Un hecho, un hallazgo
+# ---------------------------------------------------------------
+def test_sin_https_no_se_reprocha_ademas_la_falta_de_redireccion():
+    """Si el dominio no ofrece TLS, decirle que "no redirige a HTTPS"
+    es el mismo hecho contado dos veces, y sugiere una correccion
+    imposible: no se puede redirigir a un servicio que no existe."""
+    from attacks.domain import https_findings
+
+    kinds = {f.kind for f in https_findings("x.test", 200, "", False)}
+    assert kinds == {"no-https"}
+    assert "no-https-redirect" not in kinds
+
+
+def test_con_https_si_se_reprocha_no_redirigir():
+    """El caso que si es un hallazgo: hay HTTPS levantado y el sitio
+    sigue sirviendo por HTTP en claro."""
+    from attacks.domain import https_findings
+
+    kinds = {f.kind for f in https_findings("x.test", 200, "", True)}
+    assert "no-https-redirect" in kinds
+    assert "no-https" not in kinds
+
+
+def test_si_no_se_probo_el_puerto_80_no_se_afirma_nada():
+    from attacks.domain import https_findings
+    assert https_findings("x.test", None, "", False) == []

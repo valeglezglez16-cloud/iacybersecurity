@@ -262,6 +262,11 @@ class ReconProbes:
     # Cuerpo que el servidor devuelve para algo que NO existe. Es el
     # control de los criterios que miran contenido.
     not_found_body: str = ""
+    # Esquema del objetivo. HSTS solo se evalua sobre HTTPS: la norma
+    # dice que el agente ignora la cabecera recibida por HTTP, asi que
+    # afirmar algo de ella seria hablar de lo que el navegador
+    # descarto. Campo nuevo al final, por compatibilidad.
+    scheme: str = "https"
 
 
 # ---------------------------------------------------------------
@@ -340,6 +345,58 @@ def verify_header_absence(fetch_root: Callable[[], object],
                               reps=reps)
 
 
+# Marca que le dice al sondeo "lee la cabecera VIVA". No puede ser un
+# valor de cabecera plausible, porque `corroborate` pasa cadenas y hay
+# que distinguir el caso vivo del control.
+_VIVO = "\x00__cabecera-viva__"
+
+
+def verify_header_quality(fetch_root: Callable[[], object],
+                          cabecera: str, kind: str,
+                          scheme: str = "https",
+                          reps: int = 3) -> verify.Verdict:
+    """Corrobora un hallazgo de CALIDAD de una cabecera presente.
+
+    El control negativo aqui no es otra peticion: el criterio es puro,
+    asi que lo que se controla es EL CRITERIO. Se le da una cabecera
+    que se sabe bien configurada y se exige que NO dispare. Si tambien
+    dispara con la buena, el criterio no mide lo que afirma medir y el
+    hallazgo cae, por mas que se reproduzca.
+
+    Es la misma regla que ya se aplica en todo el modulo -- el control
+    se evalua antes que la reproducibilidad -- pero llevada a un
+    criterio que se resuelve sin red.
+
+    Se exige ademas que la respuesta sea la PAGINA REAL (200): las
+    cabeceras de un 403 de WAF o de una redireccion son las de otra
+    pagina, y de ahi ya salieron tres hallazgos falsos una vez.
+    """
+    from attacks import headers as headers_mod
+
+    if cabecera == "content-security-policy":
+        def criterio(v):
+            return headers_mod.csp_findings(v)
+        control = headers_mod.CSP_CONTROL
+    elif cabecera == "strict-transport-security":
+        def criterio(v):
+            return headers_mod.hsts_findings(v, scheme)
+        control = headers_mod.HSTS_CONTROL
+    else:
+        return verify.judge(0, 0, 0, 0)
+
+    def probe(valor):
+        if valor == _VIVO:
+            r = fetch_root()
+            if r is None or _status(r) != 200:
+                return None
+            valor = _headers_of(r).get(cabecera, "")
+            if not valor:
+                return False          # ya no esta: el hallazgo no se sostiene
+        return kind in {h["kind"] for h in criterio(valor)}
+
+    return verify.corroborate(probe, _VIVO, control=control, reps=reps)
+
+
 def verify_cookie_flag(fetch_root: Callable[[], object], nombre: str,
                        flag: str, reps: int = 3) -> verify.Verdict:
     """Corrobora que una cookie se emite sin ese atributo.
@@ -369,6 +426,37 @@ def verify_cookie_flag(fetch_root: Callable[[], object], nombre: str,
         att += 1
         hits += bool(got)
     return verify.judge(hits, att, 0, 0, errors=err)
+
+
+def verify_cookie_samesite(fetch_root: Callable[[], object], nombre: str,
+                           reps: int = 3) -> verify.Verdict:
+    """Corrobora que una cookie sale con SameSite=None y sin Secure.
+
+    El control es el CRITERIO, como en las cabeceras: se le pasa una
+    cookie que se sabe bien puesta (`None` CON `Secure`) y se exige
+    que no dispare. Si tambien dispara con esa, esta marcando el
+    valor `None` en vez de la combinacion invalida, que es otra cosa.
+    """
+    from attacks import headers as headers_mod
+
+    def probe(valor):
+        if valor != _VIVO:
+            # Control: la combinacion correcta, resuelta sin red.
+            return bool(headers_mod.cookie_findings(nombre, "None", True))
+        r = fetch_root()
+        if r is None:
+            return None
+        for c in getattr(r, "cookies", []) or []:
+            if c.name != nombre:
+                continue
+            rest = {str(k).lower(): v
+                    for k, v in (getattr(c, "_rest", {}) or {}).items()}
+            ss = rest.get("samesite") or ""
+            return bool(headers_mod.cookie_findings(
+                nombre, str(ss), bool(c.secure)))
+        return None
+
+    return verify.corroborate(probe, _VIVO, control="control", reps=reps)
 
 
 # ---------------------------------------------------------------
@@ -588,6 +676,10 @@ def verify_checks(checks: Sequence[Dict], probes: ReconProbes,
         if kind == "header-missing" and probes.fetch_root:
             v = verify_header_absence(probes.fetch_root,
                                       str(datos.get("header", "")), reps)
+        elif kind.startswith(("csp-", "hsts-")) and probes.fetch_root:
+            v = verify_header_quality(probes.fetch_root,
+                                      str(datos.get("header", "")),
+                                      kind, probes.scheme, reps)
         elif kind == "method" and probes.send_method:
             metodo = str(datos.get("method", ""))
             v = (verify_trace(probes.send_method, reps) if metodo == "TRACE"
@@ -608,6 +700,9 @@ def verify_checks(checks: Sequence[Dict], probes: ReconProbes,
         elif kind == "panel" and probes.fetch_path:
             v = verify_panel(probes.fetch_path, str(datos.get("path", "")),
                              probes.not_found_body, reps)
+        elif kind == "cookie-samesite-none" and probes.fetch_root:
+            v = verify_cookie_samesite(probes.fetch_root,
+                                       str(datos.get("cookie", "")), reps)
         elif kind == "cookie" and probes.fetch_root:
             v = verify_cookie_flag(probes.fetch_root,
                                    str(datos.get("cookie", "")),

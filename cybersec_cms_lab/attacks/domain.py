@@ -411,6 +411,9 @@ class SpfRecord:
     all_qualifier: str = ""     # "+", "-", "~", "?" o "" si no hay all
     lookups: int = 0
     has_redirect: bool = False
+    # RFC 7208: "This mechanism SHOULD NOT be published". Campo
+    # nuevo al final, por compatibilidad.
+    has_ptr: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -443,6 +446,8 @@ def parse_spf(txts: Sequence[str]) -> SpfRecord:
             spf.has_redirect = True
             spf.lookups += 1
             continue
+        if limpio == "ptr" or limpio.startswith("ptr:"):
+            spf.has_ptr = True
         if any(limpio.startswith(p) for p in _SPF_LOOKUP_MECHS):
             spf.lookups += 1
         elif limpio in _SPF_BARE_LOOKUP:
@@ -639,12 +644,28 @@ def email_findings(domain_name: str, spf: SpfRecord, dmarc: DmarcRecord,
                 evidence=spf.raw))
         if spf.lookups > 10:
             out.append(DomainFinding(
-                kind="spf-lookups", target=domain_name, severity=LOW,
+                kind="spf-lookups", target=domain_name, severity=MEDIUM,
                 title=f"SPF con {spf.lookups} consultas DNS de primer nivel",
-                detail="El limite del RFC 7208 son 10 consultas; pasarse "
-                       "invalida el registro entero (PermError). El conteo "
-                       "no expande includes anidados, asi que el numero "
-                       "real solo puede ser mayor.",
+                detail="El limite del RFC 7208 son 10 consultas y pasarse "
+                       "obliga al receptor a devolver PermError: la "
+                       "politica NO se evalua, asi que el dominio queda "
+                       "como si no tuviera SPF -- y peor, porque quien lo "
+                       "publico se cree protegido. Por eso pesa igual que "
+                       "su ausencia y no menos. El conteo no expande "
+                       "includes anidados, asi que el numero real solo "
+                       "puede ser mayor.",
+                evidence=spf.raw))
+        if spf.has_ptr:
+            out.append(DomainFinding(
+                kind="spf-ptr", target=domain_name, severity=LOW,
+                title="SPF usa el mecanismo 'ptr', desaconsejado",
+                detail="RFC 7208: \"This mechanism SHOULD NOT be "
+                       "published\". Se concluyo, tras anos de "
+                       "despliegue, que es innecesario y que hay "
+                       "alternativas mas fiables. Obliga a una consulta "
+                       "inversa por cada comprobacion, que es lenta y "
+                       "puede fallar; si falla, la evaluacion del SPF se "
+                       "degrada. Sustituir por 'a', 'mx' o 'ip4'/'ip6'.",
                 evidence=spf.raw))
 
     if not dmarc.present:
@@ -1098,7 +1119,13 @@ def https_findings(domain_name: str, status: Optional[int],
         return out
     destino = urlparse(location or "")
     redirige = destino.scheme == "https"
-    if not redirige:
+    # "No redirige a HTTPS" solo es un hallazgo aparte cuando HAY
+    # HTTPS al que redirigir. Si el dominio no ofrece TLS, reprocharle
+    # que no redirija es el mismo hecho contado dos veces -- y ademas
+    # sugiere una correccion imposible: no se puede redirigir a un
+    # servicio que no existe. El hallazgo correcto ahi es `no-https`,
+    # que se emite justo debajo y dice qué hay que levantar primero.
+    if not redirige and https_ok is not False:
         out.append(DomainFinding(
             kind="no-https-redirect", target=domain_name, severity=MEDIUM,
             title="HTTP no redirige a HTTPS",

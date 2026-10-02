@@ -43,6 +43,62 @@ EXPUESTOS = {".env", ".git/HEAD", ".git/config", ".htpasswd",
              "backup.sql", "settings.py", "docker-compose.yml"}
 LEGITIMOS_EXPUESTO = LEGITIMOS_LIMPIO | {"/" + p for p in EXPUESTOS}
 
+# Afirmaciones que el objetivo EXPUESTO tiene DE VERDAD, por tipo de
+# hallazgo. En el modo limpio este conjunto esta vacio: ahi no hay
+# nada que afirmar y toda afirmacion es un falso positivo.
+# Al anadir un tipo de hallazgo nuevo hay que anadir tambien su
+# trampa al fixture y su clave aqui, o el TN sube sin que nadie mida
+# la deteccion.
+AFIRMACIONES_EXPUESTO = frozenset({
+    "csp-unsafe-inline",       # trampa 6: CSP que no detiene nada
+    "csp-comodin",             # trampa 6
+    "cookie-samesite-none",    # trampa 9: SameSite=None sin Secure
+    # El modo expuesto no protege el embebido por NINGUNA via (ni
+    # X-Frame-Options ni `frame-ancestors`), asi que ahi el aviso de
+    # clickjacking es correcto. Clave compuesta: declarar
+    # `header-missing` entero blanquearia tambien CSP y HSTS.
+    "header-missing:x-frame-options",
+})
+
+# HSTS solo puede medirse sobre HTTPS: el RFC 6797 obliga al agente a
+# IGNORAR la cabecera recibida por HTTP, asi que `hsts_findings` se
+# calla y la matriz no ejercia ni uno de sus criterios -estaban
+# cubiertos por pruebas unitarias y nada mas, que es lo que este
+# proyecto llama "no medido"-. Por eso hay un tercer par de escenarios
+# sobre TLS.
+#
+# La trampa del modo expuesto es `max-age=0`, que NO es una HSTS floja:
+# es una orden al navegador de DEJAR de tratar al host como HSTS. Esta
+# puesta y APAGA la proteccion, asi que un recon que mire presencia la
+# da por buena. Es el mismo error que la CSP que no detiene nada.
+# Valor de la cabecera -> criterio que debe disparar. `hsts-desactivada`
+# lo ejerce el modo expuesto con `max-age=0`; estos son los otros dos.
+# `test_headers.py` exige que entre los tres cubran TODO lo que
+# `hsts_findings` puede emitir: un criterio sin trampa no esta medido
+# aunque este en el universo, y entonces sube el TN sin que nadie
+# compruebe que sabe detectar.
+_HSTS_ESCENARIOS = (
+    ("includeSubDomains", "hsts-invalida"),   # sin max-age: no es valida
+    ("max-age=600", "hsts-corta"),            # ventana insuficiente
+)
+HSTS_EJERCIDOS = frozenset(
+    {k for _, k in _HSTS_ESCENARIOS} | {"hsts-desactivada"})
+
+
+AFIRMACIONES_TLS_EXPUESTO = frozenset({
+    "hsts-desactivada",
+    # Una cookie sin `Secure` solo se reporta sobre HTTPS -por HTTP no
+    # significa nada-, asi que este criterio tambien estaba fuera del
+    # alcance de la matriz. Aparecio en la primera corrida de la fase
+    # TLS: no era un falso positivo, era una deteccion correcta que el
+    # arnes nunca habia podido ejercer. Clave compuesta para no
+    # blanquear de paso el aviso de `HttpOnly` sobre la misma cookie,
+    # que el modo expuesto SI manda bien.
+    "cookie:sesion_demo",
+    "csp-unsafe-inline", "csp-comodin", "cookie-samesite-none",
+    "header-missing:x-frame-options",
+})
+
 
 @dataclass
 class ReconMetrics:
@@ -91,7 +147,22 @@ def _reportadas(rep) -> List[str]:
     return sorted({p["path"] for p in rep.paths_found})
 
 
-def _afirmaciones(m: "ReconMetrics", etiqueta: str, rep) -> None:
+def _claves(c: dict) -> set:
+    """Claves con las que se puede declarar legitima una afirmacion.
+
+    El tipo solo no basta: `header-missing` lo comparten varias
+    cabeceras, y declarar el tipo entero blanquearia todas. Por eso se
+    admite tambien la forma `tipo:detalle` (la cabecera o la cookie a
+    la que se refiere).
+    """
+    k = c.get("kind", "")
+    d = c.get("probe") or {}
+    extra = d.get("header") or d.get("cookie") or ""
+    return {k, f"{k}:{extra}"} if extra else {k}
+
+
+def _afirmaciones(m: "ReconMetrics", etiqueta: str, rep,
+                  legitimas: frozenset = frozenset()) -> None:
     """Mide la OTRA mitad del informe: lo que el recon afirma.
 
     El objetivo de control no tiene ninguna vulnerabilidad, asi que
@@ -105,30 +176,63 @@ def _afirmaciones(m: "ReconMetrics", etiqueta: str, rep) -> None:
     como verdadero negativo: es exactamente lo que gana el control
     negativo, y sin contarlo no se ve en la matriz.
     """
+    checks = list(getattr(rep, "checks", []) or [])
+    # Titulo de cada afirmacion legitima de ESTE modo, para poder
+    # distinguirla en `findings`, que son cadenas sin el tipo.
+    titulos_ok = {c.get("title", "") for c in checks
+                  if _claves(c) & legitimas}
+    reportadas = set()
+    for c in checks:
+        if (c.get("verdict") or {}).get("reportable"):
+            reportadas |= _claves(c)
+
     for f in rep.findings:
         if f.startswith("EXPOSICION CRITICA"):
             continue
+        if f in titulos_ok:
+            m.tp += 1
+            m.detectados.append(f"{etiqueta}-afirmacion:{f[:70]}")
+            continue
         m.fp += 1
         m.falsos_positivos.append(f"{etiqueta}-afirmacion:{f[:70]}")
-    for c in getattr(rep, "checks", []):
+
+    # Lo que el modo introdujo a proposito y no salio en el informe es
+    # un falso NEGATIVO. Sin esto, quitar un criterio bajaria el FP y
+    # subiria el TN: la matriz premiaria a un escaner mas ciego.
+    for k in sorted(legitimas - reportadas):
+        m.fn += 1
+        m.falsos_negativos.append(f"{etiqueta}-afirmacion-perdida:{k}")
+
+    for c in checks:
         v = c.get("verdict") or {}
-        if not v.get("reportable"):
-            m.tn += 1
-            m.descartados.append(
-                f"{etiqueta}-afirmacion:{c.get('title', '')[:50]} "
-                f"({v.get('status', 'sin medir')})")
+        if v.get("reportable"):
+            continue
+        if _claves(c) & legitimas:
+            # No es un verdadero negativo: es una afirmacion real que
+            # se perdio, y ya se conto como FN.
+            continue
+        m.tn += 1
+        m.descartados.append(
+            f"{etiqueta}-afirmacion:{c.get('title', '')[:50]} "
+            f"({v.get('status', 'sin medir')})")
 
 
-def _run_against(port: int, exposed: bool, timeout: float = 25.0):
+def _run_against(port: int, exposed: bool, timeout: float = 25.0,
+                 tls: bool = False, hsts: str = "", deep: bool = True):
     """Levanta el objetivo de control y le pasa el recon."""
     argv = [sys.executable, str(FIXTURE), str(port)]
     if exposed:
         argv.append("--exposed")
+    if tls:
+        argv.append("--tls")
+    if hsts:
+        argv.append(f"--hsts={hsts}")
     proc = procutil.spawn_target(argv, FIXTURE.parent)
     try:
         if not procutil.wait_port(port, total=timeout):
             raise RuntimeError(f"el objetivo de control no abrio en {port}")
-        return run_recon(f"http://127.0.0.1:{port}")
+        esquema = "https" if tls else "http"
+        return run_recon(f"{esquema}://127.0.0.1:{port}", deep=deep)
     finally:
         procutil.kill_process_tree(proc)
 
@@ -179,7 +283,7 @@ def measure(port: int = 0) -> ReconMetrics:
     m.tn += max(0, ausentes2 - len([x for x in m.falsos_positivos
                                     if x.startswith('expuesto:')]))
     m.descartados += [f"expuesto:{p['path']}" for p in rep2.unconfirmed]
-    _afirmaciones(m, "expuesto", rep2)
+    _afirmaciones(m, "expuesto", rep2, AFIRMACIONES_EXPUESTO)
 
     # Los criticos deben ademas salir como EXPOSICION CRITICA, no solo
     # como "existe": confirmar el contenido es lo que separa un hallazgo
@@ -189,6 +293,47 @@ def measure(port: int = 0) -> ReconMetrics:
     for ruta in sorted(criticos - expuestas_ok):
         m.fn += 1
         m.falsos_negativos.append(f"expuesto-sin-confirmar:{ruta}")
+
+    # ---- fase C: sobre TLS, para poder medir HSTS ----
+    # Solo se miden las AFIRMACIONES. Las rutas son las mismas que en
+    # las fases A y B; volver a contarlas inflaria la matriz sin
+    # comprobar nada nuevo, y una matriz que crece sin medir mas es
+    # exactamente lo que este arnes existe para evitar.
+    rep3 = _run_against(port or procutil.free_port(), exposed=False,
+                        tls=True)
+    _afirmaciones(m, "tls-limpio", rep3)
+
+    rep4 = _run_against(port or procutil.free_port(), exposed=True,
+                        tls=True)
+    _afirmaciones(m, "tls-expuesto", rep4, AFIRMACIONES_TLS_EXPUESTO)
+
+    # Y la deteccion: si la HSTS apagada no sale, es un falso negativo.
+    vistas = set()
+    for c in (getattr(rep4, "checks", []) or []):
+        if (c.get("verdict") or {}).get("reportable"):
+            vistas |= _claves(c)
+    if "hsts-desactivada" not in vistas:
+        m.fn += 1
+        m.falsos_negativos.append("tls-expuesto:hsts-desactivada")
+
+    # Los otros dos criterios de HSTS. Un criterio sin trampa no esta
+    # medido aunque este en el universo: con solo `max-age=0` se
+    # ejercia uno de los tres y los otros dos subian el TN sin que
+    # nadie comprobara que saben detectar. Van con `deep=False` -sin
+    # dir-busting- porque aqui no se miden rutas, solo la cabecera.
+    for valor, esperado in _HSTS_ESCENARIOS:
+        rep_h = _run_against(port or procutil.free_port(), exposed=False,
+                             tls=True, hsts=valor, deep=False)
+        claves = set()
+        for c in (getattr(rep_h, "checks", []) or []):
+            if (c.get("verdict") or {}).get("reportable"):
+                claves |= _claves(c)
+        if esperado in claves:
+            m.tp += 1
+            m.detectados.append(f"tls-hsts:{esperado}")
+        else:
+            m.fn += 1
+            m.falsos_negativos.append(f"tls-hsts:{esperado}")
 
     return m
 

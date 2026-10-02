@@ -129,6 +129,61 @@
   · panel de acceso → control: la página de "no encontrado" del
     servidor. Un formulario de login en la cabecera del sitio hace
     que, con catch-all, toda ruta parezca un panel.
+- `attacks/headers.py` — calidad de las cabeceras de seguridad, no
+  solo su presencia. El recon comprobaba si CSP y HSTS ESTABAN; una
+  CSP puede estar y no detener nada (`script-src 'unsafe-inline' *`),
+  y un HSTS con `max-age=0` APAGA la proteccion en vez de darla. Eso
+  pasaba el filtro: un falso NEGATIVO silencioso, peor que uno
+  positivo porque nadie lo ve. Modulo PURO, sin red, y en un solo
+  sitio porque lo usan los DOS lados —`recon.py` y `recon_verify.py`—,
+  que es la leccion de `domain.marcador_en_txt`.
+  Tres criterios se excluyen A PROPOSITO porque marcarian como
+  insegura una configuracion CORRECTA:
+  · **`'unsafe-inline'` con nonce o hash** — en CSP nivel 3 el
+    navegador lo IGNORA cuando hay un nonce-source o hash-source en la
+    misma directiva. Ponerlo es la pauta de compatibilidad hacia atras
+    recomendada. Es el mismo error que buscar `ECDHE` en una suite
+    TLS 1.3 o aplicar el umbral de RSA a una clave EC de 256 bits:
+    **la tercera vez que este proyecto se topa con el patron**.
+  · **comodin o esquema suelto con `'strict-dynamic'`** — ahi el
+    navegador descarta las expresiones de host y de esquema.
+  · **`includeSubDomains` ausente** — puede ser deliberado, y sin
+    conocer la topologia del dominio no hay como distinguir el
+    descuido de la decision.
+  Medido con el arnes del recon, relajando las guardas en memoria:
+  **con guardas TP=11 FP=0; relajadas TP=11 FP=2** — los dos falsos
+  contra la politica bien configurada, y sin ganar ni una deteccion.
+  La trampa vive en el modo LIMPIO de `control_target.py` (la pauta
+  CSP3 completa, con `'unsafe-inline'` Y `https:`) y la CSP debil en
+  el modo expuesto. `test_headers.py` lo fija.
+  **HSTS ya se mide.** El objetivo de control tiene modo `--tls`
+  (certificado autofirmado al vuelo) y el arnés corre una fase sobre
+  HTTPS, porque el RFC 6797 obliga al agente a IGNORAR la cabecera
+  recibida por HTTP y `hsts_findings` se calla ahí: la matriz no
+  ejercía NI UNO de sus criterios. La trampa del modo expuesto es
+  `max-age=0`, que no es una HSTS floja sino una orden de DEJAR de
+  tratar al host como HSTS — está puesta y apaga la protección.
+  `--hsts=VALOR` ejerce los otros dos (`hsts-invalida`, `hsts-corta`),
+  y `test_headers.py` exige por estructura que los tres estén
+  cubiertos. Medido relajando el criterio a presencia: **FN = 0 → 2**.
+  La fase TLS destapó además un criterio que la matriz nunca había
+  podido alcanzar: **una cookie sin `Secure` solo se reporta sobre
+  HTTPS**, así que vivía fuera de toda medición.
+  `clickjacking_protegido()` — el clickjacking se afirma por el
+  EFECTO, no por la cabecera. X-Frame-Options NO esta obsoleto, pero
+  `frame-ancestors` impide el embebido igual y con mas control: un
+  sitio que la usa esta protegido. El recon exigia la cabecera sin
+  mirar la CSP — **era un falso positivo VIVO en el codigo**, que el
+  arnes no veia porque el fixture mandaba las dos cosas. Trampa 8:
+  el modo limpio ya no manda XFO y protege por CSP. Medido: sin la
+  guarda, **FP = 0 -> 1**. `frame-ancestors` no hereda de
+  `default-src`: o se declara o no protege.
+  `cookie_findings()` — la AUSENCIA de `SameSite` NO se reporta: los
+  navegadores aplican `Lax` por omision y marcarla seria un falso
+  positivo contra el comportamiento por defecto. Lo que si se
+  reporta es `SameSite=None` SIN `Secure`: la norma exige
+  acompanarlos y sin el la cookie se RECHAZA — esta puesta y no
+  funciona. Trampa 9 del fixture.
 - `attacks/domain.py` — criterios del recon a nivel DOMINIO, puros y
   sin red. El recon de rutas audita una URL; aquí se audita la zona:
   comodín DNS, subdominios, subdomain takeover, SPF/DMARC, CAA,
@@ -170,6 +225,25 @@
   tenerlo dos veces es como el fuzzer se quedó con la versión vieja.
   Exige el marcador y mira TODOS los registros: un nombre `_algo`
   acumula tokens de verificación de terceros.
+- `attacks/domain.py::parse_spf` — `spf-ptr` y el peso del exceso de
+  consultas. Dos cosas que el criterio tenía a medias:
+  · **`ptr` no se reportaba.** RFC 7208 es normativo: *"This mechanism
+    SHOULD NOT be published"*. Obliga a una consulta inversa por cada
+    comprobación, lenta y falible, y si falla degrada la evaluación.
+  · **`spf-lookups` pesaba LOW.** Pasar de 10 consultas obliga al
+    receptor a devolver `PermError`: la política NO se evalúa, así que
+    el dominio queda como si no tuviera SPF —y `spf-missing` es
+    MEDIUM—. Rebajarlo decía que importa menos que faltar, y es al
+    revés. Ahora MEDIUM.
+  El conteo sigue siendo de PRIMER NIVEL y por tanto una COTA
+  INFERIOR: si ya así pasa de 10, está roto seguro.
+- `attacks/domain.py::https_findings` — **un hecho, un hallazgo**. Si
+  el dominio no ofrece TLS, reprocharle además que «no redirige a
+  HTTPS» es el mismo hecho contado dos veces, y sugiere una corrección
+  imposible: no se puede redirigir a un servicio que no existe. El
+  hallazgo correcto ahí es `no-https`, que dice qué hay que levantar
+  primero. Es la misma guarda que ya existía para no contar dos veces
+  un certificado vencido como `tls-untrusted`.
 - `attacks/domain_verify.py` — corroboración, un control negativo por
   tipo de hallazgo: ausencia de registro → el apex por SOA (si también
   "falta", el resolver está roto); takeover → un hermano ALEATORIO de
@@ -179,6 +253,14 @@
   todo). Donde no hay control útil (certificado) se mide solo
   reproducibilidad y el veredicto lo hace constar. **No reimplementa
   ningún criterio**: vuelve a llamar a `attacks/domain.py`.
+  **`_EMAIL_KINDS` es una lista, y lo que no esté en ella se
+  PIERDE**: no queda «sin corroborar», queda INCONCLUSIVE, que no es
+  reportable. Medido al añadir `spf-ptr`: se detectaba bien y la
+  corroboración lo tumbaba, un falso negativo silencioso. Es el
+  mismo agujero que ya dieron MTA-STS y TLS-RPT al enrutarse por
+  `_ABSENCE_QUERIES`. `test_domain_recon.py` lo exige por
+  estructura: todo `kind` que emita `email_findings` tiene que estar
+  en `_EMAIL_KINDS`.
 - `attacks/domain_recon.py` — el I/O (dnspython, requests, socket,
   ssl) y la orquestación. `run_domain_recon()` acepta un dominio pelado
   o una URL y recibe las sondas por inyección, así que se mide sin red.
@@ -193,7 +275,38 @@
   comodín**: todo hallazgo es FP) y EXPUESTO (sin SPF/DMARC, CNAME
   colgando, bucket sin reclamar, AXFR abierto, Redis y MySQL a la
   vista: lo que falte es FN). CLI: `python -m lab.domain_validation`.
-  Medido: TP=18, FP=0, FN=0, TN=232.
+  **Cuatro** modos, no dos: LIMPIO, EXPUESTO, **ROTO** y **CADUCA**.
+  Los dos primeros medían los extremos y se saltaban el caso más
+  frecuente en un dominio real: el registro está PUBLICADO y no se
+  puede evaluar. Es la misma clase que `max-age=0` en HSTS o
+  una CSP con `'unsafe-inline'`, y es **peor que la ausencia** porque
+  quien lo publicó se cree protegido. `zona_rota()` parte de la
+  limpia y rompe SOLO el SPF, para que lo que aparezca sea
+  atribuible a ese cambio.
+  **Renombrar una zona obliga a renombrar todo lo que la
+  referencia** —`_dmarc.<zona>`, `_mta-sts.<zona>`, el SOA y el
+  CERTIFICADO—. Cambiar solo `nombre` dio 4 falsos positivos que no
+  tenían nada que ver con lo que se medía, más 1 del certificado: la
+  zona de control también se rompe por descuido.
+  **CADUCA** es la cuarta: lo que se rompe SOLO con el paso del
+  tiempo —certificado por vencer, cadena no confiable, TLSv1.0,
+  dominio expirado y en redención, sin HTTPS—. Recoge además los
+  criterios MUTUAMENTE EXCLUYENTES con los de la rota, que por eso
+  no se pueden medir allí: `spf-no-all` frente a `+all`, y
+  `dmarc-sp-none` (exige p=reject) frente a `dmarc-none` (exige
+  p=none).
+  **Un criterio sin trampa no está medido, aunque esté en el
+  universo.** Medido: **13 de los 32 criterios no los ejercía
+  ninguna zona** —subían el TN en las cuatro sin que nadie
+  comprobara que saben detectar, y si uno estuviera roto la matriz
+  seguiría saliendo perfecta—. Ahora 32/32, y
+  `test_domain_recon.py` lo exige por estructura en las dos
+  direcciones: todo `kind` del universo lo ejerce alguna zona, y
+  todo lo esperado existe en el universo.
+  Medido (29/09/2026): TP=48, FP=0, FN=0, TN=506 (al empezar la
+  sesión: TP=27, TN=249). La cifra anterior era TP=18, TN=232, de antes de esos dos módulos:
+  al añadir tipos de hallazgo suben TP y TN a la vez, así que **re-medir y
+  actualizar aquí**, nunca citar la vieja.
 - `lab/recon_validation.py` — matriz de confusión del recon, el
   equivalente del arnés del Capítulo IV para un módulo que no tenía
   ground-truth. Levanta `tests/fixtures/control_target.py` en dos
@@ -201,13 +314,56 @@
   (sirve .env, .git/HEAD, backup.sql reales → lo que falte es FN).
   Hacen falta los dos: un recon que no reporte nada tendría FP = 0 y
   sería inútil. CLI: `python -m lab.recon_validation`. Medido:
-  TP=9, FP=0, FN=0, TN=119.
+  TP=21, FP=0, FN=0, TN=130 (02/10/2026, con la fase TLS que mide
+  HSTS y la cookie sin Secure; antes TP=13, TN=120).
   Mide **dos dimensiones**: las RUTAS que reporta y las AFIRMACIONES
   que hace (cabeceras, métodos, WAF, CORS, paneles, CVEs). La segunda
   se añadió porque el objetivo de control era demasiado amable y no
   reproducía las trampas de un sitio real; con ellas aparecieron 7
   falsos positivos de golpe. Al añadir un tipo de afirmación nuevo hay
   que añadir también su trampa al fixture, o no se está midiendo.
+- `attacks/exploitability.py` — el escalón que falta después de
+  corroborar: **DEMOSTRAR**. Un hallazgo corroborado dice que el
+  criterio se reprodujo y que su control no disparó; esto intenta
+  obtener del objetivo algo concreto y solo entonces lo marca
+  `EXPLOITABLE`.
+  **El principio es todo el módulo: la prueba tiene que ser algo que
+  el payload NO contiene.** Mandar el testigo `ABC123` y verlo volver
+  es REFLEXIÓN —lo hace cualquier formulario—; mandar `{{7*191}}` y
+  recibir `1337` es EJECUCIÓN, porque ese número no viajaba en la
+  petición. Es «¿quién escribió ese byte?» un nivel más adentro.
+  `_validar_pruebas()` corre **al importar, no en un test**: una
+  prueba que se autocumple convierte el módulo en un generador de
+  falsos positivos con aire de rigor, así que mejor que no arranque.
+  No es hipotético — **rechazó la primera prueba de SQLi que se
+  escribió** (`1 AND 8191*3=24573`, con el resultado dentro del
+  payload); la corrección fue pedirle al motor que SELECCIONE el
+  cálculo.
+  Tres estados a propósito: `EXPLOITABLE`, `NOT_PROVEN` y `ERROR`. **No
+  demostrado no es no explotable**: puede que la vulnerabilidad sea
+  real y que este módulo no sepa probarla —no hay demostración
+  automática para XSS ni para Open Redirect, y `tipos_demostrables()`
+  lo publica para que el informe no insinúe que se comprobó y falló—.
+  Por eso `FuzzReport.demostrados` **no sustituye** a `reportable`:
+  tratarla como «las únicas reales» convertiría un límite de la
+  herramienta en una conclusión sobre el objetivo.
+  No puede introducir falsos positivos: corre después de la
+  corroboración, solo sobre lo ya reportable, y nunca toca el
+  veredicto anterior.
+- `run_recon(..., active_scan=True)` — el recon puede lanzar el
+  barrido ACTIVO. **Dos puertas, no una**: hay que pedirlo
+  (`active_scan`, que por omisión es False) y tener autorización
+  (`authorized`) si el objetivo no es local. El recon normal OBSERVA
+  lo que el objetivo publica; esto INYECTA, y una herramienta que
+  inyecta sin que se lo pidan es una trampa para quien solo quería
+  mirar.
+  Usa el fuzzer genérico, **no los 12 vectores**, y no solo por
+  RNF-02: los vectores pegan a endpoints escritos a mano del
+  laboratorio (`/tools/ping`, `/admin/pages/new`, `/api/users`), así
+  que contra un objetivo ajeno devolverían 404. `check_lab_target()`
+  sigue sin admitir `authorized`, y `test_exploitability.py` lo exige
+  por la FIRMA (el docstring menciona la palabra justo para decir que
+  no la admite).
 - `attacks/verify.py` — corroboración de hallazgos. Contra los targets
   del lab el ground-truth se conoce y un FP se ve en la matriz de
   confusión; contra un host desplegado NO hay con qué contrastar, así
@@ -487,9 +643,12 @@ dando 0 y FN también**: medir solo FP premia a un escáner ciego.
 
 Para el recon de DOMINIO, `python -m lab.domain_validation` (offline,
 zonas inyectadas). Misma regla: FP = 0 y FN = 0. Al añadir una firma de
-takeover o un tipo de hallazgo nuevo hay que añadirlo también al
-universo de `_KINDS_SIMPLES` y a la zona expuesta, o el TN sube sin que
-nadie mida la detección.
+takeover o un tipo de hallazgo nuevo hay que añadirlo al universo de
+`_KINDS_SIMPLES` **y a la zona que corresponda** —EXPUESTA si es una
+ausencia, ROTA si es un registro publicado que no funciona, CADUCA si
+es cosa del paso del tiempo—, o el TN sube sin que nadie mida la
+detección. **Esto ya pasó con 13 criterios de 32**, así que hay un test
+estructural que lo impide; no basta con acordarse.
 
 Esa medición cubre los 12 vectores contra los targets del lab. Para
 los módulos genéricos (recon/fuzzer/chains) NO hay ground-truth, así
@@ -681,6 +840,36 @@ relajados: **FP = 0 → 2**):
   el marcador "EXPORT" se escapaban las que de verdad aparecen en un
   handshake.
 
+Y una de las cabeceras, que es la MISMA trampa por tercera vez.
+Fijada en `tests/test_headers.py` y medida con
+`python -m lab.recon_validation`:
+
+- **presencia no es protección** — CSP y HSTS se comprobaban solo por
+  presencia. Una CSP puede estar y no detener nada; un HSTS con
+  `max-age=0` apaga la protección. Es un falso NEGATIVO, que es peor
+  que uno positivo porque nadie lo ve: el informe dice que la cabecera
+  está y el lector concluye que hay protección.
+- **y al añadir el criterio, la trampa de siempre** — `'unsafe-inline'`
+  acompañado de un nonce lo IGNORA el navegador (CSP3), y un esquema
+  suelto con `'strict-dynamic'` también. Marcarlos penalizaría a quien
+  siguió la pauta recomendada. Medido: **FP = 0 → 2 con las guardas
+  relajadas, y sin ganar ni una detección**. Idéntico a lo de TLS 1.3
+  y las claves EC. La regla ya no admite duda: **al añadir un criterio,
+  preguntarse primero a quién marcaría el que está BIEN configurado.**
+- **clickjacking afirmado por la cabecera, no por el efecto** — el
+  recon exigía `X-Frame-Options` sin mirar si la CSP traía
+  `frame-ancestors`, que protege igual y con más control. **Era un
+  falso positivo VIVO en el código**, y el arnés no lo veía porque
+  el fixture mandaba las dos cosas: el objetivo de control volvía a
+  ser demasiado amable. Medido tras añadir la trampa: **FP = 0 → 1**
+  sin la guarda.
+- **ausencia de `SameSite` que ya no es un defecto** — los
+  navegadores aplican `Lax` por omisión, así que reportarla sería un
+  falso positivo contra el comportamiento por defecto. Lo reportable
+  es `SameSite=None` SIN `Secure`, que hace que la cookie se
+  rechace. La norma cambió debajo del criterio: revisarla, no
+  heredarla.
+
 Y dos del transporte de correo, la segunda más interesante que la
 primera. Fijadas en `tests/test_domain_recon.py` y medidas en
 `lab/domain_validation.py` (criterio relajado: **FP = 0 → 2**):
@@ -712,6 +901,84 @@ Y una más, la mayor de todas, en el recon. Fijada en
   **94 falsos positivos → 0**, sin perder detección real. Nunca
   concluir de un código de estado: hay que calibrar primero contra
   rutas aleatorias y después exigir contenido.
+
+## Benchmark externo: lo que solo se ve contra codigo ajeno
+
+Medido el 29/09/2026 contra **OWASP PyGoat** (Django, autoria de
+terceros, levantado en local). Es la primera medicion del proyecto
+sobre un objetivo que no escribimos nosotros, y destapo **cinco bugs
+del fuzzer que eran invisibles contra el laboratorio propio** — porque
+el laboratorio esta escrito como el fuzzer espera.
+
+- **No sabia autenticarse.** PyGoat redirige todo a `/login/`: el
+  barrido gasto **11.001 peticiones para auditar UNA pagina**. No
+  estaba auditando la aplicacion, estaba auditando su puerta. La
+  superficie real de casi cualquier aplicacion esta detras del login.
+  `run_fuzzer(..., cookies=...)` acepta una sesion ya autenticada; el
+  fuzzer NO inicia sesion solo, porque adivinar el formulario de cada
+  aplicacion seria otra fuente de falsos.
+- **Era un escaner de solo-GET.** Medido en el codigo del objetivo:
+  **43 de sus 46 entradas son `request.POST`, 3 son GET**. El manejo
+  de POST era una prueba de concepto — un payload de XSS en el PRIMER
+  campo. Ahora `_test_param(..., form=...)` parametriza el
+  TRANSPORTE sin duplicar un solo criterio: el formulario decide por
+  donde viaja el valor, no que se considera un hallazgo.
+- **El spider solo sigue `<a href>`.** Las paginas indice de PyGoat
+  (`/cmd`, `/sql`, `/xss`) NO enlazan a sus laboratorios
+  (`/cmd_lab`, `/sql_lab`, `/xssL`): la navegacion la hace
+  JavaScript. Resultado: 51 paginas recorridas, CERO formularios
+  encontrados, con el objetivo lleno de ellos. `seeds=[...]` es la
+  salida honesta — quien audita suele conocer rutas—; ejecutar el JS
+  del objetivo queda fuera de alcance y fingir que se cubre seria
+  peor que declararlo.
+- **El cuerpo del POST pisaba el token anti-CSRF.** Se rellenaban
+  todos los campos con `"1"`, incluido `csrfmiddlewaretoken`, asi que
+  **Django rechazaba cada peticion con 403**: no se probaba nada y el
+  informe salia limpio. El spider guarda ahora los VALORES que el
+  formulario ya trae y el barrido los conserva.
+- **Los formularios se barrian DESPUES de corroborar.** Sus hallazgos
+  llegaban al informe sin veredicto, que es justo lo que la regla dura
+  prohibe. Reordenado.
+
+Y otros tres al seguir el hilo del `INCONCLUSIVE` que quedaba:
+
+- **`_enviar` se llamaba a si misma.** Al parametrizar el transporte,
+  el reemplazo piso la propia definicion y dejo el camino GET en
+  recursion infinita: **la bateria completa rota, y las 832 pruebas
+  seguian pasando**. Solo se vio apuntando a un objetivo real. Ahora
+  hay pruebas de humo que exigen que la bateria SALGA a la red —una
+  suite que no comprueba eso no esta probando la herramienta—.
+- **La corroboracion verificaba por GET lo hallado por POST.** No lo
+  refuta: lo deja sin reproducir, y lo no corroborado no entra al
+  informe. El hallazgo se pierde en silencio, que es el modo de fallo
+  mas caro del proyecto. `Finding.form` recuerda el transporte y
+  `_probe_for` lo respeta.
+- **El prefijo `post/` rompio el despacho por tecnica.** Se puso para
+  que el informe diga por donde se encontro, pero el sondeo compara la
+  tecnica exacta: ninguna rama casaba, `probe` devolvia None y el
+  hallazgo quedaba INCONCLUSIVE. El transporte lo decide `form`, no el
+  nombre.
+
+**Medicion (29/09/2026), la primera contra codigo ajeno:** 60 paginas,
+2.760 parametros, 11.125 peticiones. **3 hallazgos: 2 CONFIRMED, 1
+REFUTED, 0 INCONCLUSIVE.** Los dos confirmados son los laboratorios
+XSS de PyGoat, vulnerabilidades reales y documentadas por el propio
+proyecto: **2 verdaderos positivos y 0 falsos positivos sobre codigo
+que no escribimos**. La demostracion sale `NOT_PROVEN` porque no hay
+prueba automatica para XSS, y eso esta declarado.
+
+**El recall NO esta medido**: PyGoat tiene mas laboratorios de los que
+se encontraron, y el REFUTED de `/xssL2` puede ser un falso negativo.
+Decir "2 de 2" seria contar solo lo que se acerto. Para una cifra de
+recall hace falta el inventario de lo que PyGoat expone por HTTP, que
+es el siguiente paso.
+
+**La leccion, que es la del proyecto entero un nivel mas arriba:** un
+arnes construido contra el objetivo propio mide lo que el objetivo
+propio tiene. Los cinco bugs no eran sutiles —uno gastaba once mil
+peticiones en una pagina— y ninguno se veia con FP=0 y FN=0 en las
+tres matrices. **Medir bien no basta si se mide siempre contra lo
+mismo.**
 
 ## Rendimiento: nunca usar `localhost` como target
 

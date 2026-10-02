@@ -95,10 +95,40 @@ EXPUESTOS = {
                            "text/plain"),
 }
 
+# CSP del modo LIMPIO. No es la mas simple a proposito: es la pauta
+# de CSP nivel 3 con compatibilidad hacia atras, que un analizador
+# ingenuo marca DOS veces y que sin embargo es correcta.
+#   · `'unsafe-inline'` esta, pero el navegador lo IGNORA porque hay
+#     un nonce en la misma directiva.
+#   · `https:` esta, pero `'strict-dynamic'` hace que se descarten las
+#     expresiones de host y de esquema.
+# Quien releje cualquiera de las dos guardas vera subir el FP de
+# inmediato. Es la trampa del certificado real de la zona limpia del
+# recon de dominio (TLS 1.3 + clave EC), trasladada a las cabeceras.
+_CSP_LIMPIA = ("default-src 'self'; "
+               "script-src 'nonce-Xk9dR2mQ7v' 'unsafe-inline' "
+               "'strict-dynamic' https:; "
+               "frame-ancestors 'none'")
+
+# CSP del modo EXPUESTO. Presente, y no detiene nada: comodin en
+# default-src y scripts en linea sin nonce ni hash. Debe producir dos
+# hallazgos (`csp-unsafe-inline` y `csp-comodin`); lo que falte es un
+# falso negativo.
+_CSP_EXPUESTA = "default-src *; script-src 'unsafe-inline' *"
+
+# Trampa 9: cookie con SameSite=None y SIN Secure. La norma exige
+# acompanarlos; sin Secure el navegador RECHAZA la cookie. Esta
+# puesta y no funciona. Solo en modo expuesto.
+_COOKIE_MALA = ("sesion_demo", "abc123")
+
 # Cabeceras que un sitio bien configurado envia. Se aplican a todo.
 _SECURITY_HEADERS = {
-    "Content-Security-Policy": "default-src 'self'",
-    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": _CSP_LIMPIA,
+    # Trampa 8: NO se envia X-Frame-Options a proposito. El embebido
+    # se impide con `frame-ancestors` en la CSP, que hace el mismo
+    # trabajo con mas control. Un recon que exija la cabecera sin
+    # mirar la CSP afirma un clickjacking que no existe, contra quien
+    # uso el mecanismo mas moderno de los dos.
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "geolocation=(), microphone=()",
@@ -163,6 +193,9 @@ def _spa_response(ruta: str, status: int = 200):
     for k, v in _SECURITY_HEADERS.items():
         resp.headers[k] = v
     resp.headers["Server"] = _SERVER_BANNER
+    if EXPOSED:
+        resp.set_cookie(_COOKIE_MALA[0], _COOKIE_MALA[1],
+                        samesite="None", secure=False, httponly=True)
     # CORS con valor FIJO: no refleja el Origin. Es una politica
     # normal y no debe reportarse como reflexion.
     resp.headers["Access-Control-Allow-Origin"] = "https://tienda-segura.test"
@@ -252,7 +285,37 @@ def info():
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     EXPOSED = "--exposed" in sys.argv[1:]
+    # En modo expuesto la CSP pasa a ser una que no protege. Se cambia
+    # aqui, antes de servir, porque EXPOSED se fija al arrancar.
+    if EXPOSED:
+        _SECURITY_HEADERS["Content-Security-Policy"] = _CSP_EXPUESTA
     port = int(args[0]) if args else 5099
+
+    # `--tls` sirve el MISMO sitio sobre HTTPS con un certificado
+    # autofirmado al vuelo. Existe por una razon concreta: la norma
+    # (RFC 6797) obliga al agente a IGNORAR un Strict-Transport-Security
+    # recibido por HTTP, asi que `hsts_findings` se calla sobre HTTP y
+    # la matriz no ejercia ni uno solo de sus criterios. Estaban
+    # cubiertos por pruebas unitarias y nada mas, que es justo lo que
+    # este proyecto llama "no medido".
+    TLS = "--tls" in sys.argv[1:]
+    # `--hsts=VALOR` fija la cabecera para poder ejercer los OTROS
+    # criterios de calidad (`hsts-invalida`, `hsts-corta`). Sin esto
+    # solo se medía uno de los tres, y un criterio sin trampa no esta
+    # medido aunque este en el universo.
+    _hsts = next((a.split("=", 1)[1] for a in sys.argv[1:]
+                  if a.startswith("--hsts=")), None)
+    if _hsts is not None:
+        _SECURITY_HEADERS["Strict-Transport-Security"] = _hsts
+    elif TLS and EXPOSED:
+        # La trampa que importa: `max-age=0` no es una HSTS floja, es
+        # una orden al navegador de DEJAR de tratar al host como HSTS.
+        # Esta puesta y APAGA la proteccion, asi que un recon que mire
+        # solo la presencia de la cabecera la da por buena.
+        _SECURITY_HEADERS["Strict-Transport-Security"] = "max-age=0"
+
+    esquema = "https" if TLS else "http"
     modo = "EXPUESTO" if EXPOSED else "limpio"
-    print(f"Objetivo de control ({modo}) en http://127.0.0.1:{port}")
-    app.run(host="127.0.0.1", port=port, debug=False)
+    print(f"Objetivo de control ({modo}) en {esquema}://127.0.0.1:{port}")
+    app.run(host="127.0.0.1", port=port, debug=False,
+            ssl_context="adhoc" if TLS else None)

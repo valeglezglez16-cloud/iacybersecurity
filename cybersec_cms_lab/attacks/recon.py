@@ -31,6 +31,7 @@ from urllib.parse import urlparse
 import requests
 
 from attacks import discovery, domain_recon, recon_verify, verify
+from attacks import headers as headers_mod
 from attacks.cve_map import match_cves
 from lab import target_policy
 
@@ -188,6 +189,11 @@ class ReconReport:
     def to_dict(self) -> dict:
         from dataclasses import asdict
         return asdict(self)
+    # Resultado del barrido ACTIVO (attacks.fuzzer), cuando se
+    # pidio con `active_scan=True`. Vacio si no se corrio. Campos
+    # nuevos al final, por compatibilidad de la API.
+    active_findings: List[dict] = field(default_factory=list)
+    active_summary: Dict[str, Any] = field(default_factory=dict)
 
 
 def _session(timeout: float) -> requests.Session:
@@ -425,7 +431,8 @@ def run_recon(base_url: str, timeout: float = 5.0,
               authorized: bool = False,
               verify_findings: bool = True,
               verify_reps: int = 3,
-              domain_checks: bool = True) -> ReconReport:
+              domain_checks: bool = True,
+              active_scan: bool = False) -> ReconReport:
     base = target_policy.normalize(base_url).rstrip("/")
     # RNF-02: hosts externos solo con autorizacion explicita de quien
     # llama (el dashboard la pide por casilla; la CLI, con --authorized).
@@ -528,7 +535,28 @@ def run_recon(base_url: str, timeout: float = 5.0,
             continue
         if hk == "strict-transport-security" and rep.scheme != "https":
             continue
+        # Clickjacking se afirma por el EFECTO, no por la cabecera.
+        # `frame-ancestors` en la CSP impide el embebido igual que
+        # X-Frame-Options y con mas control: un sitio que la usa esta
+        # protegido, y decir lo contrario es inventar una exposicion
+        # -- contra quien eligio el mecanismo mas moderno.
+        if hk == "x-frame-options" and headers_mod.clickjacking_protegido(H):
+            continue
         checks.append(_check("header-missing", titulo, sev, header=hk))
+
+    # Presencia no es proteccion. Una CSP puede estar y no detener
+    # nada (`script-src 'unsafe-inline' *`), y un HSTS con max-age=0
+    # apaga la proteccion en vez de darla. Comprobar solo si la
+    # cabecera esta deja pasar eso sin decir nada: un falso NEGATIVO,
+    # que es peor que uno positivo porque nadie lo ve.
+    # El criterio vive en `attacks/headers.py`, puro y en un solo
+    # sitio, porque lo usa tambien la corroboracion.
+    for h in headers_mod.header_quality_findings(H, rep.scheme):
+        checks.append(_check(
+            h["kind"], h["title"], h["severity"],
+            detail=h["detail"], evidence=h["evidence"],
+            header=("content-security-policy" if h["kind"].startswith("csp")
+                    else "strict-transport-security")))
 
     # ---- 3. Cookies inseguras ----
     for c in sess.cookies:
@@ -549,6 +577,15 @@ def run_recon(base_url: str, timeout: float = 5.0,
             checks.append(_check(
                 "cookie", f"Cookie '{c.name}' sin Secure", "MEDIUM",
                 cookie=c.name, flag="secure"))
+        # La AUSENCIA de SameSite no se reporta: los navegadores
+        # aplican `Lax` por omision. Lo que si es un defecto es
+        # `None` sin `Secure`, que hace que la cookie se rechace.
+        for h in headers_mod.cookie_findings(
+                c.name, str(flags["samesite"]), bool(flags["secure"])):
+            checks.append(_check(
+                h["kind"], h["title"], h["severity"],
+                detail=h["detail"], evidence=h["evidence"],
+                cookie=c.name, flag="samesite"))
 
     # ---- 4. Metodos HTTP ----
     # El `Allow` se LEE, pero no se cree. En una respuesta 405 ese
@@ -805,7 +842,8 @@ def run_recon(base_url: str, timeout: float = 5.0,
             probes = recon_verify.ReconProbes(
                 fetch_root=_fetch_root, fetch_url=_fetch_url,
                 fetch_path=_fetch_path, send_method=_send_method,
-                fetch_origin=_fetch_origin, not_found_body=cuerpo_404)
+                fetch_origin=_fetch_origin, not_found_body=cuerpo_404,
+                scheme=rep.scheme)
             resumen = recon_verify.verify_checks(
                 checks, probes, reps=verify_reps, progress=_say)
             for estado, n in resumen.items():
@@ -846,6 +884,52 @@ def run_recon(base_url: str, timeout: float = 5.0,
                     for c in recon_verify.reportable(checks))
     if rep.known_cves and checks and not banner_ok:
         rep.known_cves = []
+
+    # ---- 12a. Barrido ACTIVO, bajo autorizacion ----
+    # El recon hasta aqui es de OBSERVACION: mira lo que el objetivo
+    # publica. Esto es lo contrario -- inyecta cargas para ver si algo
+    # responde -- asi que exige las dos puertas a la vez: que quien
+    # llama lo pida (`active_scan`) y que tenga autorizacion
+    # (`authorized`). No hay excepcion para el laboratorio: lo local
+    # no necesita permiso, pero sigue necesitando que se pida.
+    #
+    # Los 12 vectores del catalogo NO se usan aqui, y no es solo por
+    # RNF-02: pegan a endpoints escritos a mano de las apps del
+    # laboratorio (`/tools/ping`, `/admin/pages/new`, `/api/users`),
+    # asi que contra un objetivo ajeno devolverian 404. El barrido
+    # generico si descubre sus propios parametros.
+    if active_scan:
+        if not authorized and not target_policy.is_local(base):
+            rep.errors.append(
+                "barrido activo omitido: exige autorizacion explicita "
+                "del objetivo (RNF-02)")
+        else:
+            _say("barrido activo: descubriendo e inyectando...")
+            try:
+                from attacks.fuzzer import run_fuzzer
+                fz = run_fuzzer(base, timeout=timeout,
+                                authorized=authorized,
+                                verify_findings=verify_findings,
+                                verify_reps=verify_reps,
+                                exploit_check=True,
+                                progress_cb=_say)
+                # Al informe entra SOLO lo corroborado, igual que el
+                # resto del recon. Lo refutado queda en el reporte del
+                # fuzzer con su motivo, no se borra.
+                rep.active_findings = [f.to_dict() for f in fz.reportable]
+                rep.active_summary = {
+                    "paginas": fz.pages_crawled,
+                    "parametros": fz.params_tested,
+                    "peticiones": fz.requests_sent,
+                    "veredictos": fz.verdicts,
+                    "demostraciones": fz.exploits,
+                    "demostrados": len(fz.demostrados),
+                }
+                probados = len(fz.demostrados)
+                _say(f"barrido activo: {len(rep.active_findings)} "
+                     f"corroborado(s), {probados} demostrado(s)")
+            except Exception as e:
+                rep.errors.append(f"barrido activo: {e}")
 
     # ---- 12b. Analisis de dominio (DNS, correo, subdominios, TLS) ----
     _domain_block(rep, base, timeout, deep, authorized, verify_findings,

@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import json
 import sys
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
@@ -51,7 +51,7 @@ from attacks.domain_recon import _SUBDOMAIN_WORDLIST, run_domain_recon
 # dice nada de la especificidad.
 _KINDS_SIMPLES = (
     "spf-missing", "spf-multiple", "spf-permissive", "spf-no-all",
-    "spf-lookups", "dmarc-missing", "dmarc-none", "dmarc-sp-none",
+    "spf-lookups", "spf-ptr", "dmarc-missing", "dmarc-none", "dmarc-sp-none",
     "dmarc-pct", "dmarc-no-rua", "caa-missing", "dnssec-missing",
     "zone-transfer", "tls-expired", "tls-expiring", "tls-hostname",
     "tls-untrusted", "tls-weak-protocol", "no-https-redirect", "no-https",
@@ -334,7 +334,166 @@ def zona_expuesta() -> ZonaFalsa:
 
 
 # Verdad conocida de cada zona: claves de hallazgo que DEBEN salir.
+def zona_caduca() -> ZonaFalsa:
+    """Cuarta zona: lo que CADUCA, y las ramas que no caben en la rota.
+
+    Las tres anteriores miran el estado de la configuracion. Esta mira
+    el paso del TIEMPO, que es la causa mas comun de que un dominio
+    bien configurado deje de estarlo: el certificado vence, el registro
+    del dominio expira, el servidor se queda con un protocolo viejo.
+    Nadie lo rompe -- se rompe solo.
+
+    Ademas recoge los criterios que son MUTUAMENTE EXCLUYENTES con los
+    de la zona rota y que por eso no se pueden medir alli:
+      · `spf-no-all` frente a `+all`;
+      · `dmarc-sp-none` (exige p=reject) frente a `dmarc-none`
+        (exige p=none).
+    Sin esta zona esos dos criterios existirian sin que nadie midiera
+    su deteccion -- inflando el TN, que es justo lo que la regla del
+    proyecto prohibe.
+    """
+    z = zona_limpia()
+
+    def _ren(x):
+        if isinstance(x, str):
+            return x.replace("limpia.test", "caduca.test")
+        if isinstance(x, list):
+            return [_ren(i) for i in x]
+        if isinstance(x, dict):
+            return {_ren(k): _ren(v) for k, v in x.items()}
+        return x
+
+    z.nombre = "caduca.test"
+    z.apex = _ren(z.apex)
+    z.hosts = _ren(z.hosts)
+    z.externos = _ren(z.externos)
+    z.paginas = _ren(getattr(z, "paginas", {}) or {})
+
+    # SPF sin mecanismo `all` NI `redirect`: el resultado para un
+    # emisor no listado es neutral, que el receptor trata igual que no
+    # tener politica. Publicado, y no decide nada.
+    z.apex["TXT"] = ["v=spf1 include:proveedor.test"] + [
+        x for x in z.apex["TXT"] if not x.lower().startswith("v=spf1")]
+
+    # DMARC que protege el apex y deja los subdominios abiertos: se
+    # puede suplantar `facturas.caduca.test` aunque el dominio este en
+    # reject. Lleva `rua`, asi que `dmarc-no-rua` no aplica aqui.
+    z.hosts[f"_dmarc.{z.nombre}"] = {
+        "TXT": ["v=DMARC1; p=reject; sp=none; rua=mailto:d@caduca.test"]}
+
+    # Certificado a punto de vencer, de cadena no confiable y con un
+    # protocolo retirado aun aceptado. El nombre SI coincide: lo que
+    # se mide aqui es la caducidad, no el hostname.
+    z.cert = replace(
+        z.cert, host="caduca.test", subject_cn="caduca.test",
+        san=["caduca.test"],
+        not_after=_cert_date(5), days_left=5,
+        verify_error="self signed certificate in certificate chain",
+        trusted=False, weak_protocols=["TLSv1.0"])
+
+    # Registro del dominio vencido y en periodo de redencion: a un
+    # paso de quedar libre para que lo registre cualquiera.
+    z.rdap = _rdap("caduca.test", -5, bloqueado=True)
+    z.rdap["status"] = list(z.rdap["status"]) + ["redemptionPeriod"]
+
+    # El sitio no sirve HTTPS: credenciales y cookies viajan en claro.
+    z.http = (200, "", False)
+    return z
+
+
+def zona_rota() -> ZonaFalsa:
+    """Tercera zona: los registros ESTAN, y no funcionan.
+
+    Las dos primeras miden los extremos -- bien configurada (todo
+    hallazgo es FP) y sin nada (lo que falte es FN). Falta el caso de
+    en medio, que es el mas frecuente en un dominio real y el que mas
+    se le escapa a un escaner: **un registro publicado que el receptor
+    no puede aplicar**.
+
+    Es la misma clase que `max-age=0` en HSTS o que una CSP con
+    `'unsafe-inline'`: presente, y peor que ausente, porque quien lo
+    publico se cree protegido.
+
+    Se parte de la zona limpia y se rompe SOLO el SPF, para que lo que
+    aparezca sea atribuible a ese cambio y a nada mas.
+    """
+    z = zona_limpia()
+    # Renombrar la zona obliga a renombrar TODO lo que la referencia:
+    # `_dmarc.<zona>`, `_mta-sts.<zona>`, el SOA... Con solo cambiar
+    # `nombre`, esos nombres dejan de resolver y aparecen cuatro
+    # hallazgos que no tienen nada que ver con lo que se queria medir
+    # (medido: 4 falsos positivos). La zona de control tambien se
+    # puede romper por descuido.
+    def _ren(x):
+        if isinstance(x, str):
+            return x.replace("limpia.test", "rota.test")
+        if isinstance(x, list):
+            return [_ren(i) for i in x]
+        if isinstance(x, dict):
+            return {_ren(k): _ren(v) for k, v in x.items()}
+        return x
+
+    z.nombre = "rota.test"
+    z.apex = _ren(z.apex)
+    z.hosts = _ren(z.hosts)
+    z.externos = _ren(z.externos)
+    z.paginas = _ren(getattr(z, "paginas", {}) or {})
+    # El certificado tambien va emitido para el nombre de la zona: si
+    # no se renombra, deja de coincidir y aparece un `tls-hostname`
+    # que no tiene nada que ver con el SPF (medido: 1 falso positivo).
+    z.cert = replace(z.cert, host="rota.test", subject_cn="rota.test",
+                     san=[_ren(x) for x in (z.cert.san or [])])
+    # `subdominios_reales` es una propiedad derivada de `hosts`: se
+    # recalcula sola con los nombres ya renombrados.
+    # 11 consultas de primer nivel (a, mx, ptr y ocho includes): una
+    # por encima del limite de 10 del RFC 7208, que obliga al receptor
+    # a devolver PermError. Y `ptr`, que la norma pide NO publicar.
+    z.apex = dict(z.apex)
+    # SPF: publicado y sin valor defensivo por cuatro motivos a la vez.
+    #  · DOS registros v=spf1 -> el receptor devuelve PermError por
+    #    ambiguedad, asi que ninguno se aplica;
+    #  · 11 consultas de primer nivel (el RFC 7208 permite 10);
+    #  · `ptr`, que la norma pide NO publicar;
+    #  · `+all`, que autoriza a CUALQUIER servidor del mundo -- es
+    #    publicar un SPF que dice "que envie quien quiera".
+    z.apex["TXT"] = [
+        "v=spf1 a mx ptr include:a.test include:b.test include:c.test "
+        "include:d.test include:e.test include:f.test include:g.test "
+        "include:h.test +all",
+        "v=spf1 include:otro.test ~all",
+    ] + [x for x in z.apex.get("TXT", []) if not x.lower().startswith("v=spf1")]
+
+    # DMARC: publicado y sin efecto. `p=none` solo observa, `sp=none`
+    # deja los subdominios libres, `pct=10` aplicaria al 10% si
+    # aplicara algo, y sin `rua` nadie recibe los informes -- asi que
+    # el operador nunca se entera de que no esta protegido.
+    z.hosts = dict(z.hosts)
+    z.hosts[f"_dmarc.{z.nombre}"] = {
+        "TXT": ["v=DMARC1; p=none; sp=none; pct=10"]}
+    return z
+
+
 ESPERADO_LIMPIA: Set[str] = set()
+
+# Lo que la zona CADUCA tiene de verdad. Todo lo demas sigue igual
+# que en la limpia, asi que cualquier otro hallazgo es un FP.
+ESPERADO_CADUCA: Set[str] = {
+    "spf-no-all", "dmarc-sp-none",
+    "tls-expiring", "tls-untrusted", "tls-weak-protocol",
+    "domain-expired", "domain-pending-delete", "no-https",
+}
+
+# El SPF de la zona rota se publica y no se puede evaluar. Nada mas
+# cambia respecto de la limpia, asi que cualquier otro hallazgo que
+# aparezca ahi es un falso positivo.
+ESPERADO_ROTA: Set[str] = {
+    "spf-lookups", "spf-ptr", "spf-multiple", "spf-permissive",
+    "dmarc-none", "dmarc-pct", "dmarc-no-rua",
+    # `dmarc-sp-none` NO va aqui: solo tiene sentido con p=reject,
+    # porque con p=none no hay proteccion que los subdominios puedan
+    # perder. Es mutuamente excluyente con `dmarc-none`, igual que
+    # `+all` lo es con `spf-no-all`. Va en la zona CADUCA.
+}
 ESPERADO_EXPUESTA: Set[str] = {
     "spf-missing", "dmarc-missing", "caa-missing", "dnssec-missing",
     "zone-transfer", "tls-expired", "tls-hostname", "no-https-redirect",
@@ -443,7 +602,10 @@ def measure(reps: int = 2) -> DomainMetrics:
 
     for etiqueta, z, esperado in (("limpio", zona_limpia(), ESPERADO_LIMPIA),
                                   ("expuesto", zona_expuesta(),
-                                   ESPERADO_EXPUESTA)):
+                                   ESPERADO_EXPUESTA),
+                                  ("rota", zona_rota(), ESPERADO_ROTA),
+                                  ("caduca", zona_caduca(),
+                                   ESPERADO_CADUCA)):
         rep = _correr(z, reps=reps)
 
         # --- hallazgos (solo los corroborados llegan al informe) ---
@@ -474,6 +636,25 @@ def format_report(m: DomainMetrics) -> str:
         "Zona de control EXPUESTA: sin SPF ni DMARC, CNAME colgando, "
         "bucket sin reclamar, AXFR abierto, Redis y MySQL a la vista y "
         "certificado vencido para otro nombre.",
+        "",
+        "Zona de control ROTA: identica a la limpia salvo el correo, que "
+        "esta PUBLICADO y no protege -- dos registros v=spf1 (el receptor "
+        "devuelve PermError por ambiguedad), 11 consultas DNS de primer "
+        "nivel (el RFC 7208 permite 10), el mecanismo `ptr` que la norma "
+        "pide no publicar, `+all` que autoriza al mundo entero, y un "
+        "DMARC en p=none con sp=none, pct=10 y sin rua. Es el caso de en "
+        "medio, el mas frecuente en un dominio real: no falta el "
+        "registro, no funciona. Y es peor que su ausencia, porque quien "
+        "lo publico se cree protegido.",
+        "",
+        "Zona de control CADUCA: lo que se rompe SOLO con el paso del "
+        "tiempo -- certificado a cinco dias de vencer, de cadena no "
+        "confiable y aceptando TLSv1.0; registro del dominio vencido y "
+        "en periodo de redencion; sin HTTPS. Recoge ademas los criterios "
+        "que son mutuamente excluyentes con los de la zona rota y que "
+        "por eso no se pueden medir alli: `spf-no-all` frente a `+all`, "
+        "y `dmarc-sp-none` (exige p=reject) frente a `dmarc-none` (exige "
+        "p=none).",
         "",
         "| | Realmente vulnerable | Realmente sano |",
         "|---|---|---|",

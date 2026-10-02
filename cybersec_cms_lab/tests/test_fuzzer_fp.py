@@ -130,3 +130,111 @@ def test_time_sitio_lento_necesita_retardo_proporcional():
 def test_time_sin_diferencia_no_confirma():
     """Tras el parche la consulta es parametrizada: no hay retardo."""
     assert _time_based_confirms(base_median=0.05, injected_min=0.06) is False
+
+
+# ---------------------------------------------------------------
+# Humo: que la bateria de verdad SALGA a la red
+# ---------------------------------------------------------------
+class _CtxFalso:
+    """Contexto que solo registra a donde se pidio y con que."""
+
+    def __init__(self):
+        self.gets, self.posts = [], []
+        # `fast=True` salta los refuerzos por latencia, que no aportan
+        # nada a una prueba de transporte y la harian lenta.
+        self.fast = True
+
+    def get(self, url, **kw):
+        self.gets.append(url)
+        return None
+
+    def post(self, url, data=None, **kw):
+        self.posts.append((url, dict(data or {})))
+        return None
+
+
+def test_la_bateria_get_sale_a_la_red_con_el_payload():
+    """Parece trivial y NO lo es: una refactorizacion dejo `_enviar`
+    llamandose a si misma -- recursion infinita, el camino GET
+    completamente roto-- y **las 828 pruebas siguieron pasando**. El
+    fallo solo aparecio al apuntar a un objetivo real.
+
+    Una suite que no comprueba que la herramienta hace peticiones no
+    esta probando la herramienta.
+    """
+    from attacks.fuzzer import _test_param
+
+    ctx = _CtxFalso()
+    _test_param(ctx, "http://127.0.0.1:1/x", "q", "")
+    assert ctx.gets, "la bateria GET no lanzo ni una peticion"
+    assert any("q=" in u for u in ctx.gets), "el parametro no viaja en la query"
+    assert not ctx.posts, "la bateria GET no debe usar POST"
+
+
+def test_la_bateria_post_manda_el_cuerpo_y_conserva_los_valores():
+    """El transporte cambia; el criterio no. Y los valores que el
+    formulario ya traia se conservan: pisar el token anti-CSRF con un
+    valor inventado hace que el servidor rechace todo con 403 y el
+    barrido parezca limpio."""
+    from attacks.fuzzer import _test_param
+
+    ctx = _CtxFalso()
+    form = {"action": "http://127.0.0.1:1/f", "method": "post",
+            "fields": ["csrfmiddlewaretoken", "comentario"],
+            "values": {"csrfmiddlewaretoken": "TOKEN-REAL"}}
+    _test_param(ctx, "http://127.0.0.1:1/f", "comentario", "", form=form)
+    assert ctx.posts, "la bateria POST no lanzo ni una peticion"
+    assert not ctx.gets, "la bateria POST no debe usar GET"
+    for _, data in ctx.posts:
+        assert data["csrfmiddlewaretoken"] == "TOKEN-REAL", (
+            "se piso el token anti-CSRF: el servidor rechazaria la peticion")
+    # No todas llevan payload: la SQLi booleana manda un "1" como
+    # sonda base, y eso es parte de la bateria. Basta con que ALGUNA
+    # inyecte de verdad en el campo pedido.
+    enviados = {d["comentario"] for _, d in ctx.posts}
+    assert enviados - {"1"}, "no se inyecto ningun payload en el campo"
+
+
+# ---------------------------------------------------------------
+# La corroboracion debe usar el MISMO transporte que la deteccion
+# ---------------------------------------------------------------
+def test_un_hallazgo_de_post_se_corrobora_por_post():
+    """Verificar por GET un hallazgo encontrado por POST no lo refuta:
+    lo deja sin reproducir. Y como lo no corroborado NO entra al
+    informe, la deteccion se pierde en silencio -- que es el modo de
+    fallo mas caro de todo el proyecto.
+
+    Medido contra OWASP PyGoat: el hallazgo de `/xssL2` salia
+    INCONCLUSIVE en cada corrida por esta causa.
+    """
+    from attacks.fuzzer import Finding, _probe_for
+
+    ctx = _CtxFalso()
+    form = {"action": "http://127.0.0.1:1/f", "method": "post",
+            "fields": ["csrfmiddlewaretoken", "username"],
+            "values": {"csrfmiddlewaretoken": "TOKEN-REAL"}}
+    f = Finding("http://127.0.0.1:1/f", "username", "XSS Reflejado",
+                "MEDIUM", "p", "e", "post/reflected-marker", form=form)
+    _probe_for(ctx, f, "", 0, "abc123")("<xabc123>")
+    assert ctx.posts, "la corroboracion no uso POST"
+    assert not ctx.gets, "la corroboracion cayo a GET"
+    assert ctx.posts[0][1]["csrfmiddlewaretoken"] == "TOKEN-REAL"
+
+
+def test_el_prefijo_de_transporte_no_rompe_el_despacho_por_tecnica():
+    """`post/` es para el informe -- dice por donde se encontro-- pero
+    el despacho del sondeo es por la TECNICA. Compararlo entero no
+    casaba con ninguna rama, el sondeo devolvia None y el hallazgo
+    quedaba INCONCLUSIVE. El transporte lo decide `form`, no el
+    nombre."""
+    from attacks.fuzzer import Finding, _probe_for
+
+    ctx = _CtxFalso()
+    con_prefijo = Finding("http://127.0.0.1:1/f", "q", "XSS Reflejado",
+                          "MEDIUM", "p", "e", "post/reflected-marker",
+                          form={"action": "http://127.0.0.1:1/f",
+                                "method": "post", "fields": ["q"],
+                                "values": {}})
+    # Con el prefijo mal despachado esto devolvia None sin pedir nada.
+    _probe_for(ctx, con_prefijo, "", 0, "abc123")("<xabc123>")
+    assert ctx.posts, "el prefijo rompio el despacho: no se lanzo nada"

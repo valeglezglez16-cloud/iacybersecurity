@@ -356,8 +356,16 @@ _TRANSPORT_KINDS = {
     "tls-rpt-missing": ("_smtp._tls.{zone}", "v=TLSRPTv1"),
 }
 
+# Todo hallazgo de correo se re-mide volviendo a llamar a
+# `attacks/domain.py`: se comprueba LA MISMA afirmacion, no una
+# parecida. Un tipo que falte aqui no queda "sin corroborar": queda
+# INCONCLUSIVE, que no es reportable, asi que se PIERDE. Es el mismo
+# agujero que ya dieron MTA-STS y TLS-RPT al enrutarse por
+# `_ABSENCE_QUERIES`, y se paga igual: en falsos negativos, en
+# silencio.
 _EMAIL_KINDS = ("spf-missing", "spf-multiple", "spf-permissive",
-                "spf-no-all", "spf-lookups", "dmarc-missing", "dmarc-none",
+                "spf-no-all", "spf-lookups", "spf-ptr",
+                "dmarc-missing", "dmarc-none",
                 "dmarc-sp-none", "dmarc-pct", "dmarc-no-rua")
 
 
