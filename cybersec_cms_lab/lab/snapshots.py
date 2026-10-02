@@ -11,9 +11,10 @@ referencia.
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 
 _BASE = Path(__file__).resolve().parent.parent          # cybersec_cms_lab/
 _PROJECT = _BASE.parent                                  # repo root
@@ -22,6 +23,29 @@ TARGETS: Dict[str, Path] = {
     "cms":   _BASE / "cms" / "app.py",
     "kirby": _PROJECT / "tienda_kirby" / "app.py",
 }
+
+# Puerto que cada target fija en su `__main__`. Vive aqui porque este
+# modulo es el que decide que estado del target es el bueno, y el
+# puerto forma parte de ese estado: el arnes de validacion lo REESCRIBE
+# para levantar una copia en un puerto libre (`procutil.force_port`) y
+# lo restaura en su `finally`. Si al arnes lo matan antes -un timeout
+# externo, un Ctrl-C- el archivo se queda con el puerto de pruebas.
+TARGET_PORTS: Dict[str, int] = {"cms": 5000, "kirby": 8000}
+
+_RUN_PORT = re.compile(r"app\.run\([^)]*port\s*=\s*(\d+)")
+
+
+def run_port(target: str, src: Optional[Path] = None) -> Optional[int]:
+    """Puerto que el archivo vivo fija en su `app.run(...)`.
+
+    None si no se puede leer: no haber podido mirar no es haber
+    comprobado que esta bien.
+    """
+    path = src or TARGETS.get(target)
+    if not path or not path.exists():
+        return None
+    m = _RUN_PORT.search(path.read_text(encoding="utf-8", errors="ignore"))
+    return int(m.group(1)) if m else None
 
 
 def resolve_target_path(target_or_path: str) -> Path:
@@ -98,9 +122,35 @@ def ensure_pristine(target: str) -> Path:
     if not dst.exists():
         shutil.copy2(src, dst)
         return dst
-    if _sha(src) != _sha(dst) and is_fully_vulnerable(target, src):
+    if (_sha(src) != _sha(dst) and is_fully_vulnerable(target, src)
+            and _puerto_correcto(target, src)):
         shutil.copy2(src, dst)
     return dst
+
+
+def _puerto_correcto(target: str, src: Path) -> bool:
+    """El archivo vivo conserva el puerto documentado del target.
+
+    Los 12 patrones del catalogo no bastan como guardia: el arnes de
+    validacion reescribe SOLO la linea `app.run(port=...)`, asi que un
+    archivo con el puerto de pruebas sigue teniendo los 12 patrones
+    intactos y se copiaba al snapshot sin mas. A partir de ahi el
+    snapshot -lo unico que puede devolver el target a su sitio- queda
+    contaminado, y `restore()` repone el puerto equivocado.
+
+    Medido: paso dos veces, con el arnes muerto por un timeout externo
+    antes de su `finally`. El `.pristine` de Kirby acabo con el puerto
+    8061 y el laboratorio dejaba de arrancar donde dice la
+    documentacion.
+    """
+    esperado = TARGET_PORTS.get(target)
+    if esperado is None:
+        return True              # target sin puerto declarado
+    actual = run_port(target, src)
+    # None = no se pudo leer. Se deja pasar: este guardia existe para
+    # un caso concreto y conocido, no para bloquear un refresco
+    # legitimo porque el fichero cambio de forma.
+    return actual is None or actual == esperado
 
 
 def ensure_all() -> Dict[str, bool]:
