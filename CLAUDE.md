@@ -84,6 +84,23 @@
   · `_SIGNATURES` valida el CUERPO del artefacto: un `.env` real
     tiene `CLAVE=valor`, `.git/HEAD` empieza por `ref: refs/`. Si el
     cuerpo es HTML es la página de la app, no el archivo.
+  `declared_paths()` — `robots.txt` y `sitemap.xml` son la fuente más
+  autorizada que existe sobre qué rutas tiene un sitio: las escribió
+  quien lo montó. El recon ya las leía… **y las dejaba en el informe
+  sin probarlas**, que es recall tirado a la basura. Es lo que hace
+  `--extract-links` de feroxbuster. Van por la MISMA tubería calibrada
+  que la wordlist, porque que el sitio declare una ruta no prueba que
+  exista. Tres guardias, y los tres son el mismo error con otra cara —
+  tomar por ruta algo que no lo es:
+  · **`Disallow: /` no es una ruta**, es "no indexes nada". Probarla
+    reporta la raíz del sitio, que siempre existe.
+  · **un `<loc>` de otro host no se toca**: los sitemaps apuntan a
+    CDNs y a terceros, y seguirlos sería escanear a alguien que no es
+    el objetivo — lo prohíbe RNF-02 antes que el criterio.
+  · **los comodines de robots no son literales** (`/admin/*.php`): se
+    prueba el prefijo.
+  Medido sin alimentar lo declarado: **FN = 0 → 1**, y la matriz
+  nombra el archivo perdido.
   Regla: la firma es puerta EXTRA, no requisito universal. Una ruta
   sin firma que difiere de la calibración EXISTE (`FOUND`, con
   `content_verified=False`); exigir firma a todo tiraba `/debug` y
@@ -314,8 +331,9 @@
   (sirve .env, .git/HEAD, backup.sql reales → lo que falte es FN).
   Hacen falta los dos: un recon que no reporte nada tendría FP = 0 y
   sería inútil. CLI: `python -m lab.recon_validation`. Medido:
-  TP=21, FP=0, FN=0, TN=130 (02/10/2026, con la fase TLS que mide
-  HSTS y la cookie sin Secure; antes TP=13, TN=120).
+  TP=22, FP=0, FN=0, TN=129 (02/10/2026, con la fase TLS que mide
+  HSTS, la cookie sin Secure y las rutas declaradas por el objetivo;
+  antes TP=13, TN=120).
   Mide **dos dimensiones**: las RUTAS que reporta y las AFIRMACIONES
   que hace (cabeceras, métodos, WAF, CORS, paneles, CVEs). La segunda
   se añadió porque el objetivo de control era demasiado amable y no
@@ -890,6 +908,17 @@ primera. Fijadas en `tests/test_domain_recon.py` y medidas en
   dejaría a la otra midiendo lo de antes. Unificado en
   `domain.marcador_en_txt`; solo entonces la trampa del fixture
   empezó a registrar.
+
+Y una de parseo, que es la primera que destapa una TRAMPA en vez de
+una medición. Fijada en `tests/test_discovery.py`:
+
+- **`\s` cruza el salto de línea** — `(?:Disallow|Allow):\s*(\S+)`
+  sobre un `Disallow:` VACÍO —que es legal y común: significa "permite
+  todo"— saltaba a la línea siguiente, se quedaba con la palabra
+  `Disallow:` como si fuera una ruta y **perdía la ruta de verdad**.
+  Silenciosamente, y llevaba ahí desde que se escribió. Lo encontró la
+  trampa del fixture, no la lectura del código. Para quedarse en una
+  línea: `[ 	]*`, nunca `\s*`.
 
 Y una más, la mayor de todas, en el recon. Fijada en
 `tests/test_discovery.py` y `tests/test_e2e_recon_fp.py`:

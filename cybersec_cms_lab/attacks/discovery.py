@@ -38,6 +38,7 @@ import re
 import string
 from dataclasses import asdict, dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from urllib.parse import urlparse
 
 # ---------------------------------------------------------------
 # Huella de contenido
@@ -508,3 +509,104 @@ def summarize(verdicts: Sequence[PathVerdict]) -> Dict[str, int]:
     for v in verdicts:
         out[v.state] = out.get(v.state, 0) + 1
     return out
+
+
+# ---------------------------------------------------------------
+# Rutas que el propio objetivo declara
+# ---------------------------------------------------------------
+# `robots.txt` y `sitemap.xml` son la fuente mas autorizada que existe
+# sobre que rutas tiene un sitio: las escribio quien lo monto. El recon
+# ya las leia... y las dejaba en el informe sin probarlas. Es recall
+# tirado a la basura, y la regla del proyecto es explicita: medir solo
+# los falsos positivos premia a un escaner ciego.
+#
+# Es lo que hace `--extract-links` de feroxbuster, que pide
+# `/robots.txt` y mete sus entradas `Allow` y `Disallow` en el barrido.
+# Aqui van por la MISMA tuberia calibrada que la wordlist: que el sitio
+# declare una ruta no prueba que exista -un `Disallow` puede llevar
+# anos apuntando a algo que se borro-, asi que sigue teniendo que
+# distinguirse de la respuesta de "no encontrado".
+#
+# Tres guardias, y los tres son el mismo error con distinta cara:
+# tomar por ruta algo que no lo es.
+# `[ \t]*` y no `\s*`: `\s` incluye el salto de linea, asi que un
+# `Disallow:` VACIO -legal y comun: significa "permite todo"- se
+# comia la directiva de la linea siguiente y se quedaba con su
+# nombre como si fuera una ruta. Lo destapo la trampa del fixture.
+_ROBOTS_RUTA = re.compile(
+    r"(?:Disallow|Allow)[ \t]*:[ \t]*(\S+)", re.I)
+_SITEMAP_LOC = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>", re.I)
+
+
+def declared_paths(robots: str = "", sitemap: str = "",
+                   base_url: str = "", limite: int = 40) -> List[str]:
+    """Rutas declaradas por el objetivo, listas para probar.
+
+    Devuelve rutas SIN barra inicial, como las de la wordlist, para
+    que entren por el mismo camino.
+
+    Los guardias:
+
+      · **`Disallow: /` no es una ruta.** Es la forma estandar de decir
+        "no indexes nada", y es comunisima. Probarla reporta la raiz
+        del sitio como hallazgo, que es el falso positivo mas tonto
+        posible: la pagina principal siempre existe.
+      · **Un `<loc>` de otro host no se toca.** Los sitemaps apuntan a
+        CDNs, a subdominios y a dominios de terceros. Seguirlos seria
+        escanear a alguien que no es el objetivo, y eso lo prohibe
+        RNF-02 antes incluso que el criterio.
+      · **Los comodines de robots no son literales.** `/admin/*.php` y
+        `/tmp/$` usan la sintaxis de robots, no una ruta real; se
+        recorta en el comodin y se prueba el prefijo, que si es una
+        ruta.
+    """
+    host = ""
+    if base_url:
+        try:
+            host = (urlparse(base_url).hostname or "").lower()
+        except ValueError:
+            host = ""
+
+    fuera: List[str] = []
+    for bruto in _ROBOTS_RUTA.findall(robots or ""):
+        fuera.append(bruto)
+    for bruto in _SITEMAP_LOC.findall(sitemap or ""):
+        # Un <loc> es una URL absoluta. Solo se conserva si es del
+        # MISMO host: lo de fuera no es el objetivo.
+        try:
+            u = urlparse(bruto)
+        except ValueError:
+            continue
+        if u.scheme and u.hostname and host and u.hostname.lower() != host:
+            continue
+        fuera.append(u.path if u.scheme else bruto)
+
+    vistas, salida = set(), []
+    for bruto in fuera:
+        ruta = _normalizar_declarada(bruto)
+        if not ruta or ruta in vistas:
+            continue
+        vistas.add(ruta)
+        salida.append(ruta)
+        if len(salida) >= limite:
+            break
+    return salida
+
+
+def _normalizar_declarada(bruto: str) -> str:
+    """Pasa una entrada de robots/sitemap a ruta probable, o "" ."""
+    ruta = (bruto or "").strip()
+    if not ruta:
+        return ""
+    # Comodines de la sintaxis de robots: se prueba el prefijo literal.
+    for marca in ("*", "$", "?", "#"):
+        if marca in ruta:
+            ruta = ruta.split(marca, 1)[0]
+    ruta = ruta.strip().lstrip("/").rstrip("/")
+    # Vacia = era "/" o solo comodines: la raiz no es un hallazgo.
+    if not ruta:
+        return ""
+    # Una ruta declarada no deberia salirse del sitio ni traer esquema.
+    if "://" in ruta or ruta.startswith(".."):
+        return ""
+    return ruta

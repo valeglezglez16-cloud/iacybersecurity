@@ -43,6 +43,13 @@ EXPUESTOS = {".env", ".git/HEAD", ".git/config", ".htpasswd",
              "backup.sql", "settings.py", "docker-compose.yml"}
 LEGITIMOS_EXPUESTO = LEGITIMOS_LIMPIO | {"/" + p for p in EXPUESTOS}
 
+# Ruta que SOLO se alcanza leyendo el robots.txt del objetivo: no esta
+# en la wordlist. Mide el recall que se ganaba leyendo lo que el sitio
+# declara de si mismo, que antes se recogia para el informe y no se
+# probaba nunca.
+DECLARADA_SOLO_EN_ROBOTS = "/respaldos/volcado-2024.sql"
+LEGITIMOS_EXPUESTO = LEGITIMOS_EXPUESTO | {DECLARADA_SOLO_EN_ROBOTS}
+
 # Afirmaciones que el objetivo EXPUESTO tiene DE VERDAD, por tipo de
 # hallazgo. En el modo limpio este conjunto esta vacio: ahi no hay
 # nada que afirmar y toda afirmacion es un falso positivo.

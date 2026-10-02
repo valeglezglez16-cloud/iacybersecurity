@@ -166,6 +166,9 @@ class ReconReport:
     # se verifico). Ver attacks/recon_verify.py.
     verdicts: Dict[str, int] = field(default_factory=dict)
     robots_paths: List[str] = field(default_factory=list)
+    # Las anteriores, ya normalizadas y filtradas, que son las que de
+    # verdad se prueban (ver `discovery.declared_paths`).
+    declared_paths: List[str] = field(default_factory=list)
     info_leaks: List[Dict[str, Any]] = field(default_factory=list)
     waf: str = ""
     cors: Dict[str, Any] = field(default_factory=dict)
@@ -621,11 +624,17 @@ def run_recon(base_url: str, timeout: float = 5.0,
 
     # ---- 6. robots.txt / sitemap ----
     _say("leyendo robots.txt / sitemap...")
+    _crudos = {"robots.txt": "", "sitemap.xml": ""}
     for f in ("robots.txt", "sitemap.xml"):
         try:
             rr = sess.get(base + "/" + f, timeout=timeout)
             if rr.status_code == 200:
-                for m in re.findall(r"(?:Disallow|Allow):\s*(\S+)",
+                _crudos[f] = rr.text or ""
+                # `[ 	]*` y no `\s*`: `\s` incluye el salto de linea, asi que
+                # un `Disallow:` VACIO -legal y comun, significa
+                # "permite todo"- se comia la directiva de la linea
+                # siguiente y su ruta se perdia sin que nadie lo viera.
+                for m in re.findall(r"(?:Disallow|Allow):[ \t]*(\S+)",
                                     rr.text):
                     rep.robots_paths.append(m)
                 for m in re.findall(r"<loc>([^<]+)</loc>", rr.text):
@@ -633,6 +642,11 @@ def run_recon(base_url: str, timeout: float = 5.0,
         except requests.RequestException:
             pass
     rep.robots_paths = sorted(set(rep.robots_paths))[:40]
+    # Y, a diferencia de antes, se PRUEBAN. Estaban en el informe sin
+    # comprobar si existen: recall tirado a la basura, y de la fuente
+    # mas autorizada que hay —las escribio quien monto el sitio—.
+    rep.declared_paths = discovery.declared_paths(
+        _crudos["robots.txt"], _crudos["sitemap.xml"], base)
 
     # ---- 7. Directory busting (calibrado) ----
     # El dir-busting ingenuo —"si no es 404, existe"— era la mayor
@@ -657,10 +671,22 @@ def run_recon(base_url: str, timeout: float = 5.0,
             _say(f"el servidor responde {sorted(cal.statuses)} a rutas "
                  f"inexistentes (catch-all): se filtrara por contenido")
 
-        _say("directory busting (wordlist alto valor)...")
+        # La wordlist mas lo que el objetivo declara de si mismo. Van
+        # juntas a proposito: que el sitio declare una ruta no prueba
+        # que exista —un `Disallow` puede llevar anos apuntando a algo
+        # que se borro—, asi que pasa por la misma calibracion y tiene
+        # que distinguirse igual de la respuesta de "no encontrado".
+        objetivos = list(_WORDLIST)
+        declaradas = [d for d in rep.declared_paths if d not in _WORDLIST]
+        if declaradas:
+            _say(f"directory busting ({len(_WORDLIST)} de wordlist + "
+                 f"{len(declaradas)} declaradas por el objetivo)...")
+            objetivos += declaradas
+        else:
+            _say("directory busting (wordlist alto valor)...")
         respuestas = []
         with ThreadPoolExecutor(max_workers=12) as pool:
-            futs = {pool.submit(_fetch, w): w for w in _WORDLIST}
+            futs = {pool.submit(_fetch, w): w for w in objetivos}
             for fut in as_completed(futs):
                 respuestas.append((futs[fut], fut.result()))
 

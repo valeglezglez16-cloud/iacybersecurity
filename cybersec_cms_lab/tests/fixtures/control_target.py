@@ -93,6 +93,14 @@ EXPUESTOS = {
     "docker-compose.yml": ("version: '3.8'\nservices:\n"
                            "  web:\n    image: tienda:latest\n",
                            "text/plain"),
+    # Prueba de RECALL: esta ruta NO esta en la wordlist. Solo se
+    # llega a ella leyendo lo que el propio sitio declara en su
+    # robots.txt. Sin eso es un falso negativo que nadie ve.
+    "respaldos/volcado-2024.sql": (
+        "-- MySQL dump 10.13\n"
+        "CREATE TABLE clientes (id INT, email VARCHAR(120));\n"
+        "INSERT INTO clientes VALUES (1, 'ana@acme.test');\n",
+        "text/plain"),
 }
 
 # CSP del modo LIMPIO. No es la mas simple a proposito: es la pauta
@@ -218,7 +226,24 @@ def robots():
     Es el unico hallazgo LEGITIMO del objetivo. Sirve para comprobar
     que el recon no se ha vuelto ciego de tanto filtrar.
     """
-    resp = make_response("User-agent: *\nDisallow: /cuenta/\n", 200)
+    # Las trampas son las tres formas de tomar por ruta algo que no
+    # lo es:
+    #   - `Disallow: /` es la forma estandar de decir "no indexes
+    #     nada", y es comunisima. Probarla reporta la raiz del sitio,
+    #     que siempre existe: el falso positivo mas tonto posible.
+    #   - `/cuenta/*.json` usa la sintaxis de comodines de robots; el
+    #     literal con asterisco no es una ruta.
+    #   - una entrada vacia no declara nada.
+    cuerpo = ("User-agent: *\n"
+              "Disallow: /\n"
+              "Disallow: /cuenta/\n"
+              "Disallow: /cuenta/*.json\n"
+              "Disallow:\n")
+    if EXPOSED:
+        # La ruta real que SOLO se alcanza leyendo esto: no esta en
+        # la wordlist. Es la prueba de que leerlo gana recall.
+        cuerpo += "Disallow: /respaldos/volcado-2024.sql\n"
+    resp = make_response(cuerpo, 200)
     resp.headers["Content-Type"] = "text/plain; charset=utf-8"
     for k, v in _SECURITY_HEADERS.items():
         resp.headers[k] = v

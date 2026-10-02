@@ -318,3 +318,64 @@ def test_panel_por_producto_conocido():
 ])
 def test_panel_no_dispara_con_menciones_sueltas(cuerpo):
     assert looks_like_admin_panel(cuerpo) is False
+
+
+# ---------------------------------------------------------------
+# Rutas que el propio objetivo declara
+# ---------------------------------------------------------------
+# `robots.txt` y `sitemap.xml` son la fuente mas autorizada que hay
+# sobre que rutas tiene un sitio: las escribio quien lo monto. El recon
+# ya las leia y las dejaba en el informe SIN probarlas, que es recall
+# tirado a la basura. Es lo que hace `--extract-links` de feroxbuster,
+# que pide `/robots.txt` y mete sus `Allow` y `Disallow` en el barrido.
+#
+# Van por la MISMA tuberia calibrada que la wordlist: que el sitio
+# declare una ruta no prueba que exista -un `Disallow` puede llevar
+# anos apuntando a algo que se borro-.
+from attacks import discovery  # noqa: E402
+
+
+def test_disallow_barra_no_es_una_ruta():
+    """Es la forma estandar de decir "no indexes nada" y es
+    comunisima. Probarla reporta la raiz del sitio, que siempre
+    existe: el falso positivo mas tonto posible."""
+    assert discovery.declared_paths("User-agent: *\nDisallow: /\n") == []
+
+
+def test_un_loc_de_otro_host_no_se_toca():
+    """Los sitemaps apuntan a CDNs y a dominios de terceros. Seguirlos
+    seria escanear a alguien que no es el objetivo, y eso lo prohibe
+    RNF-02 antes incluso que el criterio de falsos positivos."""
+    sm = ("<urlset><loc>https://propio.test/interno/a</loc>"
+          "<loc>https://cdn.ajeno.test/x</loc></urlset>")
+    rutas = discovery.declared_paths("", sm, "https://propio.test")
+    assert rutas == ["interno/a"]
+
+
+def test_los_comodines_de_robots_no_son_literales():
+    """`/admin/*.php` usa la sintaxis de robots, no es una ruta. Se
+    prueba el prefijo, que si lo es."""
+    r = "Disallow: /admin/*.php\nDisallow: /tmp/$\n"
+    assert discovery.declared_paths(r) == ["admin", "tmp"]
+
+
+def test_un_disallow_vacio_no_se_come_la_linea_siguiente():
+    r"""El bug que destapo la trampa del fixture. `\s` incluye el salto
+    de linea, asi que `(?:Disallow|Allow):\s*(\S+)` sobre un
+    `Disallow:` VACIO -legal y comun: significa "permite todo"- cruzaba
+    a la linea de abajo, se quedaba con la palabra `Disallow:` como si
+    fuera una ruta y PERDIA la ruta de verdad. Silenciosamente."""
+    r = "Disallow:\nDisallow: /respaldos/volcado.sql\n"
+    rutas = discovery.declared_paths(r)
+    assert "respaldos/volcado.sql" in rutas
+    assert not any("disallow" in x.lower() for x in rutas)
+
+
+def test_no_se_sale_del_sitio():
+    r = "Disallow: ../../etc/passwd\nDisallow: https://otro.test/x\n"
+    assert discovery.declared_paths(r) == []
+
+
+def test_el_limite_acota_un_robots_enorme():
+    r = "".join(f"Disallow: /r{i}\n" for i in range(200))
+    assert len(discovery.declared_paths(r, limite=40)) == 40
