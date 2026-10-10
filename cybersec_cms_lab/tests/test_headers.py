@@ -311,3 +311,127 @@ def test_los_escenarios_de_hsts_no_declaran_criterios_inexistentes():
     fuente = Path(_h.__file__).read_text(encoding="utf-8")
     emitidos = set(_re.findall(r'"kind":\s*"(hsts-[^"]+)"', fuente))
     assert HSTS_EJERCIDOS <= emitidos, sorted(HSTS_EJERCIDOS - emitidos)
+
+
+# ---------------------------------------------------------------
+# CSP servida solo en modo informe
+# ---------------------------------------------------------------
+# Tercera vez que aparece la misma leccion -- `max-age=0` en HSTS y la
+# CSP con `'unsafe-inline'` fueron las dos primeras --: la cabecera
+# esta, y no protege. El informe dice "tiene CSP" y quien lo lee
+# concluye que hay proteccion.
+def test_csp_solo_en_modo_informe_se_reporta():
+    ks = {h["kind"] for h in
+          H.csp_report_only_findings("", "default-src 'self'; report-to g")}
+    assert "csp-solo-informe" in ks
+
+
+def test_modo_informe_sin_destino_no_bloquea_y_ademas_no_informa():
+    ks = {h["kind"] for h in
+          H.csp_report_only_findings("", "default-src 'self'")}
+    assert ks == {"csp-solo-informe", "csp-informe-sin-destino"}
+
+
+def test_modo_informe_junto_a_la_que_obliga_NO_se_reporta():
+    """La trampa: es la pauta recomendada para estrenar una politica.
+
+    Mandar las dos a la vez es exactamente lo que hay que hacer para
+    probar una CSP sin romper el sitio. Marcarlo penalizaria a quien lo
+    esta haciendo bien, que es el falso positivo mas caro de este
+    proyecto y ya se pago con CSP3, con TLS 1.3 y con las claves EC.
+    """
+    assert H.csp_report_only_findings(*H.CSP_RO_CONTROL) == []
+
+
+def test_sin_cabecera_de_informe_no_hay_nada_que_decir():
+    assert H.csp_report_only_findings("default-src 'self'", "") == []
+
+
+# ---------------------------------------------------------------
+# Prefijos de cookie (RFC 6265bis)
+# ---------------------------------------------------------------
+def test_host_sin_secure_se_reporta():
+    ks = {h["kind"] for h in
+          H.cookie_prefix_findings("__Host-s", False, False, "/")}
+    assert ks == {"cookie-prefijo-invalido"}
+
+
+def test_host_con_domain_se_reporta():
+    ks = {h["kind"] for h in
+          H.cookie_prefix_findings("__Host-s", True, True, "/")}
+    assert ks == {"cookie-prefijo-invalido"}
+
+
+def test_host_con_path_distinto_de_raiz_se_reporta():
+    ks = {h["kind"] for h in
+          H.cookie_prefix_findings("__Host-s", True, False, "/app")}
+    assert ks == {"cookie-prefijo-invalido"}
+
+
+def test_secure_prefijo_solo_exige_secure():
+    """`__Secure-` no impone Domain ni Path: exigirlos seria inventar."""
+    assert H.cookie_prefix_findings("__Secure-t", True, True, "/x") == []
+    assert H.cookie_prefix_findings("__Secure-t", False, False, "/")
+
+
+def test_el_prefijo_bien_acompanado_NO_se_reporta():
+    assert H.cookie_prefix_findings(
+        *H.COOKIE_PREFIJO_CONTROL) == []
+
+
+@pytest.mark.parametrize("nombre", ["sesion", "csrf_token", "JSESSIONID"])
+def test_la_ausencia_de_prefijo_NO_se_reporta(nombre):
+    """El prefijo es endurecimiento, no un requisito.
+
+    Una cookie sin `__Host-` es lo normal y funciona. El propio
+    escaner de Nextcloud lo clasifica como "hardening, no una
+    vulnerabilidad": marcarlo seria reprochar una configuracion
+    correcta.
+    """
+    assert H.cookie_prefix_findings(nombre, False, True, "/app") == []
+
+
+@pytest.mark.parametrize("nombre", ["__host-sesion", "Host__sesion",
+                                    "__secure-token", "__Host_sesion"])
+def test_lo_que_se_parece_al_prefijo_y_no_lo_es_se_avisa(nombre):
+    """La comparacion es SENSIBLE a mayusculas y termina en guion.
+
+    `__host-sesion` no recibe ninguna proteccion aunque se lea igual, y
+    quien lo escribio cree que si. Es un error documentado: hubo un
+    producto cuyo nombre por omision era `Host__` y el prefijo no hacia
+    absolutamente nada.
+    """
+    ks = {h["kind"] for h in
+          H.cookie_prefix_findings(nombre, False, False, "/")}
+    assert ks == {"cookie-prefijo-aparente"}
+
+
+def test_todo_criterio_nuevo_de_cabeceras_lo_ejerce_alguna_trampa():
+    """Un criterio sin trampa no esta medido aunque este en el universo.
+
+    Ya paso con 13 criterios de 32 en el recon de dominio: subian el TN
+    en las cuatro zonas sin que nadie comprobara que saben detectar.
+    """
+    import re as _re
+    from pathlib import Path
+
+    from attacks import headers as _h
+    from lab.recon_validation import (
+        AFIRMACIONES_EXPUESTO,
+        AFIRMACIONES_SOLO_INFORME,
+        AFIRMACIONES_TLS_EXPUESTO,
+    )
+
+    fuente = Path(_h.__file__).read_text(encoding="utf-8")
+    emitidos = set()
+    for nombre in ("csp_report_only_findings", "cookie_prefix_findings"):
+        cuerpo = fuente[fuente.index(f"def {nombre}"):]
+        cuerpo = cuerpo[:cuerpo.index("\ndef ", 1)]
+        emitidos |= set(_re.findall(r'"kind":\s*"([^"]+)"', cuerpo))
+
+    assert emitidos, "no se leyo ningun kind"
+    ejercidos = (AFIRMACIONES_EXPUESTO | AFIRMACIONES_TLS_EXPUESTO
+                 | AFIRMACIONES_SOLO_INFORME)
+    sin_trampa = emitidos - ejercidos
+    assert not sin_trampa, (
+        f"criterios que ninguna fase del arnes ejerce: {sorted(sin_trampa)}")

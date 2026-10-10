@@ -33,12 +33,13 @@ se prueba entera sin red (ver tests/test_discovery.py).
 """
 from __future__ import annotations
 
+import json
 import random
 import re
 import string
 from dataclasses import asdict, dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 # ---------------------------------------------------------------
 # Huella de contenido
@@ -337,6 +338,117 @@ _HTML_RE = re.compile(r"<!doctype html|<html[\s>]|<head[\s>]|<body[\s>]", re.I)
 
 def looks_like_html(body: str) -> bool:
     return bool(_HTML_RE.search(body or ""))
+
+
+# ---------------------------------------------------------------
+# Mapas de codigo fuente
+# ---------------------------------------------------------------
+# Un `.js.map` publicado devuelve el codigo ORIGINAL: nombres de
+# variables, comentarios, rutas internas y, si trae `sourcesContent`,
+# los archivos enteros antes de empaquetar. Es de lo mas valioso que
+# un auditor encuentra sin autenticarse.
+#
+# Dos etapas, como lo hace Escape, y es lo que mata los falsos
+# positivos: primero se comprueba que el bundle REFERENCIE su mapa, y
+# solo entonces se pide. Pedir `/app.js.map` a ciegas contra un SPA con
+# ruta catch-all da 200 siempre -- el mismo desastre del dir-busting
+# sin calibrar--, y ademas hay proyectos que generan el mapa en
+# desarrollo y no lo publican: reportarlo por el nombre seria afirmar
+# algo del despliegue que no se midio.
+_SOURCEMAP_REF = re.compile(
+    r"//[#@]\s*sourceMappingURL\s*=\s*([^\s*]+)", re.I)
+_SOURCEMAP_SUFIJOS = (".js.map", ".css.map", ".mjs.map")
+
+
+def _es_sourcemap(path: str) -> bool:
+    p = (path or "").split("?")[0].split("#")[0].lower()
+    return p.endswith(_SOURCEMAP_SUFIJOS)
+
+
+def sourcemap_confirma(body: str) -> Tuple[bool, str]:
+    """Un cuerpo es un mapa de fuentes solo si lo PARECE por dentro.
+
+    No basta el nombre ni el 200. La norma de Source Map exige un
+    objeto JSON con `version`, `mappings` y `sources`; se exigen los
+    tres. Si ademas trae `sourcesContent`, lo expuesto no son los
+    nombres de los archivos sino su CONTENIDO, y eso se dice aparte
+    porque cambia la gravedad del hallazgo.
+    """
+    body = (body or "").strip()
+    if not body or looks_like_html(body):
+        return False, "el cuerpo no es un mapa de fuentes"
+    try:
+        datos = json.loads(body)
+    except Exception:
+        return False, "el cuerpo no es JSON"
+    if not isinstance(datos, dict):
+        return False, "el JSON no es un objeto"
+    if not all(k in datos for k in ("version", "mappings", "sources")):
+        return False, "al JSON le faltan version/mappings/sources"
+    fuentes = datos.get("sources") or []
+    contenido = datos.get("sourcesContent") or []
+    if contenido and any(c for c in contenido):
+        return True, (f"mapa de fuentes con el CODIGO de {len(contenido)} "
+                      f"archivos incrustado (sourcesContent)")
+    return True, f"mapa de fuentes que lista {len(fuentes)} archivos"
+
+
+_SCRIPT_SRC = re.compile(
+    r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.I)
+
+
+def scripts_de(html: str, pagina_url: str, base_url: str) -> List[str]:
+    """Rutas de los `<script src>` del PROPIO objetivo.
+
+    Los de otro host se descartan: un bundle de un CDN no es del sitio
+    que se audita, y pedirle su mapa seria escanear a un tercero. Es la
+    misma guarda que el `<loc>` ajeno del sitemap.
+    """
+    base_host = urlparse(base_url).netloc.lower()
+    salida: List[str] = []
+    for src in _SCRIPT_SRC.findall(html or ""):
+        src = src.strip()
+        if not src or src.lower().startswith("data:"):
+            continue
+        absoluta = urljoin(pagina_url, src)
+        u = urlparse(absoluta)
+        if u.netloc.lower() != base_host:
+            continue
+        ruta = u.path + (("?" + u.query) if u.query else "")
+        if ruta and ruta not in salida:
+            salida.append(ruta)
+    return salida
+
+
+def sourcemaps_referenciados(js_body: str, js_url: str,
+                             base_url: str) -> Tuple[List[str], List[str]]:
+    """Mapas que un bundle declara: `(rutas_a_pedir, incrustados)`.
+
+    Los `data:` no se piden porque no hay nada que pedir: el mapa viaja
+    DENTRO del javascript que el objetivo ya esta sirviendo, asi que la
+    exposicion ya ocurrio y se reporta sin gastar una peticion.
+
+    Un mapa alojado en otro host no se toca, por la misma razon que un
+    `<loc>` ajeno en el sitemap: seria escanear a un tercero, y eso lo
+    prohibe RNF-02 antes que cualquier criterio.
+    """
+    pedir: List[str] = []
+    incrustados: List[str] = []
+    base_host = urlparse(base_url).netloc.lower()
+    for ref in _SOURCEMAP_REF.findall(js_body or ""):
+        ref = ref.strip().strip('"\'')
+        if not ref:
+            continue
+        if ref.lower().startswith("data:"):
+            incrustados.append(js_url)
+            continue
+        absoluta = urljoin(js_url, ref)
+        if urlparse(absoluta).netloc.lower() != base_host:
+            continue
+        ruta = urlparse(absoluta).path
+        if ruta and ruta not in pedir:
+            pedir.append(ruta)
+    return pedir, incrustados
 
 
 def signature_for(path: str) -> Optional[Signature]:

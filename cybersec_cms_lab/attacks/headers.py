@@ -299,6 +299,152 @@ def cookie_findings(nombre: str, samesite: str,
     return []
 
 
+# Los prefijos de RFC 6265bis son SENSIBLES A MAYUSCULAS. Esa es toda
+# la trampa: `__host-sesion` no recibe ninguna proteccion, aunque se
+# lea igual. Las variantes de aqui son las que PARECEN el prefijo y no
+# lo son; no hay forma de que el navegador las trate distinto de
+# cualquier otro nombre.
+_CASI_PREFIJO = (
+    "__host_", "__host.", "__host", "host__", "host-",
+    "__secure_", "__secure.", "__secure", "secure__", "secure-",
+)
+
+
+def cookie_prefix_findings(nombre: str, secure: bool,
+                           domain_explicito: bool,
+                           path: str) -> List[Dict[str, str]]:
+    """Cookies con prefijo `__Host-` / `__Secure-` mal acompanado.
+
+    Es la MISMA clase que `SameSite=None` sin `Secure`: el atributo
+    esta puesto y no funciona. RFC 6265bis es tajante -- si el nombre
+    lleva el prefijo y no se cumplen sus condiciones, el navegador
+    "ignora la cookie por completo". No es que proteja menos: es que
+    la sesion no se guarda.
+
+    Lo que NO se reporta, a proposito:
+
+    * **la AUSENCIA de prefijo**. Una cookie sin `__Host-` es lo
+      normal y funciona perfectamente; el prefijo es endurecimiento,
+      no un requisito. El propio escaner de Nextcloud lo clasifica
+      como "hardening, no una vulnerabilidad". Marcarlo seria
+      reprochar una configuracion correcta, que es el falso positivo
+      mas caro de este proyecto y ya se pago tres veces (CSP3 con
+      nonce, TLS 1.3 sin ECDHE, clave EC de 256 bits).
+    * **`__Host-` sin `Path=/` en una app montada en un subdirectorio**
+      no se distingue de un descuido sin conocer el despliegue, asi
+      que solo se reporta cuando el prefijo YA se uso: ahi la
+      intencion es explicita y el fallo es seguro.
+    """
+    salida: List[Dict[str, str]] = []
+    n = nombre or ""
+
+    if n.startswith("__Host-") or n.startswith("__Secure-"):
+        prefijo = "__Host-" if n.startswith("__Host-") else "__Secure-"
+        faltas = []
+        if not secure:
+            faltas.append("sin el atributo Secure")
+        if prefijo == "__Host-":
+            if domain_explicito:
+                faltas.append("con atributo Domain")
+            if (path or "") != "/":
+                faltas.append(f"con Path={path or '(vacio)'} en vez de /")
+        if faltas:
+            salida.append({
+                "kind": "cookie-prefijo-invalido",
+                "title": f"Cookie '{n}' usa {prefijo} y lo incumple",
+                "severity": "MEDIUM",
+                "detail": (
+                    f"El nombre declara el prefijo {prefijo}, que obliga a "
+                    f"cumplir las condiciones de RFC 6265bis. Esta "
+                    + ", ".join(faltas) + ". El navegador DESCARTA la "
+                    "cookie entera, asi que no es que proteja menos: no "
+                    "llega a guardarse. Corregir los atributos o quitar "
+                    "el prefijo del nombre."),
+                "evidence": f"{n}: {', '.join(faltas)}",
+            })
+        return salida
+
+    bajo = n.lower()
+    for casi in _CASI_PREFIJO:
+        if bajo.startswith(casi) and not n.startswith(("__Host-",
+                                                       "__Secure-")):
+            salida.append({
+                "kind": "cookie-prefijo-aparente",
+                "title": f"Cookie '{n}' aparenta un prefijo que no lo es",
+                "severity": "LOW",
+                "detail": (
+                    "Los prefijos de RFC 6265bis se comparan con "
+                    "mayusculas y minusculas exactas y terminan en "
+                    "guion: solo `__Host-` y `__Secure-`. Este nombre se "
+                    "les parece, asi que el navegador NO aplica ninguna "
+                    "de sus reglas y quien lo escribio probablemente "
+                    "crea que si. Escribirlo exacto, o renombrar la "
+                    "cookie para que no induzca al error."),
+                "evidence": f"{n}: no coincide con __Host- ni __Secure-",
+            })
+            break
+    return salida
+
+
+def csp_report_only_findings(enforce: str,
+                             report_only: str) -> List[Dict[str, str]]:
+    """CSP servida SOLO en modo informe.
+
+    `Content-Security-Policy-Report-Only` no bloquea nada por diseno:
+    el navegador deja pasar la violacion y manda un aviso. Es la
+    tercera vez que aparece la misma leccion en este proyecto --
+    `max-age=0` en HSTS y la CSP con `'unsafe-inline'` fueron las dos
+    primeras--: **la cabecera esta, y no protege**. El informe dice
+    "tiene CSP" y quien lo lee concluye que hay proteccion.
+
+    La guarda, que es lo que separa esto de un falso positivo: si
+    TAMBIEN viaja la CSP que obliga, el modo informe es la pauta
+    recomendada para probar una politica antes de aplicarla, y marcarlo
+    penalizaria a quien lo esta haciendo bien. Solo se reporta cuando
+    el modo informe va SOLO.
+
+    El segundo hallazgo es mas fuerte todavia: una politica en modo
+    informe SIN `report-uri` ni `report-to` no bloquea Y no informa a
+    nadie. No hace absolutamente nada.
+    """
+    ro = (report_only or "").strip()
+    if not ro:
+        return []
+    if (enforce or "").strip():
+        return []   # hay politica que obliga: el modo informe es correcto
+
+    directivas = parse_csp(ro)
+    tiene_destino = bool(directivas.get("report-uri")
+                         or directivas.get("report-to"))
+    salida = [{
+        "kind": "csp-solo-informe",
+        "title": "CSP servida solo en modo informe (no bloquea)",
+        "severity": "MEDIUM",
+        "detail": (
+            "El objetivo manda Content-Security-Policy-Report-Only y no "
+            "manda Content-Security-Policy. En modo informe el navegador "
+            "NO bloquea la violacion, solo la reporta: la politica no "
+            "protege de nada. Es util para probar una politica antes de "
+            "aplicarla, pero dejarla asi equivale a no tener CSP. "
+            "Servirla tambien en la cabecera que obliga."),
+        "evidence": f"Content-Security-Policy-Report-Only: {ro[:120]}",
+    }]
+    if not tiene_destino:
+        salida.append({
+            "kind": "csp-informe-sin-destino",
+            "title": "CSP en modo informe sin report-uri ni report-to",
+            "severity": "LOW",
+            "detail": (
+                "La politica va en modo informe y no declara a donde "
+                "mandar los avisos, asi que no bloquea y ademas no "
+                "informa: no queda registro de ninguna violacion. El "
+                "unico motivo de existir del modo informe es recibir "
+                "esos avisos. Anadir report-to, o aplicar la politica."),
+            "evidence": f"sin report-uri/report-to: {ro[:120]}",
+        })
+    return salida
+
+
 def header_quality_findings(headers: Dict[str, str],
                             scheme: str = "https") -> List[Dict[str, str]]:
     """Todos los hallazgos de calidad de las cabeceras presentes.
@@ -309,6 +455,8 @@ def header_quality_findings(headers: Dict[str, str],
     csp = headers.get("content-security-policy")
     if csp:
         salida.extend(csp_findings(csp))
+    salida.extend(csp_report_only_findings(
+        csp or "", headers.get("content-security-policy-report-only") or ""))
     hsts = headers.get("strict-transport-security")
     if hsts:
         salida.extend(hsts_findings(hsts, scheme))
@@ -322,3 +470,10 @@ def header_quality_findings(headers: Dict[str, str],
 # que afirma.
 CSP_CONTROL = "default-src 'self'; script-src 'nonce-r4nd0m1234' 'strict-dynamic'"
 HSTS_CONTROL = "max-age=31536000; includeSubDomains"
+# El control del modo informe no es "sin cabecera": es la pauta BIEN
+# hecha -- politica que obliga Y politica en pruebas a la vez--, que es
+# justo a quien no se puede marcar.
+CSP_RO_CONTROL = (CSP_CONTROL, "default-src 'none'; report-to csp-endpoint")
+# Una cookie con el prefijo bien acompanado. Si el criterio dispara
+# aqui, esta midiendo el nombre y no las condiciones.
+COOKIE_PREFIJO_CONTROL = ("__Host-sesion", True, False, "/")

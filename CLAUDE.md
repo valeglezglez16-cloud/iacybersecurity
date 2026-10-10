@@ -101,6 +101,23 @@
     prueba el prefijo.
   Medido sin alimentar lo declarado: **FN = 0 → 1**, y la matriz
   nombra el archivo perdido.
+  `sourcemaps_referenciados()` / `sourcemap_confirma()` — un `.js.map`
+  publicado devuelve el código ORIGINAL, y con `sourcesContent` los
+  archivos enteros antes de empaquetar. **Dos etapas, como hace
+  Escape**, y cada una protege de algo distinto:
+  · **etapa 1** — el bundle tiene que DECLARAR su mapa
+    (`//# sourceMappingURL=`) antes de pedirlo. Pedir `/app.js.map` a
+    ciegas contra un catch-all da 200 siempre, y hay proyectos que
+    generan el mapa solo en desarrollo: reportarlo por el nombre
+    afirma algo del despliegue que no se midió.
+  · **la firma del cuerpo** — JSON con `version`, `mappings` y
+    `sources`, y que no sea HTML.
+  Un mapa `data:` se reporta sin pedir nada: viaja DENTRO del
+  javascript que ya se sirve, así que la exposición ya ocurrió. Un
+  mapa de otro host no se toca —lo prohíbe RNF-02—, y lo mismo con
+  los `<script src>` de un CDN.
+  Medido mutando cada guarda por separado: sin la etapa 1, **FN 0→2**;
+  sin la firma, **FN 0→2**; sin las dos, **FN 0→4**.
   Regla: la firma es puerta EXTRA, no requisito universal. Una ruta
   sin firma que difiere de la calibración EXISTE (`FOUND`, con
   `content_verified=False`); exigir firma a todo tiraba `/debug` y
@@ -195,6 +212,37 @@
   el modo limpio ya no manda XFO y protege por CSP. Medido: sin la
   guarda, **FP = 0 -> 1**. `frame-ancestors` no hereda de
   `default-src`: o se declara o no protege.
+  `csp_report_only_findings()` — **la tercera vez que aparece la misma
+  lección**, después de `max-age=0` en HSTS y de la CSP con
+  `'unsafe-inline'`: la cabecera está y no protege.
+  `Content-Security-Policy-Report-Only` no bloquea nada por diseño —
+  el navegador deja pasar la violación y manda un aviso—, así que un
+  informe que diga "tiene CSP" hace concluir al lector que hay
+  protección. La guarda que lo separa de un falso positivo: si TAMBIÉN
+  viaja la CSP que obliga, el modo informe es la pauta recomendada
+  para estrenar una política sin romper el sitio, y marcarlo
+  penalizaría a quien lo está haciendo bien. Solo se reporta cuando va
+  SOLO. El segundo hallazgo es más fuerte: modo informe SIN
+  `report-uri` ni `report-to` no bloquea Y no informa a nadie.
+  Tiene rama propia de corroboración (`verify_csp_report_only`)
+  porque mira DOS cabeceras y la rama genérica solo sabe pasar una:
+  enrutarlo por ahí lo dejaba sin veredicto, y lo no corroborado no
+  entra al informe. Es el agujero de MTA-STS otra vez.
+  `cookie_prefix_findings()` — prefijos `__Host-` / `__Secure-` de RFC
+  6265bis. Misma clase que `SameSite=None` sin `Secure`: si el nombre
+  lleva el prefijo y no se cumplen sus condiciones, el navegador
+  **ignora la cookie por completo**. No es que proteja menos, es que
+  la sesión no se guarda. Dos cosas que NO se reportan a propósito:
+  · **la AUSENCIA de prefijo** — es endurecimiento, no un requisito, y
+    el propio escáner de Nextcloud lo clasifica como "hardening, no
+    una vulnerabilidad". Marcarlo reprocha una configuración correcta.
+  · **nada sobre `__Secure-` salvo `Secure`** — ese prefijo no impone
+    Domain ni Path; exigirlos sería inventar la norma.
+  Sí se avisa de lo que se PARECE al prefijo y no lo es
+  (`__host-`, `Host__`): la comparación es sensible a mayúsculas y
+  termina en guion, así que esos nombres no reciben ninguna
+  protección y quien los escribió cree que sí. Es un error
+  documentado en el mundo real.
   `cookie_findings()` — la AUSENCIA de `SameSite` NO se reporta: los
   navegadores aplican `Lax` por omision y marcarla seria un falso
   positivo contra el comportamiento por defecto. Lo que si se
@@ -331,15 +379,72 @@
   (sirve .env, .git/HEAD, backup.sql reales → lo que falte es FN).
   Hacen falta los dos: un recon que no reporte nada tendría FP = 0 y
   sería inútil. CLI: `python -m lab.recon_validation`. Medido:
-  TP=22, FP=0, FN=0, TN=129 (02/10/2026, con la fase TLS que mide
-  HSTS, la cookie sin Secure y las rutas declaradas por el objetivo;
-  antes TP=13, TN=120).
+  TP=35, FP=0, FN=0, TN=143 (10/10/2026, con los mapas de código
+  fuente, los prefijos de cookie y la fase `--solo-informe`; antes
+  TP=22, TN=129).
+  **Cuatro fases, no dos**: limpio, expuesto, TLS y `--solo-informe`.
+  La última va aparte por lo mismo que los escenarios de HSTS: en el
+  modo expuesto la CSP que OBLIGA tiene que seguir estando —es la que
+  sostiene `csp-unsafe-inline` y `csp-comodin`—, así que el único modo
+  de ejercer el criterio del modo informe es quitarla en una corrida
+  propia.
+  **Al mutar las guardas nuevas sale FN, no FP**, y eso dice algo de
+  la arquitectura: `reportable()` exige veredicto y cada criterio
+  nuevo tiene su control negativo, así que un criterio relajado deja
+  de discriminar, su propio control dispara, y el hallazgo se REFUTA
+  antes de llegar al informe. Relajar cuesta recall, no precisión.
+  Medido: criterios nuevos apagados, **FN 0 → 12**.
+  **Una guarda que no se pudo medir, y se dice:** la de no reportar la
+  AUSENCIA de prefijo de cookie. Al relajarla la matriz no se mueve,
+  porque `cookie-sin-prefijo` no tiene rama de corroboración y la
+  regla dura lo descarta antes de llegar al informe. Está justificada
+  por la norma y por la práctica —es endurecimiento, no un defecto—,
+  **no por una medición**, y mezclar las dos cosas sería justo lo que
+  este proyecto no hace.
   Mide **dos dimensiones**: las RUTAS que reporta y las AFIRMACIONES
   que hace (cabeceras, métodos, WAF, CORS, paneles, CVEs). La segunda
   se añadió porque el objetivo de control era demasiado amable y no
   reproducía las trampas de un sitio real; con ellas aparecieron 7
   falsos positivos de golpe. Al añadir un tipo de afirmación nuevo hay
   que añadir también su trampa al fixture, o no se está midiendo.
+- `attacks/triage.py` — segunda opinión del modelo sobre lo ya
+  corroborado. El encargo era "un bot que verifique que todo sea de
+  verdad explotable", y hace casi lo contrario por una razón que ya
+  está medida fuera de aquí: **un modelo de lenguaje no puede
+  verificar una explotación**. Verificar es observar el efecto en el
+  objetivo; el modelo no toca el objetivo, lee un texto y opina.
+  · XBOW lo resume: *"confidence is not actual proof"*. Su agente
+    sospechó una SQLi y fue OTRO sistema el que tuvo que reproducir el
+    comportamiento temporal antes de reportar nada.
+  · El PageBreak de Google usa validadores **que no escribe la IA**.
+  · Horizon3 reparte igual: el modelo decide qué fuzzear, sqlmap
+    confirma.
+  · Y la cifra que cierra la discusión: un estudio sobre 300
+    respuestas midió que los modelos malinterpretan enunciados
+    concretos del código en cerca del **43 %** de los casos.
+  **La regla dura: el triage solo ANOTA.** Escribe en `check["triage"]`
+  y en ningún otro sitio. No toca `verdict`, no toca `severity`, no
+  quita hallazgos y no puede crear ninguno. Es la disciplina de
+  `exploit.py::attach()`, y existe por dos motivos simétricos: si
+  pudiera ASCENDER un hallazgo metería falsos positivos, y si pudiera
+  BORRARLO metería falsos negativos, que aquí son peores porque nadie
+  los ve. Por construcción no puede mover la matriz, y
+  `test_triage.py` lo exige.
+  Dos guardas anti-alucinación: lista CERRADA de etiquetas
+  (`SIN_OBJECION` / `SOSPECHOSO`; **`EXPLOTABLE` no es una de ellas**)
+  y descarte de toda opinión sobre un `kind` que no se le mandó.
+  Al modelo va la EVIDENCIA, no el cuerpo de la respuesta: no cabe en
+  los 8.000 tokens por minuto de la cuenta, e invitarlo a sacar
+  conclusiones nuevas es justo lo que no debe hacer.
+  `run_recon(..., ia_triage=True)`, apagado por omisión porque gasta
+  tokens. Sin clave o sin red el informe sale sin opinión y el recon
+  sigue (RNF-03).
+  **Medido contra el objetivo de control expuesto (10/10/2026):** de 9
+  hallazgos corroborados marcó 2. Uno señalaba un defecto REAL del
+  informe —el hallazgo `banner` llegaba sin evidencia— y se corrigió;
+  tras eso bajó a 1. El que queda es un error del modelo: no acepta
+  que un control negativo sostenga una afirmación de ausencia. La
+  matriz no se movió en ningún momento, que es el punto.
 - `attacks/exploitability.py` — el escalón que falta después de
   corroborar: **DEMOSTRAR**. Un hallazgo corroborado dice que el
   criterio se reprodujo y que su control no disparó; esto intenta
@@ -919,6 +1024,22 @@ una medición. Fijada en `tests/test_discovery.py`:
   Silenciosamente, y llevaba ahí desde que se escribió. Lo encontró la
   trampa del fixture, no la lectura del código. Para quedarse en una
   línea: `[ 	]*`, nunca `\s*`.
+
+Y una del bot de segunda opinión, que es la primera lección que da la
+IA en vez de recibirla. Fijada en `tests/test_triage.py`:
+
+- **el modelo no puede ser el juez, pero sí un buen revisor** — se le
+  pidió que verificara explotabilidad y no puede: verificar es
+  observar el efecto en el objetivo. Lo que sí hizo, en su primera
+  corrida real contra el objetivo de control, fue marcar el hallazgo
+  `banner` por falta de evidencia, **y tenía razón**: esa afirmación
+  es POSITIVA ("el banner dice esto") y llegaba al informe con el
+  campo `evidence` vacío. Medido: al darle su evidencia, los
+  sospechosos bajaron de 2 a 1. El que queda es un error del modelo
+  —no acepta que un control negativo sostenga una afirmación de
+  ausencia— y por eso la etiqueta se llama "sospechoso" y no
+  "refutado". La matriz no se movió en ninguna de las dos corridas,
+  que es la prueba de que anotar no es decidir.
 
 Y una más, la mayor de todas, en el recon. Fijada en
 `tests/test_discovery.py` y `tests/test_e2e_recon_fp.py`:

@@ -459,6 +459,121 @@ def verify_cookie_samesite(fetch_root: Callable[[], object], nombre: str,
     return verify.corroborate(probe, _VIVO, control="control", reps=reps)
 
 
+def verify_csp_report_only(fetch_root: Callable[[], object], kind: str,
+                           reps: int = 3) -> verify.Verdict:
+    """Corrobora que la CSP viaja SOLO en modo informe.
+
+    Necesita rama propia porque el criterio mira DOS cabeceras a la
+    vez, y `verify_header_quality` pasa una sola. Enrutarlo por ahi lo
+    dejaria sin veredicto, y lo no corroborado no entra al informe:
+    seria el mismo falso negativo silencioso que ya dieron MTA-STS y
+    TLS-RPT al colgarse de una comprobacion que medía otra cosa.
+
+    El control es la pauta BIEN hecha -- politica que obliga Y politica
+    en pruebas a la vez --, que es exactamente a quien no se puede
+    marcar.
+    """
+    from attacks import headers as headers_mod
+
+    def probe(valor):
+        if valor != _VIVO:
+            enforce, ro = headers_mod.CSP_RO_CONTROL
+            return kind in {h["kind"] for h in
+                            headers_mod.csp_report_only_findings(enforce, ro)}
+        r = fetch_root()
+        if r is None or _status(r) != 200:
+            return None
+        H = _headers_of(r)
+        return kind in {h["kind"] for h in headers_mod.csp_report_only_findings(
+            H.get("content-security-policy", ""),
+            H.get("content-security-policy-report-only", ""))}
+
+    return verify.corroborate(probe, _VIVO, control="control", reps=reps)
+
+
+def verify_cookie_prefix(fetch_root: Callable[[], object], nombre: str,
+                         kind: str, reps: int = 3) -> verify.Verdict:
+    """Corrobora un prefijo `__Host-`/`__Secure-` incumplido.
+
+    Control: una cookie con el prefijo BIEN acompanado. Si el criterio
+    tambien dispara con esa, esta marcando el nombre y no las
+    condiciones, que es justo lo que no debe hacer.
+    """
+    from attacks import headers as headers_mod
+
+    def probe(valor):
+        if valor != _VIVO:
+            return bool(headers_mod.cookie_prefix_findings(
+                *headers_mod.COOKIE_PREFIJO_CONTROL))
+        r = fetch_root()
+        if r is None:
+            return None
+        for c in getattr(r, "cookies", []) or []:
+            if c.name != nombre:
+                continue
+            return kind in {h["kind"] for h in
+                            headers_mod.cookie_prefix_findings(
+                                c.name, bool(c.secure),
+                                bool(getattr(c, "domain_specified", False)),
+                                getattr(c, "path", "/") or "/")}
+        return None
+
+    return verify.corroborate(probe, _VIVO, control="control", reps=reps)
+
+
+def verify_sourcemap(fetch_path: Callable[[str], object], ruta: str,
+                     reps: int = 3) -> verify.Verdict:
+    """Corrobora que un `.js.map` sirve de verdad un mapa de fuentes.
+
+    El control es una ruta `.js.map` ALEATORIA del mismo host: si el
+    cuerpo de algo que no existe tambien pasa la firma del mapa, el
+    servidor devuelve ese contenido para todo y el hallazgo no dice
+    nada del archivo. Es la misma regla que la ruta aleatoria de
+    `verify_exposure`.
+    """
+    from attacks import discovery
+
+    def probe(p):
+        r = fetch_path(p)
+        if r is None:
+            return None
+        if _status(r) != 200:
+            return False
+        ok, _ = discovery.sourcemap_confirma(_body_of(r))
+        return ok
+
+    aleatoria = "/" + "".join(
+        random.choice(string.ascii_lowercase) for _ in range(14)) + ".js.map"
+    return verify.corroborate(probe, ruta, control=aleatoria, reps=reps)
+
+
+def verify_sourcemap_incrustado(fetch_path: Callable[[str], object],
+                                ruta: str, reps: int = 3) -> verify.Verdict:
+    """Corrobora que un bundle lleva el mapa dentro, en un `data:` URI.
+
+    Aqui no hay segunda peticion que hacer: la exposicion esta en el
+    javascript que ya se sirve. El control es el CRITERIO -- un cuerpo
+    de javascript sin `sourceMappingURL` -- y se exige que no dispare.
+    """
+    from attacks import discovery
+
+    def probe(p):
+        if p != _VIVO:
+            _, incrustados = discovery.sourcemaps_referenciados(
+                "console.log('sin mapa');\n", "http://x/a.js", "http://x")
+            return bool(incrustados)
+        r = fetch_path(ruta)
+        if r is None:
+            return None
+        if _status(r) != 200:
+            return False
+        _, incrustados = discovery.sourcemaps_referenciados(
+            _body_of(r), "http://x" + ruta, "http://x")
+        return bool(incrustados)
+
+    return verify.corroborate(probe, _VIVO, control="control", reps=reps)
+
+
 # ---------------------------------------------------------------
 # Fugas de informacion
 # ---------------------------------------------------------------
@@ -676,10 +791,25 @@ def verify_checks(checks: Sequence[Dict], probes: ReconProbes,
         if kind == "header-missing" and probes.fetch_root:
             v = verify_header_absence(probes.fetch_root,
                                       str(datos.get("header", "")), reps)
+        elif kind in ("csp-solo-informe", "csp-informe-sin-destino") \
+                and probes.fetch_root:
+            # Antes del `csp-` generico: este criterio mira dos
+            # cabeceras y la rama generica solo sabe pasar una.
+            v = verify_csp_report_only(probes.fetch_root, kind, reps)
         elif kind.startswith(("csp-", "hsts-")) and probes.fetch_root:
             v = verify_header_quality(probes.fetch_root,
                                       str(datos.get("header", "")),
                                       kind, probes.scheme, reps)
+        elif kind.startswith("cookie-prefijo") and probes.fetch_root:
+            v = verify_cookie_prefix(probes.fetch_root,
+                                     str(datos.get("cookie", "")),
+                                     kind, reps)
+        elif kind == "sourcemap-expuesto" and probes.fetch_path:
+            v = verify_sourcemap(probes.fetch_path,
+                                 str(datos.get("path", "")), reps)
+        elif kind == "sourcemap-incrustado" and probes.fetch_path:
+            v = verify_sourcemap_incrustado(probes.fetch_path,
+                                            str(datos.get("path", "")), reps)
         elif kind == "method" and probes.send_method:
             metodo = str(datos.get("method", ""))
             v = (verify_trace(probes.send_method, reps) if metodo == "TRACE"

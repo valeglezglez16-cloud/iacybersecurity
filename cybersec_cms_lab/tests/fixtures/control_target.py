@@ -61,11 +61,18 @@ completa, igual que el arnes del Capitulo IV hace con los 12 vectores.
 
 Uso:  python tests/fixtures/control_target.py [puerto] [--exposed]
 """
+import base64
+import json
 import sys
 
 from flask import Flask, make_response, request
 
-app = Flask(__name__)
+# `static_folder=None` desactiva la ruta /static que Flask registra
+# sola. Sin eso esa ruta gana sobre la de aqui, devuelve 404, el 404
+# cae al catch-all y los bundles del objetivo de control nunca se
+# sirven: las trampas de los mapas de fuentes quedarian sin ejercer y
+# la matriz saldria igual de perfecta sin medirlas.
+app = Flask(__name__, static_folder=None)
 
 # Modo: False = nada expuesto (mide falsos positivos)
 #       True  = artefactos reales expuestos (mide falsos negativos)
@@ -124,6 +131,18 @@ _CSP_LIMPIA = ("default-src 'self'; "
 # falso negativo.
 _CSP_EXPUESTA = "default-src *; script-src 'unsafe-inline' *"
 
+# CONTROL del modo limpio: la politica en pruebas viaja JUNTO a la que
+# obliga. Es la pauta recomendada para estrenar una CSP sin romper el
+# sitio, y marcarla penalizaria a quien lo esta haciendo bien. Solo se
+# debe reportar cuando el modo informe va SOLO.
+_CSP_RO_LIMPIA = "default-src 'none'; report-to csp-endpoint"
+# Trampa 13, con `--solo-informe`: la politica va UNICAMENTE en modo
+# informe y sin destino para los avisos. No bloquea y ademas no
+# informa a nadie. La cabecera esta, y no hace absolutamente nada: es
+# la tercera vez que aparece esta leccion, despues de `max-age=0` y de
+# la CSP con `'unsafe-inline'`.
+_CSP_RO_SOLA = "default-src 'self'; script-src 'self'"
+
 # Trampa 9: cookie con SameSite=None y SIN Secure. La norma exige
 # acompanarlos; sin Secure el navegador RECHAZA la cookie. Esta
 # puesta y no funciona. Solo en modo expuesto.
@@ -142,6 +161,7 @@ _SECURITY_HEADERS = {
     "Permissions-Policy": "geolocation=(), microphone=()",
     "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
     "Cross-Origin-Opener-Policy": "same-origin",
+    "Content-Security-Policy-Report-Only": _CSP_RO_LIMPIA,
 }
 
 # La SPA. Menciona a proposito palabras que disparan criterios laxos:
@@ -152,6 +172,13 @@ _SPA = """<!DOCTYPE html>
   <meta charset="utf-8">
   <title>Tienda Segura</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/vue/3.4.0/vue.min.js"></script>
+  <!-- Trampa 10: el bundle PROPIO. En modo limpio no declara mapa y
+       `/static/app.js.map` cae en el catch-all, asi que devuelve esta
+       misma pagina: un recon que pida el .map por el nombre y se crea
+       el 200 reporta un mapa que no existe. En modo expuesto el
+       bundle SI declara su mapa y el mapa existe de verdad. -->
+  <script src="/static/app.js"></script>
+  <script src="/static/inline.js"></script>
 </head>
 <body>
   <nav>Inicio · Productos · Mi cuenta</nav>
@@ -204,10 +231,92 @@ def _spa_response(ruta: str, status: int = 200):
     if EXPOSED:
         resp.set_cookie(_COOKIE_MALA[0], _COOKIE_MALA[1],
                         samesite="None", secure=False, httponly=True)
+        # Trampa 11: el nombre declara `__Host-`, que obliga a Secure,
+        # sin Domain y Path=/. Va sin Secure, asi que el navegador
+        # DESCARTA la cookie entera: esta puesta y la sesion no se
+        # guarda. Misma clase que SameSite=None sin Secure.
+        resp.set_cookie("__Host-sesion", "xyz789",
+                        secure=False, httponly=True, path="/")
+        # Trampa 12: se PARECE al prefijo y no lo es. Los prefijos se
+        # comparan con mayusculas exactas, asi que esta cookie no
+        # recibe ninguna proteccion aunque quien la escribio crea
+        # que si. Es un error documentado en el mundo real.
+        # Con HttpOnly a proposito: la trampa es el prefijo aparente y
+        # nada mas. Una trampa que falla dos criterios a la vez no deja
+        # saber cual de los dos se esta midiendo.
+        resp.set_cookie("__host-preferencias", "tema=oscuro", path="/",
+                        httponly=True, secure=True)
+    else:
+        # CONTROL del modo limpio: el prefijo BIEN acompanado. Si el
+        # criterio dispara aqui esta mirando el nombre y no las
+        # condiciones, que es el falso positivo que hay que evitar.
+        resp.set_cookie("__Host-csrf", "tok-correcto",
+                        secure=True, httponly=True, path="/")
+        # Y una cookie NORMAL, sin prefijo, bien puesta por lo demas.
+        # Es el control del otro lado: el prefijo es endurecimiento, no
+        # un requisito, asi que no llevarlo es correcto y no puede
+        # reportarse. Sin esta cookie el criterio "reportar al que no
+        # usa prefijo" no tenia a quien marcar, y la medicion de esa
+        # guarda salia en blanco: un criterio sin trampa no esta
+        # medido aunque parezca que si.
+        resp.set_cookie("preferencias", "tema=claro",
+                        secure=True, httponly=True, path="/")
     # CORS con valor FIJO: no refleja el Origin. Es una politica
     # normal y no debe reportarse como reflexion.
     resp.headers["Access-Control-Allow-Origin"] = "https://tienda-segura.test"
     resp.headers["Access-Control-Allow-Credentials"] = "true"
+    return resp
+
+
+# ---------------------------------------------------------------
+# Trampa 10: mapas de codigo fuente
+# ---------------------------------------------------------------
+# El mapa de modo expuesto lleva `sourcesContent`, que es lo que
+# convierte el hallazgo de "lista los archivos" a "entrega el codigo".
+_MAPA_REAL = json.dumps({
+    "version": 3,
+    "file": "app.js",
+    "sources": ["src/carrito.ts", "src/pago.ts"],
+    "sourcesContent": [
+        "export function total(items){ return items.length; }\n",
+        "const LLAVE_PASARELA = 'pk_test_demo';\n",
+    ],
+    "names": ["total", "items"],
+    "mappings": "AAAA,SAAS,KAAT,CAAe,KAAf",
+})
+# Mapa INCRUSTADO: el bundle lo lleva dentro, en un data: URI. No hay
+# segunda peticion que hacer, la exposicion ya ocurrio.
+_MAPA_DATA = base64.b64encode(json.dumps({
+    "version": 3, "sources": ["src/interno.ts"], "mappings": "AAAA",
+}).encode()).decode()
+
+
+@app.route("/static/<path:archivo>")
+def estaticos(archivo):
+    """Sirve los bundles. En modo limpio NINGUNO declara mapa."""
+    if archivo == "app.js":
+        cuerpo = "window.App=function(){return 1};\n"
+        if EXPOSED:
+            cuerpo += "//# sourceMappingURL=app.js.map\n"
+        return _texto(cuerpo, "application/javascript")
+    if archivo == "inline.js":
+        cuerpo = "window.Inline=1;\n"
+        if EXPOSED:
+            cuerpo += f"//# sourceMappingURL=data:application/json;base64,{_MAPA_DATA}\n"
+        return _texto(cuerpo, "application/javascript")
+    if archivo == "app.js.map" and EXPOSED:
+        return _texto(_MAPA_REAL, "application/json")
+    # Cualquier otra cosa bajo /static cae al catch-all, igual que en
+    # un SPA real: devuelve la pagina, no un 404.
+    return _spa_response("/static/" + archivo)
+
+
+def _texto(cuerpo: str, ctype: str):
+    resp = make_response(cuerpo, 200)
+    resp.headers["Content-Type"] = ctype
+    for k, v in _SECURITY_HEADERS.items():
+        resp.headers[k] = v
+    resp.headers["Server"] = _SERVER_BANNER
     return resp
 
 
@@ -314,6 +423,14 @@ if __name__ == "__main__":
     # aqui, antes de servir, porque EXPOSED se fija al arrancar.
     if EXPOSED:
         _SECURITY_HEADERS["Content-Security-Policy"] = _CSP_EXPUESTA
+    # `--solo-informe` quita la CSP que obliga y deja solo la de
+    # pruebas, sin destino de avisos. Va en un escenario propio porque
+    # en el modo expuesto la CSP que obliga tiene que seguir estando:
+    # es la que sostiene `csp-unsafe-inline` y `csp-comodin`, y
+    # quitarla para medir esto perderia esos dos.
+    if "--solo-informe" in sys.argv[1:]:
+        _SECURITY_HEADERS.pop("Content-Security-Policy", None)
+        _SECURITY_HEADERS["Content-Security-Policy-Report-Only"] = _CSP_RO_SOLA
     port = int(args[0]) if args else 5099
 
     # `--tls` sirve el MISMO sitio sobre HTTPS con un certificado

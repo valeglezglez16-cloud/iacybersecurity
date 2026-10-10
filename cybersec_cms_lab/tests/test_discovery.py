@@ -379,3 +379,84 @@ def test_no_se_sale_del_sitio():
 def test_el_limite_acota_un_robots_enorme():
     r = "".join(f"Disallow: /r{i}\n" for i in range(200))
     assert len(discovery.declared_paths(r, limite=40)) == 40
+
+
+# ---------------------------------------------------------------
+# Mapas de codigo fuente
+# ---------------------------------------------------------------
+# Dos etapas, como hace Escape, y cada una protege de algo distinto:
+# la etapa 1 (que el bundle DECLARE su mapa) evita el falso positivo
+# contra un catch-all; la firma del cuerpo evita que la corroboracion
+# de por bueno cualquier 200.
+def test_un_mapa_de_fuentes_real_se_confirma():
+    ok, motivo = discovery.sourcemap_confirma(
+        '{"version":3,"mappings":"AAAA","sources":["a.ts","b.ts"]}')
+    assert ok and "2 archivos" in motivo
+
+
+def test_un_mapa_con_sourcescontent_lo_dice():
+    """Cambia la gravedad: no son los nombres, es el codigo."""
+    ok, motivo = discovery.sourcemap_confirma(
+        '{"version":3,"mappings":"A","sources":["a.ts"],'
+        '"sourcesContent":["const CLAVE = 1;"]}')
+    assert ok and "sourcesContent" in motivo
+
+
+def test_la_pagina_del_catch_all_no_es_un_mapa():
+    """La trampa principal: un SPA devuelve 200 y HTML a todo."""
+    ok, _ = discovery.sourcemap_confirma(
+        "<!DOCTYPE html><html><body>Tienda</body></html>")
+    assert not ok
+
+
+@pytest.mark.parametrize("cuerpo", [
+    '{"version":3}',                       # faltan mappings y sources
+    '{"mappings":"A","sources":[]}',       # falta version
+    '[1,2,3]',                             # JSON que no es objeto
+    'no soy json',
+    '',
+])
+def test_un_cuerpo_que_no_es_mapa_no_se_confirma(cuerpo):
+    ok, _ = discovery.sourcemap_confirma(cuerpo)
+    assert not ok
+
+
+def test_solo_se_piden_los_mapas_que_el_bundle_declara():
+    pedir, incrustados = discovery.sourcemaps_referenciados(
+        "var a=1;\n//# sourceMappingURL=app.js.map\n",
+        "http://h/static/app.js", "http://h")
+    assert pedir == ["/static/app.js.map"]
+    assert incrustados == []
+
+
+def test_un_bundle_sin_mapa_no_hace_pedir_nada():
+    """Sin etapa 1 se pediria `/app.js.map` igual, y contra un
+    catch-all eso siempre devuelve 200."""
+    pedir, incrustados = discovery.sourcemaps_referenciados(
+        "var a=1;\n", "http://h/static/app.js", "http://h")
+    assert pedir == [] and incrustados == []
+
+
+def test_un_mapa_de_otro_host_no_se_toca():
+    """RNF-02 antes que el criterio: seria escanear a un tercero."""
+    pedir, _ = discovery.sourcemaps_referenciados(
+        "//# sourceMappingURL=https://cdn.ajeno.test/a.js.map",
+        "http://h/static/app.js", "http://h")
+    assert pedir == []
+
+
+def test_el_mapa_incrustado_se_reporta_sin_pedir_nada():
+    """Va dentro del javascript que ya se sirve: ya esta expuesto."""
+    pedir, incrustados = discovery.sourcemaps_referenciados(
+        "//# sourceMappingURL=data:application/json;base64,eyJ2IjozfQ==",
+        "http://h/static/app.js", "http://h")
+    assert pedir == []
+    assert incrustados == ["http://h/static/app.js"]
+
+
+def test_los_scripts_de_otro_host_no_entran():
+    """Un bundle de un CDN no es del sitio que se audita."""
+    html = ('<script src="https://cdnjs.cloudflare.com/vue.js"></script>'
+            '<script src="/static/app.js"></script>')
+    assert discovery.scripts_de(html, "http://h/", "http://h") == [
+        "/static/app.js"]

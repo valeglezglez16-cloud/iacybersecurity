@@ -65,6 +65,37 @@ AFIRMACIONES_EXPUESTO = frozenset({
     # clickjacking es correcto. Clave compuesta: declarar
     # `header-missing` entero blanquearia tambien CSP y HSTS.
     "header-missing:x-frame-options",
+    # Trampa 11: el nombre declara `__Host-` y va sin Secure, asi que
+    # el navegador DESCARTA la cookie entera. Esta puesta y la sesion
+    # no se guarda: la misma clase que SameSite=None sin Secure.
+    "cookie-prefijo-invalido",
+    # Trampa 12: `__host-` en minusculas se PARECE al prefijo y no lo
+    # es -- la comparacion es sensible a mayusculas --, asi que no
+    # recibe ninguna de sus protecciones.
+    "cookie-prefijo-aparente",
+    # Trampa 10: el bundle declara su mapa y el mapa existe, con
+    # `sourcesContent`, o sea con el codigo fuente dentro.
+    "sourcemap-expuesto",
+    # Y el segundo bundle lo lleva incrustado en un data: URI: la
+    # exposicion ya ocurrio, no hay nada que pedir.
+    "sourcemap-incrustado",
+})
+
+# Escenario propio para la CSP en modo informe. Va aparte porque en el
+# modo expuesto la CSP que OBLIGA tiene que seguir estando -- es la que
+# sostiene `csp-unsafe-inline` y `csp-comodin` --, y quitarla para
+# medir esto perderia esos dos. Mismo patron que `_HSTS_ESCENARIOS`.
+AFIRMACIONES_SOLO_INFORME = frozenset({
+    "csp-solo-informe",          # esta, y no bloquea nada
+    "csp-informe-sin-destino",   # y ademas no informa a nadie
+    # Al quitar la CSP que obliga, dos avisos mas pasan a ser CIERTOS
+    # y el arnes tiene que esperarlos. El segundo es el interesante:
+    # el modo limpio no manda X-Frame-Options a proposito porque se
+    # protege con `frame-ancestors` DENTRO de la CSP, asi que al
+    # quitar la CSP el objetivo se queda sin proteccion de embebido de
+    # verdad. El recon lo nota, y tiene razon.
+    "header-missing:content-security-policy",
+    "header-missing:x-frame-options",
 })
 
 # HSTS solo puede medirse sobre HTTPS: el RFC 6797 obliga al agente a
@@ -104,6 +135,13 @@ AFIRMACIONES_TLS_EXPUESTO = frozenset({
     "cookie:sesion_demo",
     "csp-unsafe-inline", "csp-comodin", "cookie-samesite-none",
     "header-missing:x-frame-options",
+    # Las trampas nuevas tambien viajan sobre TLS: el modo expuesto es
+    # el mismo. Y sobre HTTPS la cookie `__Host-sesion` dispara ADEMAS
+    # el aviso generico de `Secure` ausente, que es correcto -- sin
+    # Secure no se manda cifrada -- y distinto del aviso del prefijo.
+    "cookie:__Host-sesion",
+    "cookie-prefijo-invalido", "cookie-prefijo-aparente",
+    "sourcemap-expuesto", "sourcemap-incrustado",
 })
 
 
@@ -225,7 +263,8 @@ def _afirmaciones(m: "ReconMetrics", etiqueta: str, rep,
 
 
 def _run_against(port: int, exposed: bool, timeout: float = 25.0,
-                 tls: bool = False, hsts: str = "", deep: bool = True):
+                 tls: bool = False, hsts: str = "", deep: bool = True,
+                 solo_informe: bool = False):
     """Levanta el objetivo de control y le pasa el recon."""
     argv = [sys.executable, str(FIXTURE), str(port)]
     if exposed:
@@ -234,6 +273,8 @@ def _run_against(port: int, exposed: bool, timeout: float = 25.0,
         argv.append("--tls")
     if hsts:
         argv.append(f"--hsts={hsts}")
+    if solo_informe:
+        argv.append("--solo-informe")
     proc = procutil.spawn_target(argv, FIXTURE.parent)
     try:
         if not procutil.wait_port(port, total=timeout):
@@ -341,6 +382,23 @@ def measure(port: int = 0) -> ReconMetrics:
         else:
             m.fn += 1
             m.falsos_negativos.append(f"tls-hsts:{esperado}")
+
+    # ---- fase D: la CSP que solo informa ----
+    # Escenario propio por lo mismo que el de HSTS: en el modo expuesto
+    # la CSP que obliga tiene que seguir ahi, asi que el unico modo de
+    # ejercer el criterio del modo informe es quitarla en una corrida
+    # aparte. `deep=False` porque aqui no se miden rutas.
+    rep_ro = _run_against(port or procutil.free_port(), exposed=False,
+                          deep=False, solo_informe=True)
+    _afirmaciones(m, "solo-informe", rep_ro, AFIRMACIONES_SOLO_INFORME)
+    vistas_ro = set()
+    for c in (getattr(rep_ro, "checks", []) or []):
+        if (c.get("verdict") or {}).get("reportable"):
+            vistas_ro |= _claves(c)
+    for esperado in sorted(AFIRMACIONES_SOLO_INFORME):
+        if esperado not in vistas_ro:
+            m.fn += 1
+            m.falsos_negativos.append(f"solo-informe:{esperado}")
 
     return m
 

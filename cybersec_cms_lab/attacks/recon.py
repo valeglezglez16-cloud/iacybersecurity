@@ -32,6 +32,7 @@ import requests
 
 from attacks import discovery, domain_recon, recon_verify, verify
 from attacks import headers as headers_mod
+from attacks import triage as triage_mod
 from attacks.cve_map import match_cves
 from lab import target_policy
 
@@ -169,6 +170,14 @@ class ReconReport:
     # Las anteriores, ya normalizadas y filtradas, que son las que de
     # verdad se prueban (ver `discovery.declared_paths`).
     declared_paths: List[str] = field(default_factory=list)
+    # Mapas de codigo fuente vistos: los que el bundle declara y si
+    # resultaron accesibles. Se guarda tambien lo que NO era un mapa,
+    # para que se vea que se probo y por que se descarto.
+    sourcemaps: List[Dict[str, Any]] = field(default_factory=list)
+    # Segunda opinion del modelo sobre lo ya corroborado. Campo
+    # APARTE: no toca `checks` ni `verdicts`, asi que no puede
+    # mover la matriz de confusion.
+    triage: Dict[str, Any] = field(default_factory=dict)
     info_leaks: List[Dict[str, Any]] = field(default_factory=list)
     waf: str = ""
     cors: Dict[str, Any] = field(default_factory=dict)
@@ -435,7 +444,8 @@ def run_recon(base_url: str, timeout: float = 5.0,
               verify_findings: bool = True,
               verify_reps: int = 3,
               domain_checks: bool = True,
-              active_scan: bool = False) -> ReconReport:
+              active_scan: bool = False,
+              ia_triage: bool = False) -> ReconReport:
     base = target_policy.normalize(base_url).rstrip("/")
     # RNF-02: hosts externos solo con autorizacion explicita de quien
     # llama (el dashboard la pide por casilla; la CLI, con --authorized).
@@ -507,6 +517,11 @@ def run_recon(base_url: str, timeout: float = 5.0,
             "banner", f"Banner estable: {rep.server}", "LOW",
             detail="Solo confirma que la version anunciada se repite; "
                    "no confirma ningun CVE.",
+            # La afirmacion es POSITIVA -- "el banner dice esto" -- asi
+            # que tiene que traer el fragmento que la sostiene. Iba
+            # vacia, y lo encontro la segunda opinion del modelo al
+            # marcarla por falta de evidencia: tenia razon.
+            evidence=f"Server: {rep.server}",
             banner=rep.server))
     if _HAS_BS4:
         try:
@@ -555,11 +570,19 @@ def run_recon(base_url: str, timeout: float = 5.0,
     # El criterio vive en `attacks/headers.py`, puro y en un solo
     # sitio, porque lo usa tambien la corroboracion.
     for h in headers_mod.header_quality_findings(H, rep.scheme):
+        # El `header` es el que la corroboracion vuelve a pedir, asi
+        # que tiene que ser el que SOSTIENE el hallazgo. Los de modo
+        # informe nacen de la cabecera Report-Only; apuntarlos a la que
+        # obliga mandaria a verificar una cabecera que no esta.
+        if h["kind"].startswith("csp-informe") or h["kind"] == "csp-solo-informe":
+            cab = "content-security-policy-report-only"
+        elif h["kind"].startswith("csp"):
+            cab = "content-security-policy"
+        else:
+            cab = "strict-transport-security"
         checks.append(_check(
             h["kind"], h["title"], h["severity"],
-            detail=h["detail"], evidence=h["evidence"],
-            header=("content-security-policy" if h["kind"].startswith("csp")
-                    else "strict-transport-security")))
+            detail=h["detail"], evidence=h["evidence"], header=cab))
 
     # ---- 3. Cookies inseguras ----
     for c in sess.cookies:
@@ -589,6 +612,18 @@ def run_recon(base_url: str, timeout: float = 5.0,
                 h["kind"], h["title"], h["severity"],
                 detail=h["detail"], evidence=h["evidence"],
                 cookie=c.name, flag="samesite"))
+        # Prefijos de RFC 6265bis. `domain_specified` distingue el
+        # Domain que mando el servidor del que infiere el cliente: sin
+        # esa distincion toda cookie "tendria" Domain y `__Host-`
+        # siempre fallaria.
+        for h in headers_mod.cookie_prefix_findings(
+                c.name, bool(flags["secure"]),
+                bool(getattr(c, "domain_specified", False)),
+                getattr(c, "path", "/") or "/"):
+            checks.append(_check(
+                h["kind"], h["title"], h["severity"],
+                detail=h["detail"], evidence=h["evidence"],
+                cookie=c.name, flag="prefijo"))
 
     # ---- 4. Metodos HTTP ----
     # El `Allow` se LEE, pero no se cree. En una respuesta 405 ese
@@ -729,6 +764,64 @@ def run_recon(base_url: str, timeout: float = 5.0,
                         "LOW", path=raw))
         rep.paths_found.sort(key=lambda x: x["path"])
         rep.unconfirmed.sort(key=lambda x: x["path"])
+
+    # ---- 7b. Mapas de codigo fuente ----
+    # Un `.js.map` publicado devuelve el codigo ORIGINAL. Dos etapas, y
+    # es lo que evita el falso positivo: primero se mira si el bundle
+    # DECLARA su mapa, y solo entonces se pide. Pedir `/app.js.map` a
+    # ciegas contra un catch-all da 200 siempre, y hay proyectos que
+    # generan el mapa solo en desarrollo: reportarlo por el nombre
+    # seria afirmar algo del despliegue que no se midio.
+    if deep:
+        _say("buscando mapas de codigo fuente...")
+        scripts = discovery.scripts_de(body, base + "/", base)
+        for js_ruta in scripts[:12]:
+            try:
+                rjs = sess.get(base + js_ruta, timeout=timeout)
+            except requests.RequestException:
+                continue
+            if rjs.status_code != 200:
+                continue
+            pedir, incrustados = discovery.sourcemaps_referenciados(
+                rjs.text or "", base + js_ruta, base)
+            for js_url in incrustados:
+                rep.sourcemaps.append({"path": js_ruta, "estado": "incrustado"})
+                checks.append(_check(
+                    "sourcemap-incrustado",
+                    f"Mapa de fuentes incrustado en {js_ruta}", "MEDIUM",
+                    detail="El bundle lleva el mapa dentro, en un data: "
+                           "URI. No hace falta pedir nada: el codigo "
+                           "original ya viaja en el javascript que el "
+                           "objetivo sirve. Generar el bundle sin mapa "
+                           "para produccion.",
+                    evidence=f"{js_ruta}: sourceMappingURL=data:...",
+                    path=js_ruta))
+            for mapa in pedir:
+                try:
+                    rmap = sess.get(base + mapa, timeout=timeout)
+                except requests.RequestException:
+                    continue
+                if rmap.status_code != 200:
+                    continue
+                ok, motivo = discovery.sourcemap_confirma(rmap.text or "")
+                rep.sourcemaps.append({
+                    "path": mapa, "estado": "expuesto" if ok else "no es mapa",
+                    "motivo": motivo})
+                if not ok:
+                    continue
+                con_codigo = "sourcesContent" in motivo
+                checks.append(_check(
+                    "sourcemap-expuesto",
+                    f"Mapa de codigo fuente accesible en {mapa}",
+                    "HIGH" if con_codigo else "MEDIUM",
+                    detail="El mapa devuelve el codigo ANTES de "
+                           "empaquetar: nombres reales, comentarios y "
+                           "rutas internas"
+                           + (", y con sourcesContent los archivos "
+                              "completos. " if con_codigo else ". ")
+                           + "Dejar de publicar los .map en produccion, "
+                             "o restringirlos a quien se autentique.",
+                    evidence=f"{mapa}: {motivo}", path=mapa))
 
     # ---- 8. Fuga de informacion en errores ----
     _say("forzando errores (leak de stack traces)...")
@@ -879,6 +972,23 @@ def run_recon(base_url: str, timeout: float = 5.0,
     descartados = veredictos.get(verify.REFUTED, 0)
     if descartados:
         _say(f"verificacion: {descartados} afirmacion(es) refutada(s)")
+
+    # ---- 11b. Segunda opinion del modelo (solo si se pide) ----
+    # Llega DESPUES del veredicto y no lo toca. Un modelo no puede
+    # verificar una explotacion -- verificar es observar el efecto en
+    # el objetivo, y el modelo solo lee texto --, asi que lo que hace
+    # es marcar lo que merece una segunda mirada humana. Si pudiera
+    # ascender un hallazgo meteria falsos positivos, y si pudiera
+    # borrarlo meteria falsos negativos: por eso solo anota.
+    if ia_triage:
+        _say("pidiendo segunda opinion al modelo...")
+        rep.triage = triage_mod.triage(checks).to_dict()
+        anotados = triage_mod.anotar(
+            checks, triage_mod.TriageReport(
+                opiniones=[triage_mod.Opinion(**o)
+                           for o in rep.triage["opiniones"]]))
+        sosp = rep.triage.get("sospechosos", 0)
+        _say(f"segunda opinion: {anotados} anotado(s), {sosp} sospechoso(s)")
 
     # ---- 12. Hallazgos: SOLO lo corroborado ----
     # Lo refutado y lo no medido no se borra: queda en `checks`,
