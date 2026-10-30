@@ -107,8 +107,9 @@ def cli_target(argv: list, default: str = "http://localhost:5000",
 
 
 # En Windows, `localhost` resuelve primero a ::1 (IPv6). Los targets del
-# lab bindean 0.0.0.0, que es solo IPv4, asi que cada conexion intenta
-# ::1, espera a que el intento expire (~2 s) y recien entonces cae a
+# lab bindean 127.0.0.1, que es solo IPv4 (antes 0.0.0.0, tambien solo
+# IPv4), asi que cada conexion intenta ::1, espera a que el intento
+# expire (~2 s) y recien entonces cae a
 # 127.0.0.1. Medido en este proyecto: 2.03 s por peticion contra
 # localhost frente a 0.01 s contra 127.0.0.1 — 200x, y lo paga CADA
 # request del motor de ataques.

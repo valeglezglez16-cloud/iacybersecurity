@@ -523,7 +523,39 @@ class DomainReport:
     duration_ms: int = 0
 
     def reportable(self) -> List[Dict[str, Any]]:
-        return [f for f in self.findings if f.get("reportable", True)]
+        """Hallazgos corroborados.
+
+        Es la MISMA regla dura que `recon_verify.reportable`, que aqui
+        faltaba: **si la corroboracion corrio, un hallazgo sin veredicto
+        no se reporta**. Antes habia dos `True` por omision encadenados
+        -el de la propiedad del hallazgo y el `get(..., True)` de aqui-,
+        asi que un tipo de hallazgo que se anadiera sin enrutar a su
+        procedimiento de verificacion entraba al informe sin que nada lo
+        detuviera. Es el agujero que ya dieron MTA-STS y TLS-RPT, una
+        capa mas arriba.
+
+        Medido antes de cerrarlo: en las cuatro zonas del arnes, CERO de
+        las 36 consultas llegaban sin veredicto, asi que la guarda no la
+        ejercia nadie. Una guarda que la medicion no toca es una guarda
+        que no sabemos si funciona -- el mismo problema de "un criterio
+        sin trampa no esta medido", pero del lado de las guardas.
+
+        Si NO se pidio corroborar (`verify_findings=False`), sale todo:
+        ahi no hay veredicto que exigir y vaciar el informe seria peor.
+        `rep.verdicts` vacio es justo la senal de que no se corroboro.
+        """
+        verificado = bool(self.verdicts)
+        salida: List[Dict[str, Any]] = []
+        for f in self.findings:
+            if not verificado:
+                salida.append(f)
+                continue
+            # Se corroboro el resto y a este no le toco: no se afirma.
+            if not f.get("verdict"):
+                continue
+            if f.get("reportable") is True:
+                salida.append(f)
+        return salida
 
     def lines(self) -> List[str]:
         """Hallazgos corroborados, en el formato del recon."""

@@ -92,12 +92,15 @@ def patched_cms():
 
     # 3) escribir y forzar puerto alterno
     patched_port_src = patched.replace(
-        "app.run(host='0.0.0.0', port=5000",
-        f"app.run(host='0.0.0.0', port={PATCHED_PORT}",
-    ).replace(
-        'app.run(host="0.0.0.0", port=5000',
-        f'app.run(host="0.0.0.0", port={PATCHED_PORT}',
+        "port=5000", f"port={PATCHED_PORT}",
     )
+    # Solo se sustituye el PUERTO. Antes el reemplazo incluia
+    # `host='0.0.0.0'` literal, asi que al cambiar el bind del target a
+    # 127.0.0.1 (RNF-02: el laboratorio no sale de localhost) el texto
+    # dejo de casar, el puerto se quedo en 5000 y la prueba se salto
+    # esperando en el 5051. Una prueba no debe depender de a que
+    # interfaz bindea el objetivo; `procutil.force_port` ya lo hacia
+    # asi.
     CMS_PATH.write_text(patched_port_src, encoding="utf-8")
 
     # 4) lanzar subprocess

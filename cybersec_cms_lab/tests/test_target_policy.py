@@ -123,3 +123,52 @@ def test_dashboard_and_reset_avoid_localhost():
            ).read_text(encoding="utf-8")
     assert '"CMS (5000)": "http://127.0.0.1:5000"' in app
     assert '"Tienda Kirby (8000)": "http://127.0.0.1:8000"' in app
+
+
+# ---------------------------------------------------------------
+# RNF-02 en el arranque de los objetivos
+# ---------------------------------------------------------------
+# Los dos targets bindeaban `0.0.0.0`, que es TODAS las interfaces: en
+# una red compartida cualquiera alcanzaba una aplicacion con doce fallas
+# puestas a proposito, una de ellas ejecucion de comandos, y con
+# `debug=True` ademas quedaba servida la cadena que el propio proyecto
+# documenta (path traversal -> SECRET_KEY -> cookie forjada -> /admin).
+# Contradecia la regla dura "no desplegar el sistema fuera de
+# localhost", que hasta ahora solo se aplicaba en el motor.
+def test_los_targets_bindean_solo_a_localhost():
+    """Ningun objetivo del laboratorio escucha fuera de la maquina."""
+    from lab import snapshots
+
+    for target in ("cms", "kirby"):
+        ruta = snapshots.resolve_target_path(target)
+        if not ruta.exists():
+            continue
+        src = ruta.read_text(encoding="utf-8")
+        assert "0.0.0.0" not in src, (
+            f"{target}: {ruta.name} bindea 0.0.0.0. El laboratorio es "
+            f"deliberadamente vulnerable y no debe escuchar fuera de "
+            f"esta maquina (RNF-02).")
+        # Y el snapshot tambien: restore() lo repone tal cual, asi que
+        # un .pristine con 0.0.0.0 devuelve el problema al primer reset.
+        pristine = ruta.with_suffix(".py.pristine")
+        if pristine.exists():
+            assert "0.0.0.0" not in pristine.read_text(encoding="utf-8"), (
+                f"{target}: el snapshot .pristine bindea 0.0.0.0, asi que "
+                f"restore() reintroduce el problema.")
+
+
+def test_cambiar_el_puerto_no_depende_del_host():
+    """`force_port` sustituye el PUERTO, sin mirar a que interfaz bindea.
+
+    Cinco pruebas de extremo a extremo se SALTARON en silencio al
+    cambiar el bind a 127.0.0.1, porque hacian el reemplazo con el host
+    incrustado en el texto buscado. Se saltaron con `pytest.skip`, que
+    no rompe la suite: la salida decia "11 passed" y se veia verde.
+    """
+    from lab.procutil import force_port
+
+    for host in ("0.0.0.0", "127.0.0.1", "localhost", "::1"):
+        src = f"app.run(host='{host}', port=5000, debug=True)"
+        salida = force_port(src, 5000, 5051)
+        assert "port=5051" in salida, f"no sustituyo el puerto con host={host}"
+        assert host in salida, f"force_port no debe tocar el host ({host})"

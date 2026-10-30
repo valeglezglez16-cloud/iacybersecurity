@@ -48,10 +48,11 @@ def _wait_port(port, total=20):
 
 
 def _force_port(src: str, port: int) -> str:
-    return (src.replace("app.run(host='0.0.0.0', port=5000",
-                        f"app.run(host='0.0.0.0', port={port}")
-               .replace('app.run(host="0.0.0.0", port=5000',
-                        f'app.run(host="0.0.0.0", port={port}'))
+    # Solo el PUERTO: la prueba no debe depender de a que interfaz
+    # bindea el objetivo. Incluir `host='0.0.0.0'` en el texto buscado
+    # hizo que al cambiar el bind a 127.0.0.1 el reemplazo no casara y
+    # tres pruebas se saltaran en silencio.
+    return src.replace("port=5000", f"port={port}")
 
 
 def _launch(src_text: str):

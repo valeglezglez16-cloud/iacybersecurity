@@ -45,10 +45,16 @@ def wait_port(port: int, total: float = 25.0,
 def free_port(preferred: int = 0) -> int:
     """Devuelve un puerto TCP libre, probando primero `preferred`.
 
-    Se prueba contra 0.0.0.0 porque asi es como bindean los targets: en
-    Windows, bindear 127.0.0.1 tiene exito aunque otro proceso ya
-    escuche en 0.0.0.0 del mismo puerto, y el chequeo daria un falso
-    "libre".
+    Se prueba contra 0.0.0.0, no contra 127.0.0.1, porque es la
+    comprobacion CONSERVADORA: bindear 0.0.0.0 falla si alguien escucha
+    en ese puerto por cualquier interfaz, mientras que bindear
+    127.0.0.1 puede tener exito aunque otro proceso ya lo ocupe en otra
+    y daria un falso "libre".
+
+    (Los targets ahora bindean 127.0.0.1 — antes era 0.0.0.0, y de ahi
+    venia la redaccion anterior de este docstring. La comprobacion
+    sigue siendo valida, y por el mismo motivo: conviene que sobre-
+    detecte la ocupacion antes que infra-detectarla.)
     """
     def _bindable(port: int) -> bool:
         sock = socket.socket()

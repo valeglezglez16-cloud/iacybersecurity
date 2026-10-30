@@ -5,7 +5,18 @@
 - No modificar `tienda_kirby/`. Es target deliberadamente vulnerable con
   temática propia. Solo se usa como backend para atacar.
 - No generar payloads con propósito ofensivo real. El lab es educativo.
-- No desplegar el sistema fuera de `localhost`.
+- No desplegar el sistema fuera de `localhost`. **Y eso incluye a qué
+  interfaz bindean los targets.** Los dos arrancaban con
+  `app.run(host='0.0.0.0', …, debug=True)`, que es TODAS las
+  interfaces: en una red compartida cualquiera alcanzaba dos
+  aplicaciones con doce fallas puestas a propósito —una de ellas
+  ejecución de comandos— y con `debug=True` quedaba servida la cadena
+  que este mismo documento describe (path traversal → SECRET_KEY →
+  cookie forjada → `/admin`). La regla estaba escrita y aplicada en el
+  MOTOR (`target_policy`), pero no en el arranque de los objetivos.
+  Ahora bindean `127.0.0.1`, y `test_target_policy.py` lo exige sobre
+  el archivo vivo **y sobre el `.pristine`**: un snapshot con
+  `0.0.0.0` reintroduce el problema en el primer `restore()`.
 
 ## Entradas críticas
 
@@ -1024,6 +1035,33 @@ una medición. Fijada en `tests/test_discovery.py`:
   Silenciosamente, y llevaba ahí desde que se escribió. Lo encontró la
   trampa del fixture, no la lectura del código. Para quedarse en una
   línea: `[ 	]*`, nunca `\s*`.
+
+Y dos de una auditoría del propio código (29/10/2026), que son las
+primeras que NO salen de una matriz: salen de comparar el número de
+pruebas antes y después de un cambio. Fijadas en
+`tests/test_target_policy.py`:
+
+- **una prueba que se salta no falla** — al cambiar el bind de los
+  targets, cinco pruebas de extremo a extremo pasaron de pasar a
+  SALTARSE, con `pytest.skip`. La suite siguió en verde y la salida
+  decía «11 passed»: el único síntoma era el número, que bajó de 16.
+  La causa: hacían el reemplazo de puerto con la dirección incrustada
+  en el texto buscado (`"app.run(host='0.0.0.0', port=5000"`), cuando
+  `procutil.force_port` ya lo hacía bien mirando solo `port=N`. Es el
+  criterio duplicado de siempre, una capa más abajo. **Al tocar algo
+  transversal hay que comparar el CONTEO de pruebas, no solo el color.**
+- **la regla dura estaba aplicada en medio proyecto** —
+  `recon_verify.reportable()` exige veredicto y documenta por qué;
+  `DomainReport.reportable()` tenía dos `True` por omisión encadenados
+  (la propiedad del hallazgo y un `get(..., True)`), así que un tipo de
+  hallazgo nuevo sin enrutar a su verificación entraba al informe sin
+  que nada lo parara. Medido antes de cerrarlo: **cero de 36 consultas
+  llegaban sin veredicto** en el arnés, o sea que la guarda no la
+  ejercía nadie y la matriz salía perfecta con el hueco abierto. Es
+  «un criterio sin trampa no está medido», pero del lado de las
+  GUARDAS. Cerrado de forma que `verify_findings=False` sigue
+  devolviendo informe: `rep.verdicts` vacío es la señal de que no se
+  pidió corroborar.
 
 Y una del bot de segunda opinión, que es la primera lección que da la
 IA en vez de recibirla. Fijada en `tests/test_triage.py`:
