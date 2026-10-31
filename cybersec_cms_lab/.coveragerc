@@ -1,6 +1,25 @@
 [run]
+# `lab/vulns/*` y `lab/fixes/*` NO son modulos Python: son fragmentos
+# literales de codigo (el bloque vulnerable y su reemplazo) que se
+# aplican por sustitucion de texto. CLAUDE.md lo dice explicitamente y
+# advierte de no pasarlos por `ast.parse` aislados.
+#
+# Coverage los trataba como codigo: 22 avisos `couldnt-parse` en la
+# salida de pytest y, peor, `lab/vulns/path.py` reportado al 0 % como si
+# fuera codigo muerto — resulta que ese fragmento es sintacticamente
+# valido POR CASUALIDAD, asi que coverage lo parseaba, contaba 14
+# sentencias y no veia ninguna ejecutarse. Una metrica falsa dentro del
+# informe que sostiene el Capitulo IV.
+#
+# El patron es `[a-z]*.py`, no `*`: asi se excluyen los fragmentos (todos
+# llevan el nombre de una clave del catalogo) y se siguen MIDIENDO los
+# `__init__.py`, que si son modulos reales y son los que cargan los
+# fragmentos. Antes `lab/fixes/*` tapaba tambien a su propio loader.
 omit =
-    lab/fixes/*
+    lab/vulns/[a-z]*.py
+    lab/vulns/kirby/[a-z]*.py
+    lab/fixes/[a-z]*.py
+    lab/fixes/kirby/[a-z]*.py
     attacks/vectors/*
     */tests/*
     */__pycache__/*

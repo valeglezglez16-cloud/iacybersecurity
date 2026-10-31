@@ -1,6 +1,7 @@
 """Sanity checks del catalogo de vulnerabilidades."""
 import ast
 import re
+from pathlib import Path
 
 import pytest
 
@@ -15,6 +16,7 @@ from lab.catalog import (
 )
 
 URL_RE = re.compile(r"^https?://[^\s]+$")
+RAIZ = Path(__file__).resolve().parent.parent
 
 
 def test_keys_unique_and_match_catalog():
@@ -119,3 +121,74 @@ def test_cvss_for_unknown_falls_back_to_severity():
 def test_target_file_for_returns_paths():
     assert "cms" in target_file_for("sql", "cms")
     assert "tienda_kirby" in target_file_for("sql", "kirby")
+
+
+# ---------------------------------------------------------------------
+# Los fragmentos no son codigo medible
+# ---------------------------------------------------------------------
+#
+# `lab/vulns/<key>.py` y `lab/fixes/<key>.py` son fragmentos literales de
+# codigo, no modulos: se aplican por sustitucion de texto. Coverage los
+# trataba como codigo y eso ensuciaba la salida con 22 avisos
+# `couldnt-parse` y, peor, reportaba `lab/vulns/path.py` al 0 % como si
+# fuera codigo muerto — ese fragmento es sintacticamente valido POR
+# CASUALIDAD, asi que coverage lo parseaba y no veia ejecutarse ninguna
+# de sus 14 sentencias. Una metrica FALSA dentro del informe que sostiene
+# el Capitulo IV.
+#
+# La exclusion vive en `.coveragerc`. Esta prueba la exige por
+# ESTRUCTURA, recorriendo los directorios: anadir una vulnerabilidad
+# nueva crea dos fragmentos mas, y acordarse de excluirlos no es una
+# garantia. Exige ademas lo simetrico — que los `__init__.py`, que si son
+# modulos y son los que cargan los fragmentos, sigan midiendose.
+
+def _patrones_omitidos():
+    import configparser
+
+    cfg = configparser.ConfigParser()
+    cfg.read(RAIZ / ".coveragerc", encoding="utf-8")
+    crudo = cfg.get("run", "omit", fallback="")
+    return [ln.strip() for ln in crudo.splitlines() if ln.strip()]
+
+
+def _omitido(rel: str) -> bool:
+    import fnmatch
+
+    rel = rel.replace("\\", "/")
+    return any(fnmatch.fnmatch(rel, pat) for pat in _patrones_omitidos())
+
+
+def test_los_fragmentos_no_se_miden_como_codigo():
+    """Todo fragmento de lab/vulns y lab/fixes esta excluido de coverage."""
+    fragmentos = []
+    for carpeta in ("lab/vulns", "lab/fixes"):
+        for p in sorted((RAIZ / carpeta).rglob("*.py")):
+            rel = p.relative_to(RAIZ).as_posix()
+            if p.name == "__init__.py":
+                continue
+            fragmentos.append(rel)
+
+    assert fragmentos, "no se encontro ningun fragmento; cambio el layout"
+
+    sin_excluir = [r for r in fragmentos if not _omitido(r)]
+    assert not sin_excluir, (
+        "estos fragmentos los mide coverage como si fueran codigo, y "
+        "falsean el informe: " + ", ".join(sin_excluir))
+
+
+def test_los_cargadores_de_fragmentos_si_se_miden():
+    """Los `__init__.py` son modulos reales: no deben quedar excluidos.
+
+    Un `omit = lab/fixes/*` tapaba tambien a su propio loader. La
+    exclusion tiene que alcanzar a los fragmentos y solo a ellos.
+    """
+    tapados = []
+    for carpeta in ("lab/vulns", "lab/fixes"):
+        for p in sorted((RAIZ / carpeta).rglob("__init__.py")):
+            rel = p.relative_to(RAIZ).as_posix()
+            if _omitido(rel):
+                tapados.append(rel)
+
+    assert not tapados, (
+        "estos SI son modulos y la exclusion los dejo sin medir: "
+        + ", ".join(tapados))

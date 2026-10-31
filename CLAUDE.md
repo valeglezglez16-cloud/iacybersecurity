@@ -1063,6 +1063,35 @@ pruebas antes y después de un cambio. Fijadas en
   devolviendo informe: `rep.verdicts` vacío es la señal de que no se
   pidió corroborar.
 
+Y una del propio informe de métricas (31/10/2026), que es de una clase
+que no había aparecido: la señal falsa no estaba en lo que el escáner
+dice del objetivo, estaba DENTRO del instrumento con el que se mide.
+Fijada en `tests/test_catalog.py`:
+
+- **coverage medía los fragmentos como si fueran código** — `.coveragerc`
+  excluía `lab/fixes/*` y se había olvidado de `lab/vulns/*`, que es
+  exactamente la misma clase de cosa: fragmentos literales que se
+  aplican por sustitución de texto y que CLAUDE.md ya advierte de no
+  pasar por `ast.parse`. El síntoma visible eran 22 avisos
+  `couldnt-parse` en cada corrida, pero el daño real era otro:
+  `lab/vulns/path.py` salía al **0 %** en la tabla de cobertura, como
+  código muerto sin probar. No lo es — ese fragmento resulta ser
+  sintácticamente válido POR CASUALIDAD, así que coverage lo parseaba,
+  contaba 14 sentencias y no veía ejecutarse ninguna. Una métrica falsa
+  en el informe que sostiene el Capítulo IV, y la que más fácil habría
+  sido defender en voz alta sin notar que era mentira.
+- **y la corrección simétrica, que el `omit` anterior tapaba** — el
+  patrón es `[a-z]*.py`, no `*`: los fragmentos llevan el nombre de una
+  clave del catálogo, así que el glob los alcanza y deja medir los
+  `__init__.py`, que SÍ son módulos y son los que cargan los
+  fragmentos. Con `lab/fixes/*` su propio cargador llevaba tiempo sin
+  medirse y nadie lo había visto. Hay prueba estructural en las dos
+  direcciones —todo fragmento excluido, ningún cargador excluido—,
+  porque añadir una vulnerabilidad crea dos fragmentos más y acordarse
+  no es una garantía. Medidas las dos mutaciones: sin la primera,
+  reaparecen los 24 fragmentos; sin la segunda, `lab/fixes/__init__.py`
+  vuelve a quedar sin medir.
+
 Y una del bot de segunda opinión, que es la primera lección que da la
 IA en vez de recibirla. Fijada en `tests/test_triage.py`:
 
