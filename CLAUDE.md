@@ -1092,6 +1092,35 @@ Fijada en `tests/test_catalog.py`:
   reaparecen los 24 fragmentos; sin la segunda, `lab/fixes/__init__.py`
   vuelve a quedar sin medir.
 
+Y una que no la puede ver NINGUNA matriz, que es lo que la hace
+distinta de todas las anteriores (31/10/2026). Fijada en
+`tests/test_requirements.py`:
+
+- **una dependencia importada y sin declarar** — `cryptography` se usa
+  en `domain_recon._leer_clave_y_firma()` para parsear el DER, porque
+  `getpeercert()` no expone el tipo de clave, ni su tamaño, ni el
+  algoritmo de firma. No estaba en `requirements.txt`. Aquí está
+  instalada porque la arrastran `paramiko` y `scapy`, que no son del
+  proyecto, y **`dnspython` solo la ofrece como extra**: `dnspython>=2.6`
+  no la instala. En una máquina limpia faltaba, el import caía por
+  `ImportError` y la función devolvía `("", None, "")` —«no medido»—
+  para todo certificado real, perdiendo clave débil y firma SHA-1/MD5.
+- **y lo medido corrige lo que yo había supuesto** — escribí que el
+  `FN = 0` de la matriz de dominio no reproduciría. Es falso: medido
+  forzando la rama del `ImportError`, la matriz da **TP=48 FP=0 FN=0
+  TN=506 con y sin la librería**. El motivo es que la llama **cero
+  veces**: las zonas de control inyectan `key_type`, `key_bits` y
+  `sig_algo` ya resueltos. Se mide el CRITERIO, no el lector que en la
+  realidad lo alimenta. Es «un criterio sin trampa no está medido» un
+  nivel más abajo, y explica cómo una dependencia que falta sobrevive a
+  tres matrices en verde: **la matriz no puede detectar lo que sustituye
+  por un valor inyectado.**
+- La guarda es de otra naturaleza, porque el problema lo es: todo import
+  de terceros tiene que estar declarado **o** ser dependencia
+  OBLIGATORIA de algo declarado. Un extra no cuenta. `itsdangerous` (vía
+  flask) y `urllib3` (vía requests) sí pasan por herencia y exigir que
+  se declaren sería ruido.
+
 Y una del bot de segunda opinión, que es la primera lección que da la
 IA en vez de recibirla. Fijada en `tests/test_triage.py`:
 
