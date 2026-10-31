@@ -25,6 +25,27 @@ beautifulsoup4>=4.12
 # DNS (recon de dominio: SPF/DMARC, subdominios, AXFR)
 dnspython>=2.6
 
+# Lectura del certificado: `getpeercert()` no expone el tipo de clave,
+# ni su tamano, ni el algoritmo de firma, asi que
+# `domain_recon._leer_clave_y_firma()` parsea el DER con esto. Estaba
+# importado y SIN declarar: aqui lo arrastran paquetes ajenos al
+# proyecto (paramiko, scapy) y dnspython solo lo pide como extra, asi
+# que en una instalacion limpia de este requirements.txt faltaba, el
+# import caia por ImportError y la funcion devolvia ("", None, "") — o
+# sea "no medido" — para TODO certificado real. Los criterios de clave
+# debil y de firma SHA-1/MD5 dejaban de detectar en silencio.
+#
+# Medido antes de escribir esto, y el resultado corrige lo que yo
+# habia supuesto: la matriz de dominio NO se mueve (TP=48 FP=0 FN=0
+# TN=506 con y sin la libreria). El motivo es que la matriz llama a
+# `_leer_clave_y_firma` CERO veces: las zonas de control inyectan
+# `key_type`, `key_bits` y `sig_algo` ya resueltos. Se miden los
+# criterios, no el lector que en la realidad los produce. Es
+# «un criterio sin trampa no esta medido» un nivel mas abajo, y es la
+# razon por la que esta falta podia sobrevivir a tres matrices en
+# verde.
+cryptography>=42.0
+
 # Tests (dev)
 pytest>=8.0
 pytest-cov>=4.0
