@@ -94,6 +94,13 @@ class ScenarioResult:
     ms_ataque: int = 0               # ataque en la fase vulnerable
     ms_verificacion: int = 0         # el mismo vector tras parchear
     ms_analisis: int = 0             # generar el dossier
+    # Por que sigue abierto tras parchear. Solo se rellena cuando
+    # `mitigado_despues` es False, y existe porque un `False` pelado no
+    # se puede diagnosticar: `xss_stored` fallo una vez en el CMS
+    # (31/10/2026, mitigacion 98,6 %) y no ha vuelto a reproducirse en
+    # ~15 repeticiones, asi que el informe no dejo con que investigarlo.
+    # El vector ya trae payload y evidencia; se tiraban.
+    evidencia_fallo: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -246,6 +253,48 @@ def _pct(num: int, den: int) -> float:
     return round((num / den) * 100, 1) if den else 0.0
 
 
+class EstadoSucio(RuntimeError):
+    """No se pudo dejar el target limpio antes de medir."""
+
+
+def _borrar_con_reintento(f: Path, total: float = 5.0) -> None:
+    """Borra un archivo insistiendo mientras Windows lo tenga abierto.
+
+    En Windows el handle del SQLite no se libera en el mismo instante en
+    que muere el proceso Flask: `unlink()` lanza `PermissionError` (que es
+    `OSError`) durante una fracción de segundo. Antes eso se descartaba
+    con un `except OSError: pass`, asi que la base PODIA sobrevivir a la
+    fase parcheada con el comentario XSS de la fase vulnerable dentro.
+
+    Aviso sobre lo que esto NO es: se escribio sospechando que era la
+    causa de que `xss_stored` fallara 1 de cada 3 repeticiones, y
+    medido NO lo es — instrumentando el primer intento, cero borrados
+    fallaron y la mitigacion dio 100 %. Se conserva porque un fallo
+    callado del instrumento es un defecto por si solo, no porque
+    explique aquel. La causa de esa intermitencia es otra.
+
+    No se calla el fallo: si al cabo de `total` el archivo sigue ahi, se
+    lanza. Una medicion sobre estado sucio no es una medicion, y darla
+    por buena es peor que no darla.
+    """
+    ultimo: Optional[OSError] = None
+    t0 = time.time()
+    while time.time() - t0 < total:
+        if not f.exists():
+            return
+        try:
+            f.unlink()
+            return
+        except OSError as e:
+            ultimo = e
+            time.sleep(0.2)
+    if f.exists():
+        raise EstadoSucio(
+            f"no se pudo borrar {f.name} tras {total:.0f}s "
+            f"({type(ultimo).__name__}: {ultimo}). El target quedaria con "
+            f"datos de la fase anterior y la medicion no valdria.")
+
+
 def _clean_state(cfg: Dict[str, Any]) -> None:
     """Borra DB y uploads del target.
 
@@ -253,20 +302,12 @@ def _clean_state(cfg: Dict[str, Any]) -> None:
     vulnerable sobrevive a la fase parcheada y produce un hit que parece
     un parche que no cerro.
     """
-    db = cfg["db"]
-    if db.exists():
-        try:
-            db.unlink()
-        except OSError:
-            pass
+    _borrar_con_reintento(cfg["db"])
     uploads = cfg["uploads"]
     if uploads.is_dir():
         for f in uploads.iterdir():
             if f.is_file():
-                try:
-                    f.unlink()
-                except OSError:
-                    pass
+                _borrar_con_reintento(f)
 
 
 def _build_patched(original: str, target: str) -> tuple:
@@ -396,6 +437,21 @@ def _run_one(target: str, rep: int, analyze: bool,
                 scen[r.key].mitigado_despues = (
                     scen[r.key].parche_aplicado and not r.success)
                 scen[r.key].ms_verificacion = int(r.duration_ms or 0)
+                if r.success:
+                    # Sigue explotable con el parche puesto. Se guarda
+                    # con que, para poder mirarlo despues.
+                    scen[r.key].evidencia_fallo = {
+                        "payload": (r.payload or "")[:400],
+                        "endpoint": r.endpoint or "",
+                        # `response_snippet`, no `snippet`: equivocarse
+                        # aqui habria lanzado AttributeError justo en la
+                        # rama rara, rompiendo el diagnostico en el unico
+                        # momento en que sirve.
+                        "snippet": (r.response_snippet or "")[:400],
+                        "descripcion": (r.description or "")[:300],
+                        "evidence": r.evidence or {},
+                        "confianza": getattr(r, "confidence", ""),
+                    }
         say(f"  {target} rep {rep}: "
             f"{sum(1 for r in patched_results if r.success)}/"
             f"{len(patched_results)} siguen explotables")

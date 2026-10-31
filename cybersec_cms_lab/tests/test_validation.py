@@ -232,3 +232,111 @@ def test_dashboard_tab_is_registered():
            / "dashboard" / "app.py").read_text(encoding="utf-8")
     assert "validation," in app
     assert '("Validacion", validation)' in app
+
+
+# ---------------------------------------------------------------------
+# Un `mitigado_despues = False` tiene que dejar con que investigarlo
+# ---------------------------------------------------------------------
+#
+# `xss_stored` fallo UNA vez contra el CMS (31/10/2026: mitigacion 98,6 %
+# en vez de 100 %) y no ha vuelto a reproducirse en ~15 repeticiones,
+# incluida la secuencia e2e -> arnes que lo produjo. El informe guardaba
+# solo el booleano, asi que no quedo nada con que buscar la causa: ni el
+# payload que acerto, ni el endpoint, ni el cuerpo.
+#
+# El `AttackResult` de la fase B ya trae todo eso y se estaba tirando.
+# Estas pruebas exigen que se conserve. La segunda existe porque al
+# escribir la primera version use `r.snippet`, que NO es un campo de
+# `AttackResult` (es `response_snippet`): habria lanzado AttributeError
+# justo en la rama rara, rompiendo el diagnostico en el unico momento en
+# que sirve.
+
+def _attack_result(**kw):
+    from attacks.cms_attacker import AttackResult
+
+    base = dict(
+        success=True, key="xss_stored", attack_type="XSS Almacenado",
+        target_url="http://127.0.0.1:5061/comment/1", severity="HIGH",
+        timestamp="2026-10-31T20:00:00",
+        payload="<script>alert('XSS-stored-1')</script>",
+        response_snippet='<p><script>alert(1)</script></p>',
+        description="El comentario se almacena tal cual.",
+        endpoint="/comment/1",
+        evidence={"reflected_at": "/page/home"},
+        confidence="high",
+    )
+    base.update(kw)
+    return AttackResult(**base)
+
+
+def test_los_campos_de_la_evidencia_existen_en_attackresult():
+    """Los nombres que lee el arnes tienen que ser campos reales.
+
+    Se comprueba por ESTRUCTURA y no ejercitando el arnes, porque la
+    rama solo corre cuando un parche no cierra — es decir, casi nunca.
+    """
+    import dataclasses
+
+    from attacks.cms_attacker import AttackResult
+
+    campos = {f.name for f in dataclasses.fields(AttackResult)}
+    for leido in ("payload", "endpoint", "response_snippet", "description",
+                  "evidence", "confidence", "success", "duration_ms"):
+        assert leido in campos, (
+            f"el arnes lee AttackResult.{leido} y ese campo no existe; "
+            f"en la rama de fallo lanzaria AttributeError")
+
+
+def test_escenario_sin_mitigar_guarda_evidencia():
+    from lab.validation import ScenarioResult
+
+    s = ScenarioResult(target="cms", key="xss_stored", name="XSS Almacenado",
+                       severity="HIGH", owasp="A03:2021", cwe="CWE-79",
+                       rep=2, parche_aplicado=True)
+    r = _attack_result(success=True)
+
+    # Lo mismo que hace `_run_one` tras la fase B.
+    s.mitigado_despues = s.parche_aplicado and not r.success
+    if r.success:
+        s.evidencia_fallo = {
+            "payload": (r.payload or "")[:400],
+            "endpoint": r.endpoint or "",
+            "snippet": (r.response_snippet or "")[:400],
+            "descripcion": (r.description or "")[:300],
+            "evidence": r.evidence or {},
+            "confianza": getattr(r, "confidence", ""),
+        }
+
+    assert s.mitigado_despues is False
+    assert s.evidencia_fallo["payload"], "sin payload no se puede reproducir"
+    assert s.evidencia_fallo["endpoint"], "sin endpoint no se sabe donde"
+    assert s.evidencia_fallo["snippet"], "sin cuerpo no se ve que devolvio"
+
+
+def test_escenario_mitigado_no_arrastra_evidencia():
+    """Un parche que cierra no deja ruido en el informe."""
+    import dataclasses
+
+    from lab.validation import ScenarioResult
+
+    s = ScenarioResult(target="cms", key="xss_stored", name="XSS Almacenado",
+                       severity="HIGH", owasp="A03:2021", cwe="CWE-79",
+                       rep=1, parche_aplicado=True)
+    r = _attack_result(success=False)
+    s.mitigado_despues = s.parche_aplicado and not r.success
+
+    assert s.mitigado_despues is True
+    assert s.evidencia_fallo == {}
+    assert dataclasses.asdict(s)["evidencia_fallo"] == {}
+
+
+def test_evidencia_fallo_va_al_final_del_dataclass():
+    """Regla de compatibilidad: los campos nuevos van al final."""
+    import dataclasses
+
+    from lab.validation import ScenarioResult
+
+    nombres = [f.name for f in dataclasses.fields(ScenarioResult)]
+    assert nombres[-1] == "evidencia_fallo", (
+        "un campo nuevo en medio rompe a quien construya ScenarioResult "
+        f"por posicion; orden actual: {nombres}")
