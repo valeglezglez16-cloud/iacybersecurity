@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Cuenta creada &middot; Kirby Shop{% endblock %}
+{% block content %}
+
+<div class="form-card">
+  <div style="text-align:center;font-size:3rem;margin-bottom:8px;">
+    (&gt;^_^)&gt;
+  </div>
+  <h2>Listo, {{ username }}</h2>
+  <p class="sub">Tu cuenta numero {{ nuevo_id }} ya esta en la tienda</p>
+
+  <div class="alert alert-info">
+    Te registramos con el correo <b>{{ email }}</b> y ya iniciaste
+    sesion.
+  </div>
+
+  <div class="alert alert-error" style="border-left-width:5px;">
+    <b>Y aqui empieza la demostracion.</b><br>
+    Tu usuario, tu correo y tu contrasena acaban de guardarse en la base
+    de la tienda. Esta tienda tiene una falla de divulgacion de
+    informacion: el endpoint
+    <a href="{{ url_for('api_users') }}"><code>/api/users</code></a>
+    devuelve esa tabla <b>completa y sin pedir permiso</b>, contrasenas
+    incluidas. Abrelo y buscate.
+    <br><br>
+    Despues de que la IA aplique el parche, ese mismo endpoint
+    responde <code>401</code> y deja de devolver el campo de la
+    contrasena. Vuelve a abrirlo entonces y comparalo.
+  </div>
+
+  <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap;">
+    <a class="btn" href="{{ url_for('api_users') }}">Ver /api/users</a>
+    <a class="btn btn-outline" href="{{ url_for('home') }}">Ir a la tienda</a>
+  </div>
+</div>
+
+{% endblock %}

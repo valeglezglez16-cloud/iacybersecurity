@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Crear cuenta &middot; Kirby Shop{% endblock %}
+{% block content %}
+
+<div class="form-card">
+  <div style="text-align:center;font-size:3rem;margin-bottom:8px;">
+    (&gt;^_^)&gt;
+  </div>
+  <h2>Crear cuenta</h2>
+  <p class="sub">Registrate en Kirby Shop</p>
+
+  <div class="alert alert-error"
+       style="margin-bottom:18px;border-left-width:5px;">
+    <b>No escribas una contrasena que uses de verdad.</b><br>
+    Esta tienda es un laboratorio con fallas de seguridad puestas a
+    proposito. Lo que registres aqui se guarda <b>en texto plano</b> y en
+    la demostracion se va a leer en voz alta y proyectar. Inventa algo
+    como <code>demo1234</code>.
+  </div>
+
+  {% if error %}
+    <div class="alert alert-error">
+      <b>Error:</b> {{ error }}
+    </div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('register') }}">
+    <label for="username">Usuario</label>
+    <input id="username" type="text" name="username" maxlength="40"
+           value="{{ username or '' }}"
+           placeholder="como quieres que te llamemos" required>
+
+    <label for="email">Correo</label>
+    <input id="email" type="email" name="email" maxlength="80"
+           value="{{ email or '' }}"
+           placeholder="tu@correo.com" required>
+
+    <label for="password">Contrasena</label>
+    <input id="password" type="password" name="password" maxlength="80"
+           placeholder="inventa una, no uses la tuya" required>
+
+    <div style="margin-top:18px;">
+      <button type="submit" style="width:100%;">Crear mi cuenta</button>
+    </div>
+  </form>
+
+  <div class="alert alert-info" style="margin-top:18px;font-size:0.82rem;">
+    Ya tienes cuenta? <a href="{{ url_for('login') }}">Entra por aqui</a>.
+  </div>
+</div>
+
+{% endblock %}

@@ -4,6 +4,38 @@
 
 - No modificar `tienda_kirby/`. Es target deliberadamente vulnerable con
   temática propia. Solo se usa como backend para atacar.
+  **Una excepción, pedida y acotada (31/10/2026): la tienda tiene
+  `/register`.** El motivo es que «se filtran los usuarios» era una
+  frase mientras la tabla solo tenía tres filas de ejemplo; con gente
+  que acaba de darse de alta en la demo, `/api/users` devuelve SUS
+  correos y SUS contraseñas y la vulnerabilidad `info` se entiende sin
+  explicarla. Tres condiciones, y las tres con prueba
+  (`test_kirby_register.py`):
+  · **el registro va escrito SIN fallas** — consulta parametrizada,
+    plantillas sin `|safe`. NO es la vulnerabilidad 13: el catálogo
+    tiene 12 y es la fuente única de la que se derivan el atacante, los
+    parches, las reglas Sigma y el mapeo ATT&CK. Una decimotercera por
+    la puerta de atrás sería un agujero sin fix, sin detección y sin
+    medir — peor que no tenerlo. Hay prueba sobre el AST de la función
+    (no un grep del archivo, que casaría con el `/login` vulnerable de
+    unas líneas antes), y medido por mutación: al hacerla concatenar,
+    falla.
+  · **los 12 patrones intactos y los 12 fixes siguen aplicando** — el
+    diff son 62 líneas AÑADIDAS y ninguna modificada, y se exige además
+    que la ruta sobreviva al parcheo: si un fix se la comiera, la
+    tienda parcheada perdería la página de alta y eso es pérdida de
+    funcionalidad, no mitigación.
+  · **el `.pristine` tiene que traerla** — si no, el primer `restore()`
+    borra el registro. Hay prueba, y es el mismo filo que ya documenta
+    la regla del bind.
+  La contraseña se guarda en claro, igual que las de ejemplo: es lo que
+  hace la fuga demostrable. Por eso el formulario **avisa en grande de
+  no escribir una contraseña real** — quien se registra en una demo no
+  tiene por qué saber que el siguiente paso es proyectarla—, y ese
+  aviso tiene prueba porque es parte de la funcionalidad, no adorno.
+  Verificado de extremo a extremo: vulnerable entrega 4 usuarios con
+  contraseña en claro; parcheada da **401** sin sesión y, con sesión
+  válida, los campos son `email/id/role/username` — **sin `password`**.
 - No generar payloads con propósito ofensivo real. El lab es educativo.
 - No desplegar el sistema fuera de `localhost`. **Y eso incluye a qué
   interfaz bindean los targets.** Los dos arrancaban con

@@ -231,6 +231,68 @@ def current_user():
     }
 
 
+@app.route('/register', methods=['GET', 'POST'])
+def register():
+    """Registro de clientes de la tienda.
+
+    Escrito A PROPOSITO sin fallas: la consulta va parametrizada y la
+    plantilla escapa la salida. NO es la vulnerabilidad numero 13 — el
+    catalogo tiene 12 y es la fuente unica de la que se derivan el
+    atacante, los parches y los tests.
+
+    Su papel es alimentar a las que ya existen. Con solo las tres filas
+    de ejemplo, "se filtran los usuarios" es una frase; con gente que
+    acaba de darse de alta en la demo, `/api/users` devuelve SUS
+    correos y SUS contrasenas, y la vulnerabilidad `info` se entiende
+    sin explicarla. La SQLi de `/login` saca la misma tabla.
+
+    La contrasena se guarda en claro, como las de ejemplo: es lo que
+    hace la fuga demostrable. Por eso el formulario avisa, en grande, de
+    no escribir una contrasena de verdad — quien se registra en una
+    demo no tiene por que saber que el proximo paso es proyectarla.
+    """
+    if request.method == 'GET':
+        return render_template('register.html', current_user=current_user())
+
+    username = (request.form.get('username') or '').strip()
+    email = (request.form.get('email') or '').strip()
+    password = request.form.get('password') or ''
+
+    if not username or not email or not password:
+        return render_template('register.html',
+                               error='Usuario, correo y contrasena son '
+                                     'obligatorios.',
+                               username=username, email=email,
+                               current_user=current_user()), 400
+    if len(username) > 40 or len(email) > 80 or len(password) > 80:
+        return render_template('register.html',
+                               error='Algun campo es demasiado largo.',
+                               current_user=current_user()), 400
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    # Parametrizada: el registro no es un vector de inyeccion.
+    c.execute("SELECT id FROM user WHERE username = ?", (username,))
+    if c.fetchone():
+        conn.close()
+        return render_template('register.html',
+                               error='Ese usuario ya existe. Elige otro.',
+                               email=email,
+                               current_user=current_user()), 409
+    c.execute("INSERT INTO user (username,email,password,role) "
+              "VALUES (?,?,?,?)", (username, email, password, 'customer'))
+    conn.commit()
+    nuevo_id = c.lastrowid
+    conn.close()
+
+    session['user_id'] = nuevo_id
+    session['username'] = username
+    session['role'] = 'customer'
+    return render_template('register_success.html', username=username,
+                           email=email, nuevo_id=nuevo_id,
+                           current_user=current_user())
+
+
 # ==================== ADMIN VULNERABLE ====================
 
 @app.route('/admin')
