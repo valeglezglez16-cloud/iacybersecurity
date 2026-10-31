@@ -28,6 +28,8 @@ import importlib.metadata as md
 import sys
 from pathlib import Path
 
+import pytest
+
 RAIZ = Path(__file__).resolve().parent.parent
 
 # `lab/vulns` y `lab/fixes` son fragmentos, no modulos.
@@ -151,3 +153,75 @@ def test_cryptography_sigue_declarado():
         "`_leer_clave_y_firma()` devuelve 'no medido' para todo "
         "certificado real y se pierden los criterios de clave debil y "
         "firma SHA-1/MD5, sin que ninguna matriz lo note")
+
+
+# ---------------------------------------------------------------------
+# Lo que importan los FIXES tambien cuenta
+# ---------------------------------------------------------------------
+#
+# `lab/fixes/` esta excluido del escaneo de arriba porque son fragmentos
+# de texto, no modulos — y ese fue justo el punto ciego: el fix de XSS
+# almacenado intentaba `import bleach`, que no estaba declarado. No
+# fallaba, porque tenia `except ImportError` y caia a `html.escape`.
+# Resultado: la rama que el comentario presentaba como la buena NO se
+# ejecutaba nunca, aqui ni en ninguna parte, y si alguien instalaba
+# bleach el fix cambiaba de comportamiento solo (bleach con strip=True
+# BORRA el marcado; escape lo convierte en texto).
+#
+# Un parche cuyo resultado depende de lo que haya instalado en la
+# maquina no se puede medir, y el arnes lo habria dado por bueno en
+# los dos casos. Se comprueba sobre el codigo YA PARCHEADO, que es lo
+# que de verdad se ejecuta.
+
+def _imports_del_target_parcheado(target: str) -> set:
+    import ast as _ast
+
+    from lab.catalog import KEYS, patch_for
+    from lab.snapshots import resolve_target_path
+
+    src = resolve_target_path(target).read_text(encoding="utf-8")
+    for k in KEYS:
+        pat, fix = patch_for(k, target)
+        if pat and pat in src:
+            src = src.replace(pat, fix, 1)
+
+    arbol = _ast.parse(src)
+    fuera = set()
+    for n in _ast.walk(arbol):
+        if isinstance(n, _ast.Import):
+            fuera.update(a.name.split(".")[0] for a in n.names)
+        elif isinstance(n, _ast.ImportFrom) and n.level == 0 and n.module:
+            fuera.add(n.module.split(".")[0])
+    return fuera
+
+
+@pytest.mark.parametrize("target", ["cms", "kirby"])
+def test_el_target_parcheado_no_importa_nada_sin_declarar(target):
+    stdlib = set(sys.stdlib_module_names)
+    cubiertos = _cierre_obligatorio(_declarados())
+
+    sin_cubrir = sorted(
+        m for m in _imports_del_target_parcheado(target)
+        if m not in stdlib
+        and _norm(ALIAS.get(m, m)) not in cubiertos
+        and m not in PROPIOS
+    )
+    assert not sin_cubrir, (
+        f"el {target} YA PARCHEADO importa {sin_cubrir}, que "
+        f"requirements.txt no instala. Si el fix lo envuelve en "
+        f"try/except el parche se degrada en silencio y el arnes lo da "
+        f"por bueno igual")
+
+
+@pytest.mark.parametrize("target", ["cms", "kirby"])
+def test_ningun_fix_depende_de_bleach(target):
+    """Regresion del caso concreto, y de su forma.
+
+    No basta con que bleach este o no: el problema era la BIFURCACION.
+    Un fix con dos caminos segun lo instalado produce dos
+    comportamientos distintos y solo se mide uno.
+    """
+    assert "bleach" not in _imports_del_target_parcheado(target), (
+        "volvio el import de bleach al fix de XSS almacenado; o se "
+        "declara en requirements.txt o se quita, pero no puede quedar "
+        "en un try/except que decide el comportamiento del parche")

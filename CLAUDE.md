@@ -1124,6 +1124,32 @@ Fijada en `tests/test_catalog.py`:
   reaparecen los 24 fragmentos; sin la segunda, `lab/fixes/__init__.py`
   vuelve a quedar sin medir.
 
+Y la hermana de la anterior, en el punto ciego que la anterior dejo
+abierto. Fijada tambien en `tests/test_requirements.py`:
+
+- **un parche con dos comportamientos segun lo instalado** — el fix de
+  XSS almacenado hacia `try: import bleach / except ImportError:
+  html.escape`. `bleach` no estaba declarado, asi que **la rama que el
+  comentario presentaba como la buena no se ejecutaba nunca**, ni aqui
+  ni en ninguna parte: el parche funcionaba siempre por el respaldo. Y
+  si alguien instalaba bleach, el fix cambiaba de comportamiento solo
+  —`strip=True` BORRA el marcado, `escape` lo convierte en texto—, sin
+  que nada lo dijera.
+- **el arnes lo habria dado por bueno en los dos casos**, porque mide
+  si el vector sigue acertando y las dos ramas lo cierran. Un parche
+  cuyo resultado depende de lo que haya en la maquina no es medible, y
+  «no es medible» aqui no significa «da igual»: significa que la cifra
+  del Capitulo IV no dice de cual de los dos comportamientos habla.
+- Se quito la bifurcacion: un solo camino, `html.escape`. Para un campo
+  de comentarios que no admite HTML, escapar es la respuesta correcta y
+  completa; bleach sirve para cuando SI se quieren permitir algunas
+  etiquetas, que no es el caso.
+- **El punto ciego era del propio guardia nuevo**: `lab/fixes/` esta
+  excluido del escaneo de imports porque son fragmentos, no modulos.
+  La comprobacion correcta va sobre el codigo YA PARCHEADO, que es lo
+  que de verdad corre. Medido por mutacion: al devolver el try/except,
+  fallan las dos pruebas.
+
 Y una que no la puede ver NINGUNA matriz, que es lo que la hace
 distinta de todas las anteriores (31/10/2026). Fijada en
 `tests/test_requirements.py`:
