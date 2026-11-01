@@ -266,12 +266,21 @@ def _borrar_con_reintento(f: Path, total: float = 5.0) -> None:
     con un `except OSError: pass`, asi que la base PODIA sobrevivir a la
     fase parcheada con el comentario XSS de la fase vulnerable dentro.
 
-    Aviso sobre lo que esto NO es: se escribio sospechando que era la
-    causa de que `xss_stored` fallara 1 de cada 3 repeticiones, y
-    medido NO lo es — instrumentando el primer intento, cero borrados
-    fallaron y la mitigacion dio 100 %. Se conserva porque un fallo
-    callado del instrumento es un defecto por si solo, no porque
-    explique aquel. La causa de esa intermitencia es otra.
+    SI es la causa del fallo intermitente de `xss_stored`, y se
+    demostro construyendo la condicion en vez de esperandola: al omitir
+    la limpieza previa a la fase B sale el fallo EXACTO —un solo
+    escenario, `xss_stored`, `parche_aplicado=True`, payload
+    `<script>alert('XSS-stored-1')</script>`, mitigacion 91,7 %—.
+    El mecanismo: el fix sanea la ENTRADA, asi que escapar lo que entra
+    no limpia las filas que ya estaban; el comentario que la fase A
+    guardo en crudo se sigue sirviendo con `|safe` y el vector acierta
+    con el parche puesto.
+
+    (Una medicion previa parecio descartarlo: instrumentando el primer
+    intento, cero borrados fallaron. Eso solo decia que esa corrida no
+    tropezo con la carrera, no que la carrera no existiera — el fallo
+    aparece ~1 de cada 18. Confundir "no se reprodujo" con "no es la
+    causa" es el mismo error que este archivo vigila en otros.)
 
     No se calla el fallo: si al cabo de `total` el archivo sigue ahi, se
     lanza. Una medicion sobre estado sucio no es una medicion, y darla
@@ -407,6 +416,16 @@ def _run_one(target: str, rep: int, analyze: bool,
 
         procutil.kill_process_tree(proc)
         proc = None
+        # Esperar a que el puerto se cierre ANTES de borrar la base.
+        # `kill_process_tree` vuelve cuando el padre murio; el arbol
+        # puede tardar un instante mas en soltar sus archivos, y ahi es
+        # donde el `unlink` fallaba. Medido: si la base de la fase A
+        # sobrevive, el comentario con el payload sigue guardado EN
+        # CRUDO y `xss_stored` acierta con el parche puesto —
+        # mitigacion 91,7 %, un solo escenario, `parche_aplicado=True`.
+        if not procutil.wait_port_closed(port):
+            say(f"  {target} rep {rep}: el puerto {port} sigue abierto "
+                f"tras matar la fase A")
 
         # ---------------- Fase B: parcheado (negativos) --------------
         say(f"  {target} rep {rep}: fase B (parcheado) en :{port}")

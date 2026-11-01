@@ -42,6 +42,35 @@ def wait_port(port: int, total: float = 25.0,
     return False
 
 
+def wait_port_closed(port: int, total: float = 10.0,
+                     host: str = "127.0.0.1") -> bool:
+    """Espera a que el puerto DEJE de aceptar conexiones.
+
+    `kill_process_tree` devuelve cuando el proceso padre ha terminado,
+    pero el puerto —y los archivos que ese arbol tenia abiertos— pueden
+    tardar un instante mas en liberarse. Quien mata un target y acto
+    seguido borra su base de datos esta compitiendo con esa ventana: en
+    Windows el `unlink` falla con `PermissionError` (WinError 32) y, si
+    alguien se lo traga, la base de la fase anterior sobrevive.
+
+    Medido: omitir la limpieza de la fase B reproduce exactamente el
+    fallo intermitente de `xss_stored` — el comentario con el payload
+    sigue guardado EN CRUDO de la fase vulnerable, asi que el vector
+    acierta aunque el parche este puesto. Mitigacion 91,7 % en vez de
+    100 %, un solo escenario, con `parche_aplicado=True`.
+
+    Que el puerto este cerrado no garantiza que todo handle se haya
+    soltado, asi que no sustituye al borrado con reintento: lo hace
+    innecesario en el caso normal.
+    """
+    t0 = time.time()
+    while time.time() - t0 < total:
+        if not port_open(port, host, timeout=0.2):
+            return True
+        time.sleep(0.1)
+    return not port_open(port, host, timeout=0.2)
+
+
 def free_port(preferred: int = 0) -> int:
     """Devuelve un puerto TCP libre, probando primero `preferred`.
 

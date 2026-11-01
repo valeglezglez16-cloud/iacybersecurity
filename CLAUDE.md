@@ -1124,6 +1124,45 @@ Fijada en `tests/test_catalog.py`:
   reaparecen los 24 fragmentos; sin la segunda, `lab/fixes/__init__.py`
   vuelve a quedar sin medir.
 
+Y la del fallo intermitente, que es la primera que se resuelve
+CONSTRUYENDO la condición en vez de esperando a que vuelva a pasar.
+Fijada en `tests/test_estado_entre_fases.py`:
+
+- **la base de la fase A sobrevivía a la fase B** — `xss_stored` salió
+  sin mitigar 1 de cada 3 repeticiones contra el CMS y la mitigación
+  bajó a 98,6 %. No reprodujo en ~18 repeticiones, ni corriendo la
+  secuencia exacta que lo produjo, así que mirarlo correr no servía.
+  Se demostró **omitiendo a propósito la limpieza previa a la fase B**:
+  sale el fallo idéntico —un solo escenario, `xss_stored`,
+  `parche_aplicado=True`, payload `<script>alert('XSS-stored-1')</script>`,
+  mitigación 91,7 %—.
+- **El mecanismo es que el fix sanea la ENTRADA.** Escapar lo que entra
+  no limpia las filas que ya estaban: el comentario que la fase A
+  guardó EN CRUDO se sigue sirviendo, la plantilla lo pinta con `|safe`
+  y el vector acierta aunque el parche esté puesto. **No es un parche
+  que falla: es una medición tomada sobre estado sucio**, y darla por
+  buena es peor que no tenerla.
+- **Por qué fallaba el borrado**: en Windows el árbol de procesos del
+  target tarda un instante en soltar el SQLite tras morir, y `unlink()`
+  lanza `PermissionError` (WinError 32) — envuelto en un
+  `except OSError: pass`. Verificado contra un handle retenido de
+  verdad: soltándolo a 1,5 s, borra a 1,61 s; sin soltarlo, lanza.
+- Tres defensas, cada una tapando el hueco de la anterior: esperar a
+  que el puerto cierre antes de limpiar (quita la carrera), borrar con
+  reintento (puerto cerrado no garantiza que todo handle se soltara) y
+  **lanzar** si al cabo no se pudo.
+- **Y una corrección mía que vale la lección**: una medición previa
+  pareció descartar esta causa —instrumentando el primer intento, cero
+  borrados fallaron—. Eso solo decía que ESA corrida no tropezó con la
+  carrera, no que la carrera no existiera: el fallo aparece ~1 de cada
+  18. **Confundir «no se reprodujo» con «no es la causa»** es el mismo
+  error que este documento vigila en los criterios del recon, aplicado
+  a un diagnóstico.
+- Las tres pruebas nuevas que miran código van por el **AST**, no por
+  el texto: las primeras versiones buscaban `pass` y `|safe` y casaban
+  con los comentarios que EXPLICAN el problema. Prosa, no código — por
+  tercera vez en la misma sesión.
+
 Y la hermana de la anterior, en el punto ciego que la anterior dejo
 abierto. Fijada tambien en `tests/test_requirements.py`:
 
