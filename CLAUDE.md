@@ -292,6 +292,45 @@
   reporta es `SameSite=None` SIN `Secure`: la norma exige
   acompanarlos y sin el la cookie se RECHAZA — esta puesta y no
   funciona. Trampa 9 del fixture.
+- `attacks/subrecursos.py` — integridad de los subrecursos de terceros.
+  El recon miraba CABECERAS y RUTAS; esto mira el CUERPO: que scripts y
+  hojas de estilo carga la pagina, de donde, y si se verifican. Es el
+  riesgo que ninguna cabecera detecta — que el codigo que corre en el
+  navegador del visitante lo sirva un tercero. Modulo PURO: usa el HTML
+  que el recon ya descargo, asi que no cuesta ni una peticion mas.
+  Portado de dos fuentes que DISCREPAN, y la discrepancia es la
+  leccion:
+  · **Mozilla HTTP Observatory** (`content.py::subresource_integrity`)
+    excluye los recursos del MISMO dominio registrable: son tuyos.
+  · **nuclei** (`http/misconfiguration/missing-sri.yaml`) marca
+    cualquier `src` que contenga `//`, sin mirar el origen — incluidos
+    los scripts propios con URL absoluta. Por eso su propio template se
+    clasifica `severity: info`, no como vulnerabilidad.
+  Se sigue a Mozilla. **Medido relajando la guarda al criterio de
+  nuclei: FP = 0 -> 3** contra el objetivo bien configurado. De nuclei
+  se toma lo que Mozilla no hace: validar el VALOR del atributo
+  (`^sha(256|384|512)-`) **y su LONGITUD**, porque un digest con el
+  prefijo correcto y la medida equivocada el navegador lo descarta
+  igual — `sha384-tiene` pasaba la primera version, y lo encontro una
+  prueba propia, no la lectura.
+  Tres hallazgos: `sri-ausente` (LOW), `sri-invalida` (MEDIUM, **la
+  cuarta vez que aparece el patron «esta puesto y no protege»**, tras
+  `max-age=0`, la CSP en modo informe y los prefijos de cookie) y
+  `subrecurso-http` (HIGH, contenido mixto activo; solo se puede
+  reportar sobre HTTPS, asi que vive en la fase TLS del arnes — igual
+  que HSTS y la cookie sin `Secure`).
+  Lo que NO se reporta, cada cosa con su motivo: recurso del mismo
+  dominio registrable, URL relativa, `data:` URI, respuesta que no es
+  HTML, `<link>` que no sea hoja de estilo, y `subrecurso-http` cuando
+  la pagina ya va por HTTP (ahi el hallazgo es `no-https`: «un hecho,
+  un hallazgo»).
+  **Un limite DECLARADO**: el dominio registrable se compara por las
+  dos ultimas etiquetas, asi que con sufijos publicos de varias
+  etiquetas (`co.uk`, `com.mx`) dos dominios de duenos distintos se
+  toman por el mismo y el hallazgo se PIERDE. Es un falso negativo
+  elegido a conciencia: la alternativa era una lista de sufijos a
+  medias, o una dependencia con dos caminos segun este instalada —
+  que es exactamente el fallo del `bleach`.
 - `attacks/domain.py` — criterios del recon a nivel DOMINIO, puros y
   sin red. El recon de rutas audita una URL; aquí se audita la zona:
   comodín DNS, subdominios, subdomain takeover, SPF/DMARC, CAA,
@@ -422,9 +461,10 @@
   (sirve .env, .git/HEAD, backup.sql reales → lo que falte es FN).
   Hacen falta los dos: un recon que no reporte nada tendría FP = 0 y
   sería inútil. CLI: `python -m lab.recon_validation`. Medido:
-  TP=35, FP=0, FN=0, TN=143 (10/10/2026, con los mapas de código
-  fuente, los prefijos de cookie y la fase `--solo-informe`; antes
-  TP=22, TN=129).
+  **TP=41, FP=0, FN=0, TN=143** (01/11/2026, con la integridad de
+  subrecursos; antes TP=35, y antes TP=22 TN=129). Al añadir tipos de
+  hallazgo sube el TP, así que **re-medir y actualizar aquí**, nunca
+  citar la vieja.
   **Cuatro fases, no dos**: limpio, expuesto, TLS y `--solo-informe`.
   La última va aparte por lo mismo que los escenarios de HSTS: en el
   modo expuesto la CSP que OBLIGA tiene que seguir estando —es la que

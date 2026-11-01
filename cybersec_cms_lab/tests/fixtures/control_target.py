@@ -164,6 +164,14 @@ _SECURITY_HEADERS = {
     "Content-Security-Policy-Report-Only": _CSP_RO_LIMPIA,
 }
 
+# Un digest sha384 con la LONGITUD correcta (64 caracteres base64).
+# No tiene que ser el hash real del archivo: el criterio comprueba que
+# el navegador sepa LEER el atributo, no que el recurso coincida.
+# Se genera, no se teclea: escrito a mano salio de 62 caracteres y el
+# modo limpio se reportaba a si mismo "sri-invalida" -- un falso
+# positivo de la TRAMPA, no del criterio. Lo encontro la medicion.
+_SRI_VALIDA = "sha384-0t5gZGFe0bWKzV2M1SEKF/jKUdEqJkoZY4OrffA7VbxymwZMH0URicvfigajitht"
+
 # La SPA. Menciona a proposito palabras que disparan criterios laxos:
 # configuracion, admin, API_KEY, y un CDN de Cloudflare.
 _SPA = """<!DOCTYPE html>
@@ -171,7 +179,19 @@ _SPA = """<!DOCTYPE html>
 <head>
   <meta charset="utf-8">
   <title>Tienda Segura</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/vue/3.4.0/vue.min.js"></script>
+  <!-- Trampa 14: un script de un CDN AJENO. En modo limpio lleva un
+       `integrity` valido, que es la configuracion CORRECTA: marcarlo
+       seria el falso positivo de nuclei, que senala cualquier `src`
+       con `//` sin mirar el origen. En modo expuesto se queda sin
+       atributo. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/vue/3.4.0/vue.min.js"{sri_cdn}></script>
+  <!-- Trampa 15: un recurso del MISMO dominio registrable escrito con
+       URL absoluta. Nunca debe reportarse: es del propio sitio. -->
+  <script src="{origen_propio}/marca.js"></script>
+  <!-- Trampa 16: `integrity` presente y MAL FORMADO. Solo en modo
+       expuesto. El navegador lo ignora, asi que esta puesto y no
+       protege -- el mismo patron que `max-age=0` y los prefijos de
+       cookie. -->{link_malo}
   <!-- Trampa 10: el bundle PROPIO. En modo limpio no declara mapa y
        `/static/app.js.map` cae en el catch-all, asi que devuelve esta
        misma pagina: un recon que pida el .map por el nombre y se crea
@@ -222,7 +242,29 @@ _METODOS_REALES = ("GET", "HEAD", "OPTIONS", "POST")
 
 def _spa_response(ruta: str, status: int = 200):
     """Toda ruta desconocida devuelve la SPA, con 200."""
-    html = _SPA.format(ruta=ruta[:80])
+    # Integridad de subrecursos: limpio = configuracion CORRECTA
+    # (SRI valido en el de terceros), expuesto = las tres trampas.
+    if EXPOSED:
+        sri_cdn = ""
+        link_malo = (
+            '\n  <link rel="stylesheet" '
+            'href="https://fuentes.ajeno-cdn.net/t.css" '
+            'integrity="md5-noesundigest">'
+            # Trampa 17: subrecurso por HTTP. Solo se reporta cuando la
+            # PAGINA va por HTTPS, asi que este criterio vive fuera de
+            # toda medicion salvo en la fase TLS del arnes -- lo mismo
+            # que le pasaba a HSTS y a la cookie sin Secure. Sobre HTTP
+            # no debe reportarse: ahi el hallazgo es `no-https`, y
+            # contarlo dos veces es el error que `https_findings` ya
+            # documenta.
+            '\n  <script src="http://analitica.ajeno-cdn.net/a.js">'
+            '</script>')
+    else:
+        sri_cdn = f' integrity="{_SRI_VALIDA}" crossorigin="anonymous"'
+        link_malo = ""
+    html = _SPA.format(ruta=ruta[:80], sri_cdn=sri_cdn,
+                       link_malo=link_malo,
+                       origen_propio=request.host_url.rstrip("/"))
     resp = make_response(html, status)
     resp.headers["Content-Type"] = "text/html; charset=utf-8"
     for k, v in _SECURITY_HEADERS.items():

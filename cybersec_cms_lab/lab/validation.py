@@ -300,8 +300,33 @@ def _borrar_con_reintento(f: Path, total: float = 5.0) -> None:
     if f.exists():
         raise EstadoSucio(
             f"no se pudo borrar {f.name} tras {total:.0f}s "
-            f"({type(ultimo).__name__}: {ultimo}). El target quedaria con "
-            f"datos de la fase anterior y la medicion no valdria.")
+            f"({type(ultimo).__name__}: {ultimo}). {_quien_lo_retiene()}"
+            f"El target quedaria con datos de la fase anterior y la "
+            f"medicion no valdria.")
+
+
+def _quien_lo_retiene() -> str:
+    """Pista accionable sobre QUIEN tiene el archivo abierto.
+
+    El caso real medido: alguien arranca `start.py` mientras el arnes
+    corre. El CMS de desarrollo abre la misma `cms.db`, el borrado
+    falla con WinError 32 y la medicion se aborta — correctamente, pero
+    el traceback no decia que bastaba con parar el laboratorio.
+
+    `_run_one` YA comprueba el puerto por defecto en cada repeticion,
+    y aun asi se cuela: el target abre su SQLite en `init_db()` ANTES
+    de bindear el puerto, asi que hay una ventana en la que el archivo
+    esta retenido y el puerto todavia libre. Por eso el aviso va aqui,
+    donde se nota el efecto, y no solo en el chequeo previo.
+    """
+    ocupados = [str(c["default_port"]) for c in TARGETS.values()
+                if procutil.port_open(c["default_port"])]
+    if ocupados:
+        return (f"Los puertos de desarrollo {', '.join(ocupados)} estan "
+                f"ocupados: parece que el laboratorio esta corriendo "
+                f"(`start.py`). Paralo y repite la medicion. ")
+    return ("Puede quedar un proceso del target sin morir, o un cliente "
+            "de sincronizacion leyendo el archivo. ")
 
 
 def _clean_state(cfg: Dict[str, Any]) -> None:

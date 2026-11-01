@@ -574,6 +574,47 @@ def verify_sourcemap_incrustado(fetch_path: Callable[[str], object],
     return verify.corroborate(probe, _VIVO, control="control", reps=reps)
 
 
+def verify_subrecurso(fetch_root: Callable[[], object], kind: str,
+                      recurso: str, url_base: str,
+                      reps: int = 3) -> verify.Verdict:
+    """Corrobora un hallazgo de integridad de subrecursos.
+
+    No hay segunda peticion que inventar: la afirmacion es sobre lo que
+    la pagina DECLARA, asi que se vuelve a pedir la pagina y se vuelve
+    a aplicar el criterio. Eso da la reproducibilidad.
+
+    El control es el CRITERIO contra un cuerpo que NO debe dispararlo
+    -- una pagina cuyos unicos recursos son del propio origen y con SRI
+    valido -- y se exige que calle. Si disparara, el criterio estaria
+    marcando cualquier cosa y el hallazgo no diria nada de esta pagina.
+    Es la forma de `verify_sourcemap_incrustado`.
+    """
+    from attacks import subrecursos
+
+    _LIMPIO = (
+        '<script src="/propio.js"></script>'
+        '<link rel="stylesheet" href="/estilo.css">')
+
+    def probe(p):
+        if p != _VIVO:
+            halla = subrecursos.sri_findings(
+                _LIMPIO, url_base, "text/html")
+            return any(h["kind"] == kind for h in halla)
+        r = fetch_root()
+        if r is None:
+            return None
+        ct = ""
+        try:
+            ct = (r.headers or {}).get("Content-Type", "")
+        except Exception:                        # noqa: BLE001
+            ct = ""
+        halla = subrecursos.sri_findings(_body_of(r), url_base, ct)
+        return any(h["kind"] == kind and recurso in h.get("evidence", "")
+                   for h in halla)
+
+    return verify.corroborate(probe, _VIVO, control="control", reps=reps)
+
+
 # ---------------------------------------------------------------
 # Fugas de informacion
 # ---------------------------------------------------------------
@@ -804,6 +845,11 @@ def verify_checks(checks: Sequence[Dict], probes: ReconProbes,
             v = verify_cookie_prefix(probes.fetch_root,
                                      str(datos.get("cookie", "")),
                                      kind, reps)
+        elif kind in ("sri-ausente", "sri-invalida",
+                      "subrecurso-http") and probes.fetch_root:
+            v = verify_subrecurso(probes.fetch_root, kind,
+                                  str(datos.get("recurso", "")),
+                                  str(datos.get("url_base", "")), reps)
         elif kind == "sourcemap-expuesto" and probes.fetch_path:
             v = verify_sourcemap(probes.fetch_path,
                                  str(datos.get("path", "")), reps)

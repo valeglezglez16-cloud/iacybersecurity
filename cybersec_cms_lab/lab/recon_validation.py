@@ -79,6 +79,13 @@ AFIRMACIONES_EXPUESTO = frozenset({
     # Y el segundo bundle lo lleva incrustado en un data: URI: la
     # exposicion ya ocurrio, no hay nada que pedir.
     "sourcemap-incrustado",
+    # Trampas 14-16: integridad de subrecursos. Criterio de Mozilla
+    # HTTP Observatory -- los recursos del mismo dominio registrable
+    # NO se reportan--, no el de nuclei, que marca cualquier `src` con
+    # `//`. En modo limpio el script del CDN lleva `integrity` valido,
+    # que es la configuracion correcta: si apareciera ahi seria FP.
+    "sri-ausente",
+    "sri-invalida",
 })
 
 # Escenario propio para la CSP en modo informe. Va aparte porque en el
@@ -142,6 +149,11 @@ AFIRMACIONES_TLS_EXPUESTO = frozenset({
     "cookie:__Host-sesion",
     "cookie-prefijo-invalido", "cookie-prefijo-aparente",
     "sourcemap-expuesto", "sourcemap-incrustado",
+    "sri-ausente", "sri-invalida",
+    # Trampa 17: solo se puede reportar sobre HTTPS, asi que fuera de
+    # esta fase el criterio vivia sin medir -- igual que HSTS y la
+    # cookie sin Secure.
+    "subrecurso-http",
 })
 
 

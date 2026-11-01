@@ -30,7 +30,7 @@ from urllib.parse import urlparse
 
 import requests
 
-from attacks import discovery, domain_recon, recon_verify, verify
+from attacks import discovery, domain_recon, recon_verify, subrecursos, verify
 from attacks import headers as headers_mod
 from attacks import triage as triage_mod
 from attacks.cve_map import match_cves
@@ -822,6 +822,33 @@ def run_recon(base_url: str, timeout: float = 5.0,
                            + "Dejar de publicar los .map en produccion, "
                              "o restringirlos a quien se autentique.",
                     evidence=f"{mapa}: {motivo}", path=mapa))
+
+    # ---- 7c. Integridad de los subrecursos de terceros ----
+    # El recon miraba cabeceras y rutas; esto mira QUE CARGA la pagina.
+    # Es el riesgo que ninguna cabecera detecta: que el codigo que se
+    # ejecuta en el navegador del visitante lo sirva un tercero.
+    #
+    # Se sigue el criterio de Mozilla HTTP Observatory —los recursos
+    # del MISMO dominio registrable no necesitan SRI, son tuyos— y NO
+    # el de nuclei, que marca cualquier `src` con `//` y por eso se
+    # clasifica a si mismo `severity: info`. Marcar los scripts propios
+    # de un sitio bien configurado es el falso positivo que este
+    # proyecto lleva cinco lecciones evitando.
+    #
+    # No cuesta ni una peticion: usa el cuerpo que ya se descargo.
+    for hallazgo in subrecursos.sri_findings(
+            body, base, H.get("content-type", "")):
+        titulo = {
+            "sri-ausente": "Subrecurso de tercero sin SRI",
+            "sri-invalida": "Atributo integrity que el navegador ignora",
+            "subrecurso-http": "Contenido mixto activo",
+        }[hallazgo["kind"]]
+        checks.append(_check(
+            hallazgo["kind"], titulo, hallazgo["severity"],
+            detail=hallazgo["detail"], evidence=hallazgo["evidence"],
+            # El probe lleva lo que la corroboracion necesita para
+            # volver a aplicar el criterio sobre la misma pagina.
+            recurso=hallazgo["evidence"], url_base=base))
 
     # ---- 8. Fuga de informacion en errores ----
     _say("forzando errores (leak de stack traces)...")
