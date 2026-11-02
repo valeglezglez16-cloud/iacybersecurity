@@ -111,6 +111,18 @@
 
   /* Esquinas amplias y consistentes. Una sola familia de radios
      hace que toda la interfaz parezca cortada por la misma mano. */
+  /* Escala de espaciado. Es lo UNICO que no tenia tokens: color,
+     radio, elevacion y movimiento si, el espacio no, asi que cada
+     regla elegia su numero y el conjunto salia apretado. Multiplos de
+     4px, como el resto del sistema. */
+  --sp-1:  4px;
+  --sp-2:  8px;
+  --sp-3:  12px;
+  --sp-4:  16px;
+  --sp-5:  24px;
+  --sp-6:  32px;
+  --sp-7:  48px;
+
   --radius:      16px;
   --radius-sm:   10px;
   --radius-lg:   22px;
@@ -171,7 +183,10 @@
   padding-top: 3.1rem !important;
   padding-bottom: 4.5rem !important;
 }
-[data-testid="stVerticalBlock"] { gap: 0.9rem; }
+/* 0.9rem (14px) encimaba las tarjetas: es el hueco entre CADA
+   elemento y un informe apila decenas. 24px da aire sin estirar la
+   pagina. */
+[data-testid="stVerticalBlock"] { gap: var(--sp-5); }
 
 /* Preservar la fuente de los iconos Material que Streamlit usa
    en expanders, selectboxes y dropdowns. Sin esto se ven como
@@ -248,7 +263,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 .divider {
   height: 1px; width: 100%; border: 0;
   background: var(--border-soft);
-  margin: 30px 0 34px 0;
+  margin: var(--sp-6) 0 var(--sp-6) 0;
 }
 
 /* ==============================================================
@@ -559,7 +574,8 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-of-type {
   background: var(--glass); border: 1px solid var(--glass-border);
   -webkit-backdrop-filter: var(--glass-blur-sm);
   backdrop-filter: var(--glass-blur-sm);
-  border-radius: var(--radius); padding: 20px 22px; margin: 12px 0;
+  border-radius: var(--radius);
+  padding: var(--sp-5) var(--sp-5); margin: var(--sp-2) 0;
   box-shadow: var(--glass-edge);
   transition: background-color var(--dur-fast) var(--ease),
               border-color var(--dur-fast) var(--ease),
@@ -571,7 +587,7 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-of-type {
   box-shadow: var(--glass-edge), var(--sh-2); transform: translateY(-1px);
 }
 .card .label {
-  color: var(--txt-dim); font-size: 0.66rem;
+  color: var(--txt-dim); font-size: 0.72rem;
   letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500;
 }
 .card .value {

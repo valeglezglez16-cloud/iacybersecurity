@@ -8,6 +8,8 @@ from dataclasses import asdict, is_dataclass
 from datetime import datetime
 from typing import Any, Iterable, List
 
+from lab.config import PRODUCTO
+
 
 def _to_dict(obj: Any) -> dict:
     if is_dataclass(obj):
@@ -100,7 +102,7 @@ def export_markdown(results: Iterable[Any], analyses: Iterable[Any] | None = Non
     successful = [r for r in results if getattr(r, "success", False)]
 
     lines: List[str] = []
-    lines.append("# CyberSec CMS Lab - Security Report")
+    lines.append(f"# {PRODUCTO} - Security Report")
     lines.append("")
     lines.append(f"_Generado:_ {datetime.now().isoformat()}  ")
     if summary:
@@ -160,7 +162,7 @@ def export_markdown(results: Iterable[Any], analyses: Iterable[Any] | None = Non
                 lines.append("")
 
     lines.append("---")
-    lines.append("_CyberSec CMS Lab - uso exclusivamente educativo._")
+    lines.append(f"_{PRODUCTO} - entorno controlado._")
     return "\n".join(lines)
 
 
@@ -212,7 +214,7 @@ def export_pdf(results: Iterable[Any], analyses: Iterable[Any] | None = None,
 
     buf = io.BytesIO()
     doc = SimpleDocTemplate(
-        buf, pagesize=A4, title="CyberSec CMS Lab - Security Report",
+        buf, pagesize=A4, title=f"{PRODUCTO} - Security Report",
         leftMargin=18 * mm, rightMargin=18 * mm,
         topMargin=16 * mm, bottomMargin=16 * mm)
     ss = getSampleStyleSheet()
@@ -229,7 +231,7 @@ def export_pdf(results: Iterable[Any], analyses: Iterable[Any] | None = None,
                           fontSize=8)
 
     el: List[Any] = []
-    el.append(Paragraph("CyberSec CMS Lab", h1))
+    el.append(Paragraph(PRODUCTO, h1))
     el.append(Paragraph("Security Report", ss["Heading3"]))
     el.append(Paragraph(f"Generado: {datetime.now().isoformat(timespec='seconds')}",
                         dim))

@@ -170,9 +170,17 @@ def test_el_formulario_avisa_de_no_usar_una_contrasena_real():
     """
     texto = (_plantillas() / "register.html").read_text(
         encoding="utf-8").lower()
-    assert "no escribas una contrasena que uses de verdad" in texto, (
-        "se quito el aviso del formulario de registro")
-    assert "texto plano" in texto
+
+    # Se exige la SUSTANCIA, no la frase exacta: una prueba atada a la
+    # redaccion obliga a tocarla cada vez que se mejora el texto, y asi
+    # es como una guarda acaba relajandose.
+    assert "contrasena real" in texto or "contrasena que uses" in texto, (
+        "el formulario ya no desaconseja usar una contrasena real")
+    assert "texto plano" in texto, (
+        "ya no se dice que la contrasena se guarda sin cifrar")
+    assert "demo1234" in texto, (
+        "se quito el ejemplo de contrasena desechable, que es lo que "
+        "hace facil seguir el consejo")
 
 
 # ------------------------------------------------------------------- e2e

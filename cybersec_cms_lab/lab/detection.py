@@ -33,6 +33,7 @@ from urllib.parse import unquote_plus
 
 from lab import attack_map
 from lab.catalog import VULNERABILITIES
+from lab.config import PRODUCTO
 
 # De donde sale la senal.
 LOG_ACCESO = "access-log"      # linea de peticion del servidor web
@@ -460,7 +461,7 @@ def to_sigma(r: DetectionRule) -> str:
         if tec:
             lineas.append(f"    - {tec.url}")
     lineas += [
-        "author: CyberSec CMS Lab",
+        f"author: {PRODUCTO}",
         "tags:",
     ]
     lineas += [f"    - {t}" for t in r.tags]

@@ -82,7 +82,8 @@ def test_generate_report_html_structure():
         for k in ("sql", "xss_stored", "redirect")]
     html = a.generate_report(analyses)
     assert "<!DOCTYPE html>" in html
-    assert "CyberSec CMS Lab" in html
+    from lab.config import PRODUCTO
+    assert PRODUCTO in html, "el informe HTML salio sin marca"
     assert "SQL Injection" in html
     assert "XSS Almacenado" in html
     assert "Open Redirect" in html

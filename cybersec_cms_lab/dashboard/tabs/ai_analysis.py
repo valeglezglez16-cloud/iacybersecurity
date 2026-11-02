@@ -53,7 +53,7 @@ def render(ss):
     else:
         st.warning(
             f"Sin API: los dossiers saldran del catalogo local del "
-            f"laboratorio ({salud['mensaje']}). El analisis sigue "
+            f"catalogo local ({salud['mensaje']}). El analisis sigue "
             f"funcionando, pero el texto no lo escribe el modelo.")
 
     if not ss.attack_results:

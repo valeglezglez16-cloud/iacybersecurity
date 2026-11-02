@@ -42,7 +42,7 @@ from lab import persistence as P  # noqa: E402
 LABCFG.load_env()
 
 st.set_page_config(
-    page_title="CyberSec CMS Lab",
+    page_title="Kirby IA Cibersecurity",
     page_icon=":shield:",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -74,11 +74,11 @@ st.markdown("""
               border:1px solid var(--border-hi);
               display:flex;align-items:center;justify-content:center;
               font-family:"Inter",sans-serif;font-weight:700;color:var(--txt);'>
-    CS
+    K
   </div>
   <div>
-    <h1 class='app-title'>CyberSec  ·  CMS Lab</h1>
-    <div class='app-sub'>Vulnerable CMS  ·  Attack engine  ·  Patcher</div>
+    <h1 class='app-title'>Kirby IA Cibersecurity</h1>
+    <div class='app-sub'>Deteccion  ·  Analisis  ·  Remediacion asistida</div>
   </div>
 </div>
 """, unsafe_allow_html=True)
@@ -94,7 +94,7 @@ with st.sidebar:
       </div>
       <div style='color:var(--txt-dim);font-size:.72rem;
                   letter-spacing:.06em;margin-top:2px;'>
-        Workspace del operador
+        Consola del operador
       </div>
     </div>
     """, unsafe_allow_html=True)
@@ -160,7 +160,7 @@ with st.sidebar:
             f"<div style='font-size:.72rem;color:var(--warning,#c2a26a);"
             f"margin:6px 0;'>&#9888; {' / '.join(flags)}</div>",
             unsafe_allow_html=True)
-    if st.button("Reset lab (volver a vulnerable)",
+    if st.button("Restaurar objetivo (volver a vulnerable)",
                  use_container_width=True,
                  help="Restaura el codigo vulnerable y limpia datos para "
                       "poder atacar de nuevo."):
@@ -173,7 +173,7 @@ with st.sidebar:
         from dashboard import cache as _C
         _C.invalidate()
         if rep.get("ok"):
-            st.success("Lab reseteado. Codigo vulnerable restaurado y "
+            st.success("Objetivo restaurado. Codigo vulnerable repuesto y "
                        "datos limpios. Ya puedes atacar de nuevo.")
         else:
             st.warning(f"Reset parcial: {rep}")
@@ -190,7 +190,7 @@ with st.sidebar:
     api_key_input = st.text_input(
         "Groq API key", value=ss.api_key, type="password",
         help="Se carga sola desde .env. Sin clave, el analisis sale del "
-             "catalogo local del laboratorio.")
+             "catalogo local de remediaciones.")
     if api_key_input != ss.api_key:
         ss.api_key = api_key_input
         LABCFG.set_groq_key(api_key_input)
@@ -212,7 +212,7 @@ with st.sidebar:
     # decide quien lo escribe. `.env` esta en .gitignore.
     if kb.button("Guardar en .env", use_container_width=True,
                  disabled=not ss.api_key,
-                 help="Persiste la clave para que el lab se conecte solo "
+                 help="Persiste la clave para que la plataforma se conecte sola "
                       "en el proximo arranque."):
         try:
             destino = LABCFG.save_groq_key(ss.api_key)
@@ -313,6 +313,6 @@ for group_tab, (_, members) in zip(
 # ---- footer ----
 st.markdown("""
 <div class='footer-band'>
-  <b>CyberSec  ·  CMS Lab</b> &nbsp; uso exclusivamente educativo
+  <b>Kirby IA Cibersecurity</b> &nbsp; entorno controlado  ·  127.0.0.1
 </div>
 """, unsafe_allow_html=True)

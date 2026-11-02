@@ -75,7 +75,7 @@ def render(ss):
                                    value=True)
         gen_report = st.checkbox("Generar reporte HTML descargable",
                                  value=True)
-        save_run_db = st.checkbox("Persistir corrida en DB del lab",
+        save_run_db = st.checkbox("Guardar la corrida en el historial",
                                   value=True)
     with col_run:
         st.markdown("&nbsp;", unsafe_allow_html=True)

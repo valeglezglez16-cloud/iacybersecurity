@@ -76,7 +76,7 @@ def banner():
         " | |___| |_| | |_) |  __/ |  ____) |  __/ (__ ",
         "  \\_____\\__, |_.__/ \\___|_| |_____/ \\___|\\___|",
         "        __/ |                                 ",
-        "       |___/         CMS Lab  /  v2.0         ",
+        "       |___/          valeriano               ",
     )
     for line in art:
         print(f"  {ACC}{line}{E}")
@@ -244,10 +244,22 @@ def start_kirby():
 
 def start_dashboard(open_browser=True):
     print(f"  {DIM}>{E} {TXT}Dashboard{E} {DIM}iniciando...{E}")
+    # `headless=false` hace que Streamlit abra el navegador POR SU
+    # CUENTA, y abajo hay un hilo que tambien lo abre: salian DOS
+    # pestanas del tablero en cada arranque. Se deja siempre en
+    # headless y lo abre el hilo, que es mejor: espera a que el puerto
+    # responda en vez de abrir contra un servidor que aun no esta.
+    #
+    # Y la direccion pasa a 127.0.0.1. La regla dura del proyecto -- no
+    # salir de localhost -- se aplico a los dos targets y el TABLERO se
+    # quedo en 0.0.0.0, que es toda interfaz. Ahi viven el motor de
+    # ataque, el boton de parchear y el campo de la clave de la API:
+    # expuesto en una red compartida es peor que los propios targets.
+    # Es la misma leccion del bind, en el tercer sitio.
     cmd = [sys.executable, "-m", "streamlit", "run", str(DASHBOARD_PATH),
-           f"--server.port={DASH_PORT}", "--server.address=0.0.0.0",
+           f"--server.port={DASH_PORT}", "--server.address=127.0.0.1",
            "--browser.gatherUsageStats=false",
-           "--server.headless=" + ("false" if open_browser else "true")]
+           "--server.headless=true"]
     if open_browser:
         def _opn():
             if wait_port("localhost", DASH_PORT, "Dashboard", 60):

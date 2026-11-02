@@ -81,6 +81,14 @@ def _parse(texto: str) -> Dict[str, str]:
     return out
 
 
+# Nombre del producto, en UN solo sitio. Estaba repetido en diez
+# archivos -- informes, reglas Sigma, cabeceras de PDF, plantillas-- y
+# tres pruebas lo afirmaban literal, asi que renombrarlo obligaba a
+# cazarlo a mano y cualquier olvido quedaba como marca vieja en un
+# informe. Es la misma regla que el criterio en un solo sitio.
+PRODUCTO = "Kirby IA Cibersecurity"
+
+
 def load_env(force: bool = False) -> Dict[str, object]:
     """Carga el `.env` al entorno del proceso. Idempotente.
 

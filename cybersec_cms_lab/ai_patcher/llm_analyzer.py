@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 
 from lab import config
 from lab.catalog import CATALOG, DEFAULT_CVSS, Vulnerability, cvss_for
+from lab.config import PRODUCTO
 
 log = logging.getLogger("cybersec.analyzer")
 
@@ -1196,7 +1197,7 @@ Responde SOLO con el JSON, sin texto adicional."""
 <body>
   <div class="wrap">
     <header>
-      <div class="brand">CyberSec CMS Lab</div>
+      <div class="brand">{PRODUCTO}</div>
       <h1>Reporte de analisis de seguridad</h1>
       <div class="ts">Generado: {ts} &middot; {len(analyses)} hallazgos</div>
     </header>
@@ -1241,7 +1242,7 @@ Responde SOLO con el JSON, sin texto adicional."""
     </section>
 
     <footer>
-      <div>CyberSec CMS Lab &middot; uso exclusivamente educativo</div>
+      <div>{PRODUCTO} &middot; entorno controlado</div>
     </footer>
   </div>
 </body>

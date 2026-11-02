@@ -146,7 +146,7 @@ def render(ss):
                 st.code(res["response_snippet"], language="text")
         else:
             st.info("El ataque no tuvo exito (target ya parcheado o no "
-                    "alcanzable). Resetea el lab para volver a vulnerable.")
+                    "alcanzable). Restaura el objetivo para volver a vulnerable.")
 
     # ========================== PASO 3: ENTENDER =====================
     st.markdown("##### 3 · Entender")
@@ -202,7 +202,7 @@ def render(ss):
             reason = analyzer.last_patch_report.get("reason", "")
             st.error(f"No se pudo aplicar: {reason or 'motivo desconocido'}. "
                      "Si el bloque vulnerable ya fue modificado, resetea "
-                     "el lab.")
+                     "el objetivo.")
 
     # ========================== PASO 5: VERIFICAR ====================
     st.markdown("##### 5 · Verificar")
@@ -228,6 +228,6 @@ def render(ss):
                        "atacar -> parchear -> verificar.")
         elif ver["still_vulnerable"]:
             st.error("Sigue abierta: el ataque aun funciona. Revisa el "
-                     "parche o resetea el lab.")
+                     "parche o restaura el objetivo.")
         else:
             st.warning("No se pudo verificar (vector no disponible).")

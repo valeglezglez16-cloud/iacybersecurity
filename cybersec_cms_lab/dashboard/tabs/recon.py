@@ -84,7 +84,7 @@ def render(ss):
             "Analisis de dominio (DNS, correo, subdominios, TLS)",
             value=es_dominio, disabled=not es_dominio,
             help="Solo aplica a dominios: una IP o el objetivo local del "
-                 "laboratorio no tienen zona DNS que auditar.")
+                 "entorno local no tienen zona DNS que auditar.")
     with c2:
         do_recon = st.button("Ejecutar recon", use_container_width=True,
                              type="primary")
@@ -120,7 +120,7 @@ def render(ss):
         # que si acepta hosts autorizados, no habilita la bateria.
         if not target_policy.is_local(target):
             st.error("La bateria de los 12 vectores solo corre contra el "
-                     "objetivo local del laboratorio. Para un host "
+                     "objetivo local autorizado. Para un host "
                      "externo autorizado usa el fuzzer de la pestana "
                      "Avanzado.")
         else:

@@ -71,7 +71,11 @@ def test_markdown_export():
                                   "successful": 1,
                                   "total_attacks": 2,
                                   "total_duration_ms": 84})
-    assert "# CyberSec CMS Lab" in md
+    # Contra la constante, no contra el literal: el nombre vive en
+    # `lab.config.PRODUCTO` y antes estaba repetido en diez archivos,
+    # asi que renombrarlo dejaba marca vieja en algun informe.
+    from lab.config import PRODUCTO
+    assert f"# {PRODUCTO}" in md
     assert "Posture score" in md
     assert "**CRITICAL**" in md
     assert "## Hallazgos" in md
