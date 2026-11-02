@@ -14,6 +14,63 @@ from lab import snapshots
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 
+def _salud_endpoints(url: str) -> dict:
+    """{endpoint: ok}. Vacio si el objetivo no responde."""
+    from attacks.cms_attacker import CMSAttacker
+
+    try:
+        h = CMSAttacker(url, fast=True).health_check()
+    except Exception:                                # noqa: BLE001
+        return {}
+    return {k: bool(v.get("ok"))
+            for k, v in (h.get("endpoints") or {}).items()}
+
+
+def _regresiones(antes: dict, despues: dict) -> list:
+    """Endpoints que FUNCIONABAN y ahora no."""
+    return sorted(e for e, ok in antes.items()
+                  if ok and not despues.get(e, False))
+
+
+def _aplicar_catalogo_y_verificar(ss, analyzer, file_path, sel_a,
+                                  attack_key, target_file) -> bool:
+    """Ultimo recurso: el fix del catalogo cuando el del modelo no cerro.
+
+    Devuelve True solo si el re-ataque confirma el cierre. No relaja
+    ninguna guarda -- el fix del catalogo pasa por las mismas
+    validaciones de `apply_patch` -- y persiste el veredicto, porque
+    RF-07 exige que el cierre quede registrado y no solo mostrado.
+    """
+    from lab.catalog import patch_for, target_kind_from_file
+
+    try:
+        patron, fix = patch_for(attack_key,
+                                target_kind_from_file(str(file_path)))
+    except Exception:                                # noqa: BLE001
+        return False
+    if not patron or not fix:
+        return False
+    if not analyzer.apply_patch(str(file_path), patron, fix,
+                                project_root=str(PROJECT_ROOT)):
+        return False
+
+    try:
+        requests.post(f"{ss.cms_url}/lab/reset", timeout=10)
+    except requests.RequestException:
+        pass
+    out2 = analyzer.verify_patch_closes(attack_key, ss.cms_url,
+                                        target_file=target_file)
+    P.save_patch(sel_a.vulnerability_name, str(file_path), True,
+                 before=patron, after=fix, attack_key=attack_key,
+                 owasp=sel_a.owasp_category, cvss=sel_a.cvss_score,
+                 source="fallback",
+                 backup_path=analyzer.last_backup_path)
+    if out2.get("closed"):
+        P.update_patch_verification(ss.get("last_patch_id", 0), True)
+    C.invalidate()
+    return bool(out2.get("closed"))
+
+
 def render(ss):
     st.markdown(tab_header(
         "Remediacion", "Aplicar parches",
@@ -52,6 +109,12 @@ def render(ss):
     with col_apply:
         if st.button("Aplicar parche", type="primary",
                      use_container_width=True):
+            # Salud ANTES de tocar nada: un parche puede cerrar su
+            # vector y romper un endpoint, y eso no lo ve ninguna
+            # guarda de `apply_patch` -- son de sintaxis. Medido: con
+            # los fixes del catalogo los 5 endpoints aguantan las 12
+            # aplicaciones; con los del modelo, a veces cae uno.
+            salud_antes = _salud_endpoints(ss.cms_url)
             with st.spinner("Aplicando..."):
                 analyzer = LLMSecurityAnalyzer(ss.api_key)
                 file_path = snapshots.resolve_target_path(cms_path.strip())
@@ -135,11 +198,62 @@ def render(ss):
                                                 out["closed"])
                     C.invalidate()
                 if out["closed"]:
-                    st.success("Verificado: la vulnerabilidad quedo "
-                               "cerrada (el ataque ya no funciona).")
+                    rotos = _regresiones(salud_antes,
+                                         _salud_endpoints(ss.cms_url))
+                    if rotos and fuente != "fallback":
+                        with st.spinner(f"Cerro el vector pero rompio "
+                                        f"{rotos}; aplicando la "
+                                        f"remediacion del catalogo..."):
+                            rescatado = _aplicar_catalogo_y_verificar(
+                                ss, analyzer, file_path, sel_a,
+                                attack_key, target_file)
+                        rotos2 = _regresiones(
+                            salud_antes, _salud_endpoints(ss.cms_url))
+                        if rescatado and not rotos2:
+                            st.success("Cerrada con la remediacion del "
+                                       "catalogo, sin perder "
+                                       "funcionalidad.")
+                            st.caption("El fix del modelo cerro el "
+                                       "vector pero dejo sin servicio "
+                                       f"{rotos}. Mitigar rompiendo la "
+                                       "aplicacion no es mitigar.")
+                        else:
+                            st.warning("Cerrada, pero sigue degradada: "
+                                       f"{rotos2 or rotos}.")
+                    elif rotos:
+                        st.warning("Verificado: la vulnerabilidad quedo "
+                                   f"cerrada, pero dejo sin servicio "
+                                   f"{rotos}.")
+                    else:
+                        st.success("Verificado: la vulnerabilidad quedo "
+                                   "cerrada (el ataque ya no funciona).")
                 elif out["still_vulnerable"]:
-                    st.error("Verificado: la vulnerabilidad SIGUE abierta. "
-                             "Revisa que el fix encaje en el target.")
+                    # Las guardas dicen si el parche es SEGURO, no si es
+                    # EFICAZ: un fix del modelo puede aplicarse limpio y
+                    # no cerrar el vector. Eso solo lo sabe el
+                    # re-ataque, y es justo lo que acaba de pasar.
+                    # Se prueba la remediacion del catalogo, que es la
+                    # que sostiene el 100 % del Capitulo IV, y se
+                    # vuelve a verificar UNA vez.
+                    rescatado = False
+                    if fuente != "fallback":
+                        with st.spinner("El fix del modelo no cerro el "
+                                        "vector; aplicando la "
+                                        "remediacion del catalogo..."):
+                            rescatado = _aplicar_catalogo_y_verificar(
+                                ss, analyzer, file_path, sel_a,
+                                attack_key, target_file)
+                    if rescatado:
+                        st.success("Cerrada con la remediacion del "
+                                   "catalogo.")
+                        st.caption("El fix del modelo se aplico sin "
+                                   "romper nada pero no cerro el "
+                                   "vector; el re-ataque lo detecto y "
+                                   "entro el catalogo verificado.")
+                    else:
+                        st.error("Verificado: la vulnerabilidad SIGUE "
+                                 "abierta. Revisa que el fix encaje en "
+                                 "el target.")
                 else:
                     st.warning("No se pudo verificar (vector no "
                                "disponible).")

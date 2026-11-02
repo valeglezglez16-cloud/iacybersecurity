@@ -1230,6 +1230,17 @@ presentar:
   porque «la IA lo arreglo» y «la IA lo intento y entro el catalogo»
   no son lo mismo. Medido: **fallidos 3 -> 0, endpoints 4/5 -> 5/5,
   siguen explotables 4 -> 2, postura 60,2 -> 86,7**.
+- **mitigar rompiendo la aplicacion no es mitigar** — un parche puede
+  cerrar su vector y dejar un endpoint sin servicio, y NINGUNA guarda
+  de `apply_patch` lo ve: todas son de sintaxis. Medido: con los fixes
+  del CATALOGO los cinco endpoints aguantan las doce aplicaciones; con
+  los del MODELO a veces cae uno, y varia entre corridas porque el
+  modelo no es determinista. El informe decia «vulnerabilidad cerrada»
+  y el sitio quedaba a 4 de 5. Ahora se fotografia la salud ANTES de
+  parchear y se compara despues; si hubo regresion y el fix era del
+  modelo, entra el del catalogo. La guarda que evita el falso
+  positivo: un endpoint que YA estaba roto no cuenta como regresion.
+  Fijado en `tests/test_regresion_funcional.py`.
 - **verificar sin limpiar el estado da un falso «sigue abierta»** — es
   el mecanismo de `test_estado_entre_fases` visto desde el tablero: el
   fix de XSS almacenado sanea la ENTRADA, asi que el comentario que
