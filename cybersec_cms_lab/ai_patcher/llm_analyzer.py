@@ -1076,12 +1076,31 @@ Responde SOLO con el JSON, sin texto adicional."""
     def verify_patch_closes(self, key: str, base_url: str,
                             target_file: str = "cms/app.py",
                             wait_reload: float = 1.5,
-                            timeout: float = 4.0) -> Dict[str, Any]:
+                            timeout: float = 4.0,
+                            limpiar_estado: bool = True) -> Dict[str, Any]:
         """Cierra el lazo: tras aplicar un fix, re-lanza ESE ataque y
         confirma que ya no funciona.
 
         Requiere el target corriendo: Flask en debug recarga el archivo
         parcheado solo. `wait_reload` da margen a esa recarga.
+
+        `limpiar_estado` pide al objetivo que borre sus DATOS antes de
+        re-atacar, y por omision esta encendido porque sin eso la
+        verificacion MIENTE. El fix de XSS almacenado sanea la ENTRADA:
+        escapar lo que entra no limpia las filas que ya estaban, asi
+        que el comentario guardado durante el ataque se sigue sirviendo
+        y el vector acierta con el parche puesto. Medido en el ciclo
+        real: 1 de 12 sin limpiar, 0 de 12 limpiando.
+
+        Vive AQUI y no en cada pestana porque lo necesitan los tres
+        sitios que verifican; tenerlo repetido es el error de
+        `marcador_en_txt`, donde dos copias del mismo criterio hacian
+        que relajar una no moviera nada.
+
+        `POST /lab/reset` solo borra datos (comentarios, paginas
+        creadas, subidas) y NO toca el codigo: el parche sobrevive.
+        Comprobado antes de llamarlo, porque lo contrario habria
+        deshecho el parche justo antes de medirlo.
 
         Devuelve:
           {"key", "closed": bool, "still_vulnerable": bool,
@@ -1091,10 +1110,23 @@ Responde SOLO con el JSON, sin texto adicional."""
         """
         import time as _time
 
+        import requests as _requests
+
         from attacks.cms_attacker import CMSAttacker
 
         if wait_reload and wait_reload > 0:
             _time.sleep(wait_reload)
+        if limpiar_estado:
+            try:
+                _requests.post(f"{base_url.rstrip('/')}/lab/reset",
+                               timeout=8)
+                _time.sleep(0.4)
+            except _requests.RequestException:
+                # RNF-03: no poder limpiar no aborta la verificacion;
+                # solo la hace menos fiable para los vectores que
+                # guardan datos.
+                log.debug("no se pudo limpiar el estado antes de "
+                          "verificar")
         try:
             attacker = CMSAttacker(base_url, target_file=target_file,
                                    fast=True, timeout=timeout)
