@@ -1,6 +1,7 @@
 """Tab Parches. Aplicar fixes con backup automatico y verificar."""
 from pathlib import Path
 
+import requests
 import streamlit as st
 
 from ai_patcher.llm_analyzer import LLMSecurityAnalyzer
@@ -100,6 +101,22 @@ def render(ss):
             if ok and auto_verify and attack_key:
                 target_file = ("../tienda_kirby/app.py"
                                if "8000" in ss.cms_url else "cms/app.py")
+                # Limpiar los DATOS del objetivo antes de re-atacar.
+                # Sin esto, `xss_stored` sale "SIGUE abierta" aunque el
+                # parche este bien: el fix sanea la ENTRADA, asi que el
+                # comentario que guardo la fase de ataque se sigue
+                # sirviendo. Medido: 1/12 sin limpiar, 0/12 limpiando.
+                # `/lab/reset` solo borra datos (comentarios, paginas
+                # creadas, subidas); NO toca el codigo, asi que el
+                # parche sobrevive.
+                try:
+                    requests.post(f"{ss.cms_url}/lab/reset", timeout=10)
+                except requests.RequestException:
+                    st.caption("No se pudo limpiar el estado del "
+                               "objetivo; si el vector guarda datos "
+                               "(XSS almacenado, subida), la "
+                               "verificacion puede dar un falso "
+                               "'sigue abierta'.")
                 with st.spinner(f"Verificando {attack_key} "
                                 f"(esperando reload)..."):
                     out = LLMSecurityAnalyzer(ss.api_key).verify_patch_closes(

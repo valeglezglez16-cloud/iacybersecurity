@@ -1203,6 +1203,42 @@ Fijada en `tests/test_estado_entre_fases.py`:
   con los comentarios que EXPLICAN el problema. Prosa, no código — por
   tercera vez en la misma sesión.
 
+Y tres mas del ciclo REAL —atacar, analizar con la IA, parchear,
+verificar— corrido contra el CMS vivo. Ninguna la veia una matriz,
+porque el arnes usa los fixes del CATALOGO y este camino usa los del
+MODELO. Fijadas en el propio ciclo, que ahora se corre antes de
+presentar:
+
+- **el parcheador tumbaba el objetivo** — `apply_patch` hacia
+  `open(target, "w")` + `write()`, que TRUNCA a cero y rellena
+  despues. Los targets corren con `debug=True`, asi que el recargador
+  de Flask vigila ese archivo y lo relee en cuanto cambia: justo en
+  esa ventana. Diez parches, diez recargas, y una cayo dentro —
+  `SyntaxError: 'return' outside function`, con la linea `def`
+  todavia sin escribir—. Flask NO se recupera de un error de sintaxis
+  al importar el modulo principal: el proceso hijo muere y restaurar
+  el codigo despues no lo revive. Ahora se escribe a un temporal en el
+  mismo directorio y se renombra (`os.replace` es atomico dentro del
+  volumen). Lo mismo en `snapshots.restore`, que usaba
+  `shutil.copy2` y tenia la misma carrera — y es el boton que se pulsa
+  cuando algo salio mal. Medido: **caidas 1 -> 0**.
+- **las guardas dicen si el parche es SEGURO, no si es EFICAZ** — de
+  los 12 fixes del modelo, 3 no pasaban las validaciones. Cuando eso
+  pasa se prueba el del catalogo, que pasa por las MISMAS guardas; la
+  columna `source` de `patches` ya preveia esto (`ai | fallback`) y
+  solo faltaba usarla. El tablero dice en pantalla cual se aplico,
+  porque «la IA lo arreglo» y «la IA lo intento y entro el catalogo»
+  no son lo mismo. Medido: **fallidos 3 -> 0, endpoints 4/5 -> 5/5,
+  siguen explotables 4 -> 2, postura 60,2 -> 86,7**.
+- **verificar sin limpiar el estado da un falso «sigue abierta»** — es
+  el mecanismo de `test_estado_entre_fases` visto desde el tablero: el
+  fix de XSS almacenado sanea la ENTRADA, asi que el comentario que
+  guardo la fase de ataque se sigue sirviendo y el vector acierta con
+  el parche puesto. La auto-verificacion ahora hace `POST /lab/reset`
+  antes de re-atacar, que borra DATOS y no toca el codigo. Medido:
+  **1/12 sin limpiar, 0/12 limpiando — postura 100,0 y endpoints
+  5/5**.
+
 Y dos del parcheador, encontradas usando el tablero la vispera de una
 presentacion — o sea, por el camino por el que las encuentra un
 usuario, no una matriz. Fijadas en `tests/test_patch_marcador.py`:
