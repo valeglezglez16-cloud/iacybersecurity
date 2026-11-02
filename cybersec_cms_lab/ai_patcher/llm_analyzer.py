@@ -578,11 +578,19 @@ class LLMSecurityAnalyzer:
                                       cvss_for(key, attack_result.severity))),
             explanation=data.get("explanation", ""),
             impact=data.get("impact", ""),
-            # El bloque vulnerable NO se le pide al modelo: se lo
-            # mandamos nosotros y repetirlo solo gastaba respuesta (y
-            # la truncaba). Se toma de la misma fuente que el prompt.
-            vulnerable_code=(data.get("vulnerable_code")
-                             or self._bloque_vulnerable(attack_result)),
+            # El bloque vulnerable NO se le pide al modelo y, sobre
+            # todo, NO SE LE ACEPTA aunque lo mande. Antes aqui habia un
+            # `data.get("vulnerable_code") or ...`, asi que el comentario
+            # y el codigo decian cosas opuestas: si el modelo lo
+            # devolvia —parafraseado, re-indentado, con el comentario
+            # desindentado—, ESE texto pasaba a ser el patron que
+            # `apply_patch` busca en el archivo. No casaba literal,
+            # entraba la estrategia difusa y el empalme salia con la
+            # indentacion rota: "unexpected indent".
+            #
+            # El patron es ground-truth del catalogo. Que el modelo
+            # opine sobre el no aporta nada y rompe el parcheo.
+            vulnerable_code=self._bloque_vulnerable(attack_result),
             fixed_code=data.get("fixed_code", ""),
             mitigation_steps=data.get("mitigation_steps", []),
             owasp_category=data.get("owasp_category",
@@ -653,6 +661,10 @@ class LLMSecurityAnalyzer:
    con la misma firma de funcion y la misma indentacion. NO devuelvas
    el archivo completo, ni los imports del modulo, ni repitas el
    bloque vulnerable: ya lo tenemos.
+   El objetivo usa **SQLite** (modulo `sqlite3`): el marcador de
+   parametro es `?`, NUNCA `%s`. Un `%s` compila y revienta en
+   ejecucion, asi que el parche pasaria la validacion de sintaxis y
+   dejaria la aplicacion rota.
 4. Lista pasos de mitigacion (maximo cinco, una linea cada uno).
 5. Se breve: explicacion e impacto en tres frases como mucho.
 
@@ -736,6 +748,33 @@ Responde SOLO con el JSON, sin texto adicional."""
     def _defs(code: str) -> set:
         return set(LLMSecurityAnalyzer._DEF_RE.findall(code or ""))
 
+    @staticmethod
+    def _placeholder_incompatible(target, vuln: str, fix: str) -> str:
+        """`%s` en un `execute()` contra SQLite. "" si no hay problema.
+
+        Devuelve el motivo para `_fail`, o cadena vacia. Solo mira el
+        fix: que el bloque vulnerable use `%s` no es asunto de esta
+        comprobacion.
+        """
+        if "%s" not in fix:
+            return ""
+        try:
+            fuente = target.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ""
+        if "sqlite3" not in fuente:
+            return ""          # otro motor: `%s` puede ser lo correcto
+        for linea in fix.splitlines():
+            if "execute" in linea and "%s" in linea:
+                return ("el parche usa marcadores `%s` (MySQL) en un "
+                        "execute() contra SQLite: compilaria y fallaria "
+                        "en ejecucion. El marcador de SQLite es `?`")
+        # `%s` fuera de un execute puede ser un format de texto normal.
+        if "?" not in fix:
+            return ("el parche introduce `%s` y el objetivo usa SQLite, "
+                    "cuyo marcador de parametro es `?`")
+        return ""
+
     def apply_patch(self, file_path: str, vulnerable_code: str,
                     fixed_code: str,
                     project_root: Optional[str] = None) -> bool:
@@ -816,6 +855,21 @@ Responde SOLO con el JSON, sin texto adicional."""
         lost = self._defs(vuln) - self._defs(fix)
         if lost:
             return _fail(f"el parche elimina la firma de {sorted(lost)}")
+
+        # Un parche puede COMPILAR y aun asi romper la aplicacion. El
+        # caso medido: el modelo devolvio `execute(query, (...))` con
+        # marcadores `%s`, que es sintaxis de MySQL. En SQLite eso pasa
+        # el AST y lanza en ejecucion, asi que el parche se habria
+        # aplicado, la vulnerabilidad quedaria cerrada y el login
+        # ROTO -- mitigacion "correcta" con la funcionalidad destruida,
+        # que es el peor resultado posible.
+        #
+        # La guarda es estrecha a proposito: solo dispara si el archivo
+        # de verdad usa `sqlite3`. Si el objetivo fuera MySQL, `%s`
+        # seria lo correcto y marcarlo seria un falso positivo.
+        motivo = self._placeholder_incompatible(target, vuln, fix)
+        if motivo:
+            return _fail(motivo)
 
         backup_path = ""
         original = ""

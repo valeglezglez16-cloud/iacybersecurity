@@ -1203,6 +1203,38 @@ Fijada en `tests/test_estado_entre_fases.py`:
   con los comentarios que EXPLICAN el problema. Prosa, no código — por
   tercera vez en la misma sesión.
 
+Y dos del parcheador, encontradas usando el tablero la vispera de una
+presentacion — o sea, por el camino por el que las encuentra un
+usuario, no una matriz. Fijadas en `tests/test_patch_marcador.py`:
+
+- **el comentario y el codigo decian cosas opuestas** — sobre la
+  asignacion de `vulnerable_code` habia escrito «El bloque vulnerable
+  NO se le pide al modelo: se lo mandamos nosotros», y debajo
+  `data.get("vulnerable_code") or self._bloque_vulnerable(...)`, que
+  PREFIERE el del modelo. El modelo lo devolvio igualmente
+  —parafraseado y con el comentario desindentado—, ese texto paso a ser
+  el patron que `apply_patch` busca en el archivo, no caso literal,
+  entro la estrategia difusa y el empalme salio con la indentacion
+  rota: `unexpected indent`. El patron es ground-truth del catalogo y
+  ahora no se acepta opinion del modelo sobre el, la mande o no.
+- **un parche puede COMPILAR y romper la aplicacion** — el fix de SQL
+  volvio con marcadores `%s`, que es MySQL; el objetivo usa `sqlite3`,
+  donde el marcador es `?`. Pasa el AST, pasa la comprobacion de
+  firmas `def`, pasa el respaldo. Y lanza en EJECUCION. De haberse
+  aplicado, el resultado seria el peor posible: **vulnerabilidad
+  cerrada y login roto** — «mitigacion» con la funcionalidad
+  destruida, y el arnes lo habria contado como mitigado.
+  · La causa de raiz estaba en el prompt: **no decia en ningun sitio
+    que el motor es SQLite**. Ya lo dice.
+  · Y hay guarda, porque confiar en que el prompt baste es confiar en
+    que el modelo obedezca. Es ESTRECHA a proposito: solo dispara si
+    el archivo de verdad importa `sqlite3`, y un `%s` fuera de un
+    `execute()` no cuenta. Contra un objetivo MySQL, `%s` es LO
+    CORRECTO y marcarlo seria el falso positivo de siempre.
+  · Es la primera guarda del parcheador que mira SEMANTICA y no
+    sintaxis. Las otras —compila, conserva las firmas, el respaldo
+    coincide— no podian ver esto.
+
 Y la hermana de la anterior, en el punto ciego que la anterior dejo
 abierto. Fijada tambien en `tests/test_requirements.py`:
 
