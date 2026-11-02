@@ -775,6 +775,89 @@ Responde SOLO con el JSON, sin texto adicional."""
                     "cuyo marcador de parametro es `?`")
         return ""
 
+    def apply_patch_con_catalogo(self, file_path: str, analysis,
+                                 project_root: Optional[str] = None):
+        """Aplica el fix de la IA y, si lo rechazan las guardas, el del
+        catalogo. Devuelve `(ok, fuente)` con fuente "ai" | "fallback"
+        | "".
+
+        Las guardas de `apply_patch` son correctas y a veces rechazan:
+        medido contra el CMS vivo, de 12 fixes del modelo 3 no pasaron
+        y 1 mas se aplico sin cerrar el vector -- 8 de 12 cerrados. Los
+        del catalogo cierran 12 de 12, que es de donde sale el 100 %
+        del Capitulo IV.
+
+        Quedarse en el rechazo es lo honesto pero no lo util: deja el
+        objetivo a medio reparar y el informe sin decir por que. La
+        columna `source` de la tabla `patches` ya preveia esto -- es
+        `ai | fallback` desde el principio--, solo faltaba usarla aqui.
+
+        No relaja NADA: el fix del catalogo pasa por las mismas
+        guardas. Si tampoco pasa, no se escribe.
+        """
+        fuente = getattr(analysis, "source", "ai") or "ai"
+        if self.apply_patch(file_path, analysis.vulnerable_code,
+                            analysis.fixed_code,
+                            project_root=project_root):
+            return True, fuente
+
+        clave = getattr(analysis, "key", "") or ""
+        if not clave:
+            return False, ""
+        try:
+            from lab.catalog import patch_for, target_kind_from_file
+            tkind = target_kind_from_file(file_path)
+            patron, fix = patch_for(clave, tkind)
+        except Exception:                            # noqa: BLE001
+            return False, ""
+        if not patron or not fix:
+            return False, ""
+        if fix.strip() == (analysis.fixed_code or "").strip():
+            return False, ""     # ya era el del catalogo: no insistir
+
+        log.info(f"fix de la IA rechazado para {clave}; "
+                 f"se prueba el del catalogo")
+        if self.apply_patch(file_path, patron, fix,
+                            project_root=project_root):
+            return True, "fallback"
+        return False, ""
+
+    @staticmethod
+    def _escribir_atomico(destino, contenido: str) -> None:
+        """Escribe sin que nadie pueda leer un archivo a medias.
+
+        `open(path, "w")` TRUNCA a cero y rellena despues: entre esas
+        dos operaciones el archivo esta vacio o incompleto. Los targets
+        corren con `debug=True`, asi que el recargador de Flask vigila
+        el archivo y lo relee en cuanto cambia -- justo en esa ventana.
+
+        Medido corriendo el ciclo real contra el CMS vivo: diez parches
+        seguidos, diez recargas, y el proceso hijo murio con
+        `SyntaxError: 'return' outside function`. No era un parche
+        malo: era un archivo leido a mitad de escritura, con la linea
+        `def` todavia sin escribir. Flask no se recupera de un error de
+        sintaxis al importar el modulo principal, asi que el objetivo
+        se quedo CAIDO -- y restaurar el codigo despues no lo revive.
+
+        `os.replace` es atomico dentro del mismo volumen: el lector ve
+        el archivo viejo o el nuevo, nunca uno a medias. El temporal se
+        crea en el MISMO directorio para no cruzar volumenes.
+        """
+        destino = Path(destino)
+        tmp = destino.with_name(destino.name + ".tmp-escritura")
+        try:
+            with open(tmp, "w", encoding="utf-8", newline="") as f:
+                f.write(contenido)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, destino)
+        finally:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+
     def apply_patch(self, file_path: str, vulnerable_code: str,
                     fixed_code: str,
                     project_root: Optional[str] = None) -> bool:
@@ -965,16 +1048,14 @@ Responde SOLO con el JSON, sin texto adicional."""
                                  f"({last_syntax_err})")
                 return _fail("no se encontro el bloque vulnerable")
 
-            with open(target, "w", encoding="utf-8") as f:
-                f.write(new_content)
+            self._escribir_atomico(target, new_content)
 
             # Releer del disco y revertir si algo salio mal al escribir.
             try:
                 with open(target, "r", encoding="utf-8") as f:
                     ast.parse(f.read())
             except SyntaxError as e:
-                with open(target, "w", encoding="utf-8") as f:
-                    f.write(original)
+                self._escribir_atomico(target, original)
                 return _fail(f"archivo roto tras escribir, revertido: {e}")
 
             log.info(f"patch {strategy} -> {target}")
@@ -986,8 +1067,7 @@ Responde SOLO con el JSON, sin texto adicional."""
             # devolverlo al estado previo.
             if backup_path and Path(backup_path).is_file() and original:
                 try:
-                    with open(target, "w", encoding="utf-8") as f:
-                        f.write(original)
+                    self._escribir_atomico(target, original)
                 except OSError:
                     pass
             traceback.print_exc()

@@ -11,6 +11,7 @@ referencia.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
 from pathlib import Path
@@ -193,7 +194,22 @@ def restore(target: str) -> bool:
     pri = _pristine_path(target)
     if not pri.exists():
         return False
-    shutil.copy2(pri, src)
+    # Atomico: `shutil.copy2` TRUNCA el destino y lo rellena despues, y
+    # el recargador de Flask vigila ese archivo. Leerlo en esa ventana
+    # da un error de sintaxis al importar y el proceso hijo MUERE --
+    # medido contra el CMS vivo, y restaurar despues no lo revive.
+    # Se copia al lado y se renombra: `os.replace` es atomico dentro
+    # del mismo volumen, asi que el lector ve el viejo o el nuevo.
+    tmp = src.with_name(src.name + ".tmp-restore")
+    try:
+        shutil.copy2(pri, tmp)
+        os.replace(tmp, src)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
     return True
 
 

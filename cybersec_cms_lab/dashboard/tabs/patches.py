@@ -55,10 +55,17 @@ def render(ss):
                 analyzer = LLMSecurityAnalyzer(ss.api_key)
                 file_path = snapshots.resolve_target_path(cms_path.strip())
 
-                ok = analyzer.apply_patch(
-                    str(file_path),
-                    sel_a.vulnerable_code,
-                    sel_a.fixed_code,
+                # Si las guardas rechazan el fix del modelo, se
+                # prueba el del catalogo. Medido contra el CMS vivo:
+                # de 12 fixes del modelo, 3 no pasaron las guardas y
+                # 8 de 12 vectores quedaron cerrados; los del catalogo
+                # cierran los 12. Quedarse en el rechazo es honesto
+                # pero deja el objetivo a medio reparar.
+                # No se relaja nada: el fix del catalogo pasa por las
+                # MISMAS guardas, y `fuente` deja constancia de cual
+                # se uso.
+                ok, fuente = analyzer.apply_patch_con_catalogo(
+                    str(file_path), sel_a,
                     project_root=str(PROJECT_ROOT))
                 # Bitacora completa de la incidencia (RF-05): escenario,
                 # OWASP, CVSS, origen del fix y ruta del respaldo.
@@ -69,11 +76,17 @@ def render(ss):
                     attack_key=getattr(sel_a, "key", "") or "",
                     owasp=sel_a.owasp_category,
                     cvss=sel_a.cvss_score,
-                    source=sel_a.source,
+                    source=fuente or sel_a.source,
                     backup_path=analyzer.last_backup_path)
                 ss["last_patch_id"] = patch_id
                 C.invalidate()
-                if ok:
+                if ok and fuente == "fallback":
+                    st.success("Parche aplicado desde el catalogo "
+                               "verificado.")
+                    st.caption("El fix propuesto por el modelo no paso "
+                               "las validaciones, asi que se aplico la "
+                               "remediacion del catalogo.")
+                elif ok:
                     st.success("Parche aplicado correctamente.")
                     st.info(f"Backup en `{analyzer.last_backup_path}`")
                     ss.last_patched = sel_a.vulnerability_name
