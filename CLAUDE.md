@@ -1230,6 +1230,20 @@ presentar:
   porque «la IA lo arreglo» y «la IA lo intento y entro el catalogo»
   no son lo mismo. Medido: **fallidos 3 -> 0, endpoints 4/5 -> 5/5,
   siguen explotables 4 -> 2, postura 60,2 -> 86,7**.
+- **el ciclo medido contra los DOS objetivos** (02/11/2026). Contra el
+  CMS: por IA 6, por catalogo 6, fallidos 0, caidas 0, **0 de 12
+  explotables, postura 100,0, endpoints 5/5**. Contra la TIENDA: por
+  IA 5, por catalogo 7, fallidos 0, caidas 0, **1 de 12** (`path`,
+  aplicado por la IA sin cerrar) **y el catalogo lo cierra**, postura
+  93,4 -> cerrada, endpoints 5/5. La demostracion del registro
+  aguanta el parcheo: `GET /register` 200, `POST /register` 200 y
+  `/api/users` sin sesion pasa de 200 con contrasenas en claro a
+  **401**.
+  **El camino de la IA NO es determinista**: entre 3 y 7 de sus 12
+  fixes no pasan las guardas segun la corrida, y alguno llega a
+  romper un endpoint. Por eso hay tres capas de rescate, y por eso la
+  cifra del Capitulo IV se mide con los fixes del CATALOGO, que son
+  deterministas.
 - **mitigar rompiendo la aplicacion no es mitigar** — un parche puede
   cerrar su vector y dejar un endpoint sin servicio, y NINGUNA guarda
   de `apply_patch` lo ve: todas son de sintaxis. Medido: con los fixes
