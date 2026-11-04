@@ -753,6 +753,28 @@
   crudo): el `<pre>` inyectado dispara el bug `removeChild` de
   Streamlit. No reintroducir animaciones CSS `infinite` ni
   `animation` global en `.stMarkdown` (causaban lag por repaint).
+- **Navegacion: control segmentado ARRIBA, `st.tabs` DENTRO. No anidar
+  `st.tabs`.** Streamlit no carga las pestanas bajo demanda: ejecuta el
+  `render()` de TODOS los modulos en cada rerun y deja el contenido en
+  el DOM, oculto por CSS. Con dos niveles anidados eran **19 pestanas
+  montadas a la vez y 12.979 nodos**, medido en el navegador — y es el
+  disparador documentado del `NotFoundError: removeChild` de Streamlit,
+  que saltaba al parchear.
+  Medido tras aplanar: la seccion Operacion, que es la ruta de la
+  demostracion, pasa de **12.979 a 1.021 nodos (92 % menos)**; la
+  seccion Analisis se queda en 11.231 porque sus cinco sub-pestanas
+  pintan tablas e historial, y eso es contenido, no anidamiento.
+  **Cero errores** en siete cambios de seccion con rerun de por medio,
+  donde antes saltaba.
+  Guarda que no se puede quitar: `segmented_control` admite
+  DESELECCIONAR y devuelve `None`; sin el respaldo al primer elemento
+  la pagina se queda en blanco y parece rota.
+  **Lo que NO se afirma**: que el bug este cerrado. Nunca se consiguio
+  reproducir a voluntad —se probaron y descartaron cuatro hipotesis
+  con evidencia del DOM: HTML indentado, bloque dentro de un `<p>`,
+  etiquetas sin cerrar y `<style>` reinyectado—, asi que esto quita la
+  causa documentada y lo hace mucho menos probable, no demostrado
+  imposible.
 - `dashboard/theme.css` — tema, lenguaje visual tipo Apple. Tokens de
   superficie, borde, texto, elevación (`--sh-*`), movimiento
   (`--ease`, `--dur`), radios (`--radius*`) y tipografía

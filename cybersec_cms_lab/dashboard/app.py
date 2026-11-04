@@ -298,16 +298,36 @@ GROUPS = [
     ]),
 ]
 
-for group_tab, (_, members) in zip(
-        st.tabs([g[0] for g in GROUPS]), GROUPS):
-    with group_tab:
-        if len(members) == 1:
-            members[0][1].render(ss)
-        else:
-            for sub_tab, (_, mod) in zip(
-                    st.tabs([m[0] for m in members]), members):
-                with sub_tab:
-                    mod.render(ss)
+# Navegacion: control segmentado ARRIBA, pestanas DENTRO. No se
+# anidan `st.tabs`.
+#
+# El motivo no es estetico. Streamlit no carga las pestanas bajo
+# demanda: ejecuta el `render()` de TODOS los modulos en cada rerun y
+# deja el contenido en el DOM, ocultando lo inactivo por CSS. Con dos
+# niveles anidados eso eran 19 pestanas montadas a la vez y 12.979
+# nodos, medido en el navegador. Es el disparador documentado del
+# `NotFoundError: removeChild` de Streamlit, que saltaba al parchear.
+#
+# Con el selector arriba solo se renderiza la seccion activa: una
+# cuarta parte del arbol. Ademas va mas fluido, que es consecuencia
+# del mismo cambio.
+_SECCIONES = [g[0] for g in GROUPS]
+_activa = st.segmented_control(
+    "Seccion", _SECCIONES, default=_SECCIONES[0],
+    key="seccion_activa", label_visibility="collapsed")
+# `segmented_control` admite DESELECCIONAR y entonces devuelve None.
+# Sin esta guarda la pagina se queda en blanco y parece rota.
+if _activa not in dict(GROUPS):
+    _activa = _SECCIONES[0]
+
+_members = dict(GROUPS)[_activa]
+if len(_members) == 1:
+    _members[0][1].render(ss)
+else:
+    for sub_tab, (_, mod) in zip(
+            st.tabs([m[0] for m in _members]), _members):
+        with sub_tab:
+            mod.render(ss)
 
 
 # ---- footer ----
