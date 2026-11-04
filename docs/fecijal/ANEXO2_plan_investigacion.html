@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>1. Introducción</title><style>
+@page {
+  size: letter; margin: 2.54cm;
+  @bottom-center { content: "IACYBERSECURITY - " counter(page); font-size: 9pt; }
+}
+* { box-sizing: border-box; }
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12pt; line-height: 1.5; text-align: justify;
+  color: #000; max-width: 16cm; margin: 0 auto; padding: 2.54cm 0;
+}
+p { margin: 0 0 2pt; text-align: justify; }
+h1 { font-size: 14pt; margin: 1.4em 0 .5em; page-break-after: avoid; }
+h2 { font-size: 13pt; margin: 1.1em 0 .4em; page-break-after: avoid; }
+h3 { font-size: 12pt; margin: 1em 0 .3em; page-break-after: avoid; }
+ul, ol { margin: .3em 0 .6em 1.4em; }
+li { margin-bottom: 2pt; text-align: justify; }
+/* Las notas de "que pide el anexo" van en gris y NO se imprimen:
+   son andamiaje para escribir, no parte del documento entregable. */
+blockquote {
+  margin: .8em 0; padding: .5em .9em; border-left: 3px solid #bbb;
+  background: #f4f4f4; color: #444; font-size: 10.5pt;
+  line-height: 1.35; text-align: left;
+}
+table { border-collapse: collapse; width: 100%; margin: .8em 0;
+        font-size: 11pt; page-break-inside: avoid; }
+th, td { border: 1px solid #000; padding: 5pt 7pt; text-align: left;
+         vertical-align: top; line-height: 1.3; }
+th { background: #e8e8e8; }
+code { font-family: Consolas, monospace; font-size: 11pt;
+       background: #eee; padding: 0 2pt; }
+.portada { text-align: center; page-break-after: always; padding-top: 3cm; }
+.portada h1 { font-size: 22pt; margin: 1.2em 0; text-align: center; }
+.portada p { text-align: center; }
+/* Salto de pagina explicito antes de un apartado. El `page-break-after:
+   avoid` de los titulos evita que un encabezado quede huerfano al pie,
+   pero no hace que cada apartado empiece en hoja nueva, que es lo que
+   espera un documento academico. Se pide con <div class="pb"></div>. */
+.pb { page-break-before: always; height: 0; }
+hr { border: none; border-top: 1px solid #999; margin: 1.5em 0; }
+@media print {
+  body { padding: 0; }
+  blockquote { display: none; }   /* el andamiaje no se imprime */
+}
+</style></head>
+<body><!-- La portada va en HTML y no en Markdown a proposito: Python-Markdown
+     no procesa el contenido de un bloque HTML de nivel de bloque, asi que
+     un `# titulo` escrito dentro de este div saldria con la almohadilla
+     literal. Comprobado en el HTML generado. -->
+<div class="portada">
+  <p>Feria Mexicana de Ciencias e Ingenierías</p>
+  <h1>IACYBERSECURITY</h1>
+  <p><strong>Plan de investigación actualizado</strong></p>
+  <p>Número de FIPI: JAL-SI-2500</p>
+  <p>Tipo de proyecto: Tecnológico<br>
+     Nivel educativo: Educación media superior (preparatoria)<br>
+     Área: Ingeniería y Tecnología</p>
+  <p><strong>Institución</strong><br>
+     Centro de Enseñanza Técnica Industrial, Plantel Río Santiago</p>
+  <p><strong>Participantes</strong><br>
+     Israel Valeriano González González<br>
+     Haziel González Casas</p>
+  <p><strong>Asesor</strong><br>
+     Pedro Ulises Martínez Rangel</p>
+  <p>Guadalajara, Jalisco · Noviembre de 2026</p>
+</div>
+
+<h1>1. Introducción</h1>
+<p>El crecimiento de las aplicaciones web ha traído consigo un aumento en los ciberataques dirigidos a explotar fallos en el código y en la configuración de los servidores. Vulnerabilidades como la inyección SQL (SQLi) y el <em>Cross-Site Scripting</em> (XSS) encabezan las listas de riesgos más comunes, según el OWASP Top 10. Sin embargo, muchos equipos de desarrollo, en particular en empresas pequeñas, no cuentan con los recursos para realizar auditorías de seguridad periódicas, lo que los deja en una situación de vulnerabilidad constante.</p>
+<p>Este trabajo aborda dicha problemática mediante el diseño de un sistema automatizado que emula las técnicas de un atacante y, a su vez, utiliza inteligencia artificial para proponer soluciones concretas. La motivación principal surge de la necesidad de democratizar el acceso a herramientas de seguridad, así como de explorar el potencial de los modelos de lenguaje de gran escala en tareas de corrección de código.</p>
+<p>El objetivo general del proyecto es desarrollar un prototipo funcional capaz de detectar vulnerabilidades web comunes, generar explicaciones detalladas de cada una y proponer parches automáticos verificables. El alcance comprende doce vectores de ataque correspondientes al OWASP Top 10 y la validación de las correcciones en un entorno controlado de verdad conocida. Las limitaciones incluyen la dependencia de una conexión a internet para el uso de la interfaz de programación del modelo de lenguaje y el enfoque exclusivo en aplicaciones desarrolladas en Python con Flask.</p>
+<p>El documento se organiza en diez apartados: antecedentes y estado del arte; definición de la meta de ingeniería, con los criterios y restricciones de la solución; justificación, incluyendo el marco de derechos digitales que acota el sistema; objetivos; diseño y metodología; ejecución y construcción; resultados medidos; conclusiones; y referencias.</p>
+<div class="pb"></div>
+
+<h1>2. Antecedentes</h1>
+<p>Para el desarrollo de IACYBERSECURITY se analizaron las investigaciones y desarrollos recientes en dos vertientes que confluyen en el proyecto: la automatización de las pruebas de penetración mediante herramientas y agentes autónomos, y el uso de modelos de lenguaje de gran escala para la detección y reparación automática de código vulnerable.</p>
+<h2>2.1 Herramientas consolidadas de análisis de seguridad web</h2>
+<p><strong>OWASP ZAP y Burp Suite.</strong> Escáneres automatizados que operan como proxy de interceptación: interceptan el tráfico entre el navegador y el servidor, recorren la aplicación de forma automática y lanzan cargas útiles contra cada punto de entrada detectado. Su efectividad en el descubrimiento de fallos comunes está ampliamente documentada.</p>
+<p>Presentan dos limitaciones para el contexto educativo: no ofrecen componente formativo —reportan el hallazgo sin explicar su causa dentro del código fuente— y no generan parches, de modo que la corrección queda íntegramente a cargo del desarrollador.</p>
+<h2>2.2 Automatización de pruebas de penetración con modelos de lenguaje</h2>
+<p><strong>Deng et al. (2024) — PentestGPT.</strong> Marco modular que emplea modelos de lenguaje para conducir pruebas de penetración de forma semiautónoma. Los modelos resuelven con solvencia subtareas concretas —seleccionar el comando adecuado, interpretar la salida de una herramienta, redactar una carga útil— pero pierden el hilo del objetivo global en pruebas prolongadas; dividir el trabajo en módulos de razonamiento, generación y análisis mejoró el desempeño.</p>
+<p><em>Contribución a este proyecto:</em> valida la separación entre el motor de ataques determinista y el módulo de inteligencia artificial. El modelo no decide la estrategia global; analiza y repara un hallazgo acotado.</p>
+<p><strong>Happe y Cito (2023).</strong> Estudian los modelos de lenguaje como asistentes en pruebas de penetración, en dos niveles: estrategias de alto nivel y ejecución de tareas de bajo nivel. El modelo encadenó pasos de escalamiento de privilegios de forma autónoma, pero evidenció riesgos: ejecución de comandos destructivos y acciones fuera del alcance autorizado.</p>
+<p><em>Contribución a este proyecto:</em> justifica dos decisiones de diseño —el confinamiento del objetivo a un servidor local propio y la restricción del papel del modelo a generar texto y código, nunca a ejecutar comandos.</p>
+<p><strong>Xu et al. (2024) — AutoAttacker.</strong> Sistema guiado por modelos de lenguaje para ataques automáticos posteriores a la intrusión. Los modelos más capaces completaron de forma autónoma una proporción considerable de las tareas propuestas, lo que confirma la viabilidad técnica al tiempo que alerta sobre su potencial de uso indebido.</p>
+<p><em>Contribución a este proyecto:</em> fundamenta la arquitectura por módulos y refuerza la necesidad de un catálogo cerrado de ataques predefinidos en lugar de la generación libre de acciones ofensivas.</p>
+<h2>2.3 Síntesis del estado del arte</h2>
+<p>Las tres piezas que integra este proyecto están validadas de forma independiente. Las herramientas consolidadas confirman que el escaneo automatizado es técnicamente sólido; Deng et al., Happe y Cito, y Xu et al. confirman que los modelos de lenguaje participan efectivamente en tareas de seguridad ofensiva cuando se les acota con una arquitectura modular; y los trabajos sobre reparación automática confirman que corregir código vulnerable produce resultados medibles.</p>
+<p>Existe, sin embargo, una brecha en la intersección de las tres líneas. Ninguno de los trabajos revisados integra, dentro de una sola herramienta de bajo costo, el objetivo vulnerable, el motor de ataque, el análisis explicativo en español y la aplicación verificable del parche, orientados a quien está aprendiendo y no a un auditor profesional. Las herramientas industriales detectan pero no enseñan ni reparan; los agentes autónomos atacan pero requieren infraestructura avanzada; los modelos de reparación corrigen pero operan sobre conjuntos de datos, desligados de un ataque real y observable; y los entornos vulnerables educativos plantean el reto pero dejan al estudiante sin retroalimentación técnica.</p>
+<p>IACYBERSECURITY se posiciona en esa intersección, articulando los avances validados en un ciclo cerrado —reconocer, atacar, detectar, reparar y verificar— con la restricción explícita de operar con recursos gratuitos sobre el equipo del que ya dispone el estudiante.</p>
+<h2>2.4 Búsqueda en bases de patentes</h2>
+<p><strong>Método.</strong> La búsqueda se realizó el 30 de septiembre de 2026 en Google Patents, Justia Patents y USPTO, con los términos <em>automated vulnerability scanning</em>, <em>false positive reduction security</em>, <em>automated patch generation</em> y <em>automated remediation vulnerability</em>. Queda pendiente la consulta a IMPI, Espacenet y WIPO Patentscope.</p>
+<p><strong>Resultados.</strong> Se localizaron patentes agrupables en dos líneas.</p>
+<p><em>Reducción de falsos positivos.</em> US 11,803,646 (2023) procesa resultados de escaneo para marcar falsos positivos y triar hallazgos; US 11,568,057 (2023) reduce falsos positivos y duplicados en resultados de escaneo; US 2022/0100868 A1 (2022) combina juicios de triaje SAST y DAST para proponer acciones de remediación. Las tres operan sobre resultados ya producidos por el escaneo.</p>
+<p><em>Generación automática de parches.</em> US 8,037,529 (2011) deriva parches reduciendo las tasas de falsos positivos y negativos; US 2009/0144827 A1 genera parches de datos de forma dinámica; US 10,372,915 B2 (2019) empareja la vulnerabilidad con un parche conocido y lo aplica; US 2025/0021663 A1 optimiza la generación y distribución de parches. Existe además una familia de patentes equivalentes en Japón, China y Corea (JP 2005038428 A, CN 1577272 A, KR 101231410 B1) sobre detección y parcheo de archivos vulnerables en red.</p>
+<p><strong>Antecedente relevante.</strong> US 2004/0078384 A1 plantea desde 2004 que los falsos positivos hacen «prácticamente imposible» determinar el nivel real de seguridad de una red, lo que sitúa el problema abordado por este proyecto como reconocido desde hace dos décadas en la propia literatura de patentes.</p>
+<p><strong>Alcance de esta revisión.</strong> Las observaciones anteriores provienen de los resúmenes de las fichas consultadas, no de sus reivindicaciones completas. Una patente puede cubrir en sus <em>claims</em> elementos que su resumen no menciona, por lo que toda afirmación sobre lo que las patentes localizadas no cubren se limita al alcance de los resúmenes revisados.</p>
+<div class="pb"></div>
+
+<h1>3. Definición de la meta de ingeniería</h1>
+<h2>3.1 Problema técnico</h2>
+<p>Las herramientas de auditoría automatizada presentan tres limitaciones técnicas.</p>
+<p><strong>Primera: escanean sin comprobar.</strong> El enfoque habitual consiste en recorrer el código o la aplicación completa buscando patrones de vulnerabilidad. En un entorno de producción real el volumen de código es inmenso y, aunque la herramienta localice un fallo verdadero, una modificación automática sobre un punto mal identificado puede causar un daño mayor que la vulnerabilidad original. El riesgo no está en detectar: está en intervenir sobre un diagnóstico no comprobado.</p>
+<p><strong>Segunda: no distinguen lo real de lo falso.</strong> Los informes entregan hallazgos ciertos y falsos mezclados, sin un criterio que los separe. Quien recibe el informe no puede actuar sobre ningún renglón sin reproducirlo primero a mano, de modo que la verificación no se resuelve: se traslada a quien menos herramientas tiene para hacerla.</p>
+<p><strong>Tercera: no reatacan.</strong> El ciclo termina en el informe. A partir de ahí, que la vulnerabilidad esté cerrada es una afirmación de quien aplicó la corrección, no una medición sobre el objetivo. Nadie vuelve a lanzar el mismo ataque contra el sistema ya modificado para comprobar si sigue funcionando.</p>
+<p>A lo anterior se añade que ninguna publica su propia tasa de error. Calcularla exige un objetivo de verdad conocida —saber de antemano qué vulnerabilidades tiene y, sobre todo, cuáles no tiene— y los sistemas de terceros que estas herramientas auditan no ofrecen ese dato.</p>
+<h2>3.2 Criterios de solución</h2>
+<table>
+<thead>
+<tr>
+<th>Criterio</th>
+<th>Umbral</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tasa de detección sobre objetivos vulnerables</td>
+<td>≥ 80 %</td>
+</tr>
+<tr>
+<td>Tasa de mitigación tras aplicar la corrección</td>
+<td>≥ 80 %</td>
+</tr>
+<tr>
+<td>Falsos positivos sobre objetivo corregido</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Preservación funcional tras el parche</td>
+<td>100 %</td>
+</tr>
+<tr>
+<td>Tiempo medio de detección por vector (RNF-05)</td>
+<td>&lt; 5 s</td>
+</tr>
+<tr>
+<td>Tiempo medio de análisis y corrección (RNF-05)</td>
+<td>&lt; 20 s</td>
+</tr>
+<tr>
+<td>Reproducibilidad de las tasas entre corridas</td>
+<td>CV &lt; 5 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Por qué el cero de falsos positivos va acompañado de un mínimo de detección.</strong> Los dos criterios se exigen juntos porque cada uno, por separado, se puede satisfacer sin servir de nada. Un detector que no reportara nunca ningún hallazgo obtendría cero falsos positivos y una puntuación perfecta en el primer criterio, siendo completamente inútil. Y un detector que reportara todo obtendría detección máxima entregando un informe en el que nada se puede distinguir.</p>
+<p>Por eso el criterio es doble y por eso ambos se miden sobre el mismo objetivo en dos estados: vulnerable, donde todo lo que no se detecte es un falso negativo, y corregido, donde todo lo que se detecte es un falso positivo. Medir uno solo de los dos estados premia a un detector ciego o a un detector ruidoso, según cuál se elija.</p>
+<h2>3.3 Restricciones de la solución</h2>
+<table>
+<thead>
+<tr>
+<th>Restricción</th>
+<th>Descripción</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RNF-02</td>
+<td>Rechaza cualquier objetivo que no sea el servidor local, impidiendo su uso contra sistemas de terceros</td>
+</tr>
+<tr>
+<td>RNF-03</td>
+<td>Se degrada de forma controlada ante la ausencia de conexión a internet</td>
+</tr>
+<tr>
+<td>RNF-08</td>
+<td>Se ejecuta sin privilegios administrativos, en Windows y GNU/Linux</td>
+</tr>
+<tr>
+<td>RNF-09</td>
+<td>Ningún parche se aplica sin respaldo verificable previo</td>
+</tr>
+<tr>
+<td>—</td>
+<td>Opera exclusivamente con herramientas gratuitas o de código abierto</td>
+</tr>
+</tbody>
+</table>
+<div class="pb"></div>
+
+<h1>4. Justificación</h1>
+<p>La necesidad de reducir la brecha entre el conocimiento teórico y la práctica en seguridad web es imperativa. Los estudiantes que interactúan con sistemas vulnerables y reciben retroalimentación inmediata pueden internalizar buenas prácticas de programación segura de manera más efectiva. La integración de inteligencia artificial en el ciclo de corrección representa una innovación que puede acelerar el aprendizaje al proporcionar explicaciones claras y código corregido. El software automatiza el ciclo de detección, ataque controlado y autorreparación de vulnerabilidades web para reducir el riesgo de brechas de seguridad en aplicaciones hospedadas localmente.</p>
+<h2>4.1 Utilidad metodológica</h2>
+<p>La aportación principal del proyecto no es la herramienta, sino el criterio con que decide qué reportar. El control negativo —repetir la misma prueba con un valor inofensivo y descartar el hallazgo si el criterio también se activa— no tiene nada de específico de la seguridad informática: es el control de un experimento aplicado a un criterio de software. Responde siempre a la misma pregunta: ¿el criterio se activó por lo que afirma medir, o se activa con cualquier cosa? Ese razonamiento es trasladable a cualquier sistema que deba decidir si lo que observa pertenece a una categoría, con independencia del dominio.</p>
+<p>Lo mismo ocurre con la construcción de objetivos de verdad conocida. Todo detector se enfrenta al mismo obstáculo: el mundo real no viene etiquetado, de modo que no hay con qué calcular la tasa de error. Construir el objetivo junto con el detector resuelve ese obstáculo, con dos condiciones igualmente generales: hacen falta los dos modos —el que contiene lo que se busca y el que no—, porque midiendo solo sobre el limpio un detector que no reportara nada obtendría una puntuación perfecta siendo inútil; y el modo limpio debe construirse como el peor caso, no como uno cómodo.</p>
+<h2>4.2 Pertinencia formativa</h2>
+<p>El sistema incorpora una explicación paso a paso de cada vulnerabilidad: muestra el código vulnerable, el código corregido y la razón del cambio. Esa función orienta el proyecto a quien está aprendiendo, y no únicamente a un auditor profesional.</p>
+<h2>4.3 Derechos digitales y marco normativo</h2>
+<p>Una herramienta que lanza ataques reales y lee datos personales no es neutral respecto de los derechos de las personas. El proyecto se acota por tres marcos, y la acotación está implementada en el código, no solo declarada en este documento.</p>
+<p><strong>Protección de datos personales.</strong> El sistema demuestra la fuga de información personal —correos y contraseñas— porque es la vulnerabilidad que mejor se entiende viéndola. Eso obliga a tratar esos datos como lo que son. En México el marco aplicable a una empresa privada, que es el destinatario del proyecto, es la <strong>Ley Federal de Protección de Datos Personales en Posesión de los Particulares</strong> publicada en el Diario Oficial de la Federación el 20 de marzo de 2025 y vigente desde el día siguiente, que derogó la ley de 2010 y trasladó la autoridad de aplicación del extinto INAI a la Secretaría Anticorrupción y Buen Gobierno, conservando los derechos de acceso, rectificación, cancelación y oposición. La legislación estatal —la <strong>Ley de Protección de Datos Personales en Posesión de Sujetos Obligados del Estado de Jalisco y sus Municipios</strong> (Decreto 26420/LXI/17)— obliga a los sujetos obligados del ámbito estatal y municipal, de modo que sería la norma aplicable si el sistema se empleara en una dependencia pública, no en el comercio que es su caso de uso principal. La distinción importa: el deber de seguridad existe en ambos casos, pero la autoridad y el procedimiento no son los mismos.</p>
+<p>Consecuencia de diseño: los datos personales que el laboratorio expone son <strong>ficticios y generados para la demostración</strong>. El formulario de alta de la tienda advierte de forma expresa, y en lugar visible, que no debe escribirse una contraseña real, porque la contraseña se almacena sin cifrar a propósito y se proyecta en pantalla durante la demostración. Esa advertencia tiene una prueba automatizada que la vigila, porque es parte de la funcionalidad y no un adorno.</p>
+<p><strong>Legalidad del ataque.</strong> El acceso no autorizado a sistemas informáticos es delito en México: el Código Penal Federal lo tipifica en el Título Noveno, Capítulo II, «Acceso ilícito a sistemas y equipos de informática» (artículos 211 bis 1 a 211 bis 7). Por eso la restricción RNF-02 no es una recomendación de uso: el motor <strong>rechaza</strong> todo objetivo que no sea el servidor local y los doce vectores no admiten excepción alguna. Los módulos de reconocimiento y auditoría genérica sí pueden apuntar a un objetivo externo, pero exigen que quien los invoca declare contar con autorización, y la autorización se pide en el motor, no solo en la interfaz, para que no pueda eludirse llamando al código directamente. Esta decisión está tomada sobre el antecedente de Happe y Cito (2023), que documentaron acciones fuera del alcance autorizado cuando se deja decidir al modelo.</p>
+<p><strong>Uso responsable de la inteligencia artificial.</strong> El proyecto se alinea con la Recomendación sobre la Ética de la Inteligencia Artificial de la UNESCO (2021) y los Principios de la OCDE sobre IA (2019) en tres puntos concretos y comprobables: <em>supervisión humana</em>, porque todo parche puede revisarse y aplicarse individualmente y existe respaldo previo reversible (RNF-09); <em>transparencia</em>, porque el informe indica siempre si la corrección la generó el modelo o el catálogo local de respaldo, y el modelo no puede modificar ni eliminar un hallazgo, únicamente anotarlo; y <em>no maleficencia</em>, porque el catálogo de ataques es cerrado y predefinido, de manera que el modelo no genera acciones ofensivas nuevas. La elección de un catálogo cerrado en lugar de generación libre proviene directamente de la advertencia de Xu et al. (2024) sobre el potencial de uso indebido.</p>
+<p><strong>Lo que este marco no cubre.</strong> El sistema no realiza evaluación de impacto en la privacidad ni cifra los datos del laboratorio, porque esos datos son ficticios por construcción. Si el prototipo se llevara a producción sobre datos reales, ambas cosas serían requisitos previos, y es una limitación declarada y no resuelta en esta etapa.</p>
+<div class="pb"></div>
+
+<h1>5. Objetivos</h1>
+<h2>5.1 Objetivo general</h2>
+<p>Desarrollar un sistema automatizado que integre pruebas de penetración e inteligencia artificial para la detección y reparación de vulnerabilidades en aplicaciones web construidas con Python y Flask, con fines de aprendizaje práctico, capaz de ejecutar ataques controlados sobre un objetivo propio, generar explicaciones técnicas en español y proponer parches funcionales verificables.</p>
+<h2>5.2 Objetivos específicos</h2>
+<ol>
+<li>
+<p>Diseñar e implementar un sistema gestor de contenidos (CMS) con vulnerabilidades intencionales que sirva como banco de pruebas controlado, con registro, inicio de sesión, publicación de páginas, carga de archivos y comentarios.</p>
+</li>
+<li>
+<p>Construir un motor de ataques automatizados en Python capaz de ejecutar pruebas de seguridad reales de las doce vulnerabilidades del catálogo —inyección SQL, XSS reflejado, XSS almacenado, ejecución remota de código por carga de archivos, referencia directa insegura a objetos, recorrido de rutas, inyección de comandos, divulgación de información, falsificación de petición del lado del servidor, inyección de plantillas del lado del servidor, redirección abierta y falsificación de petición en sitios cruzados— sobre los objetivos de prueba.</p>
+</li>
+<li>
+<p>Integrar una interfaz de programación de inteligencia artificial, a través del servicio Groq, para analizar el código vulnerable y generar explicaciones, categoría OWASP, puntuación CVSS y parches automáticos en formato estructurado. El sistema no depende de un modelo único: recorre una lista de preferencia encabezada por <code>gpt-oss-120b</code> y desciende al siguiente disponible cuando la cuota diaria del primero se agota.</p>
+</li>
+<li>
+<p>Desarrollar un tablero interactivo con Streamlit que permita ejecutar los ataques, visualizar los análisis y aplicar los parches con respaldo automático del archivo original.</p>
+</li>
+<li>
+<p>Implementar un mecanismo de persistencia que registre para cada incidencia el tipo de ataque, la carga útil, el código de reparación y el sello de tiempo, garantizando la trazabilidad.</p>
+</li>
+<li>
+<p>Validar la efectividad del sistema mediante pruebas que comparen el estado del código y la respuesta del objetivo antes y después de aplicar los parches.</p>
+</li>
+</ol>
+<div class="pb"></div>
+
+<h1>6. Diseño y metodología</h1>
+<h2>6.1 Tipo de investigación</h2>
+<p>El trabajo adopta un enfoque mixto con predominio del desarrollo tecnológico, de alcance experimental y con estudio de caso. Es experimental porque somete al prototipo a pruebas controladas cuyo resultado se mide de forma objetiva —la vulnerabilidad se explota o no se explota, se mitiga o no se mitiga— y compara sistemáticamente el estado del objetivo antes y después de cada intervención. Es estudio de caso porque documenta el proceso completo de diseño, construcción y validación de un prototipo único.</p>
+<h2>6.2 Variables</h2>
+<table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Variable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Independiente</td>
+<td>La aplicación o no del parche generado por el sistema</td>
+</tr>
+<tr>
+<td>Dependiente</td>
+<td>Explotabilidad de la vulnerabilidad (cumplimiento del criterio de éxito del ataque)</td>
+</tr>
+<tr>
+<td>Dependiente</td>
+<td>Preservación de la funcionalidad (resultado de la batería funcional)</td>
+</tr>
+<tr>
+<td>Dependiente</td>
+<td>Tiempo de respuesta del ciclo, en segundos</td>
+</tr>
+<tr>
+<td>De control</td>
+<td>Versión del objetivo, carga útil, modelo de lenguaje y temperatura</td>
+</tr>
+</tbody>
+</table>
+<h2>6.3 Componentes del sistema</h2>
+<table>
+<thead>
+<tr>
+<th>Componente</th>
+<th>Función</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Objetivos vulnerables</td>
+<td>Dos aplicaciones web con 12 vulnerabilidades documentadas del OWASP Top 10</td>
+</tr>
+<tr>
+<td>Catálogo</td>
+<td>Fuente única: nombre, severidad, CVSS, OWASP, CWE, <em>endpoint</em> y corrección</td>
+</tr>
+<tr>
+<td>Motor de ataque</td>
+<td>Un vector por vulnerabilidad, con invariante de evidencia</td>
+</tr>
+<tr>
+<td>Reconocimiento</td>
+<td>Rutas, cabeceras, métodos, criptografía TLS, DNS, subdominios, correo</td>
+</tr>
+<tr>
+<td>Auditoría genérica</td>
+<td>Exploración e inyección sobre objetivos autorizados</td>
+</tr>
+<tr>
+<td>Verificación</td>
+<td>Control negativo, reproducibilidad y veredicto por hallazgo</td>
+</tr>
+<tr>
+<td>Explotabilidad</td>
+<td>Demuestra el hallazgo obteniendo un dato que el ataque no contenía</td>
+</tr>
+<tr>
+<td>Remediación</td>
+<td>Propone la corrección, respalda, valida sintaxis y aplica</td>
+</tr>
+<tr>
+<td>Detección</td>
+<td>12 reglas Sigma, cada una declarando su fuente de registro</td>
+</tr>
+<tr>
+<td>Trazabilidad</td>
+<td>Correspondencia con CWE, CAPEC, MITRE ATT&amp;CK y D3FEND</td>
+</tr>
+<tr>
+<td>Arneses de medición</td>
+<td>Calculan las matrices de confusión del propio sistema</td>
+</tr>
+<tr>
+<td>Panel de control</td>
+<td>Interfaz de operación y consulta de informes</td>
+</tr>
+</tbody>
+</table>
+<h2>6.4 Materiales y recursos</h2>
+<table>
+<thead>
+<tr>
+<th>Capa</th>
+<th>Tecnología</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lenguaje</td>
+<td>Python 3.13</td>
+</tr>
+<tr>
+<td>Objetivos vulnerables</td>
+<td>Flask + SQLite</td>
+</tr>
+<tr>
+<td>Motor de ataque y reconocimiento</td>
+<td>Requests, dnspython, cryptography, BeautifulSoup</td>
+</tr>
+<tr>
+<td>Modelo de lenguaje</td>
+<td><code>gpt-oss-120b</code> y modelos de respaldo, vía la interfaz de Groq</td>
+</tr>
+<tr>
+<td>Interfaz</td>
+<td>Streamlit</td>
+</tr>
+<tr>
+<td>Pruebas</td>
+<td>pytest — 988 pruebas automatizadas</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Recursos materiales.</strong> Dos equipos de cómputo personales de 64 bits, 8 GB de memoria, sistema operativo Windows; conexión a internet doméstica; y el aula de cómputo del plantel para las sesiones de prueba.</p>
+<p><strong>Recursos financieros.</strong> El proyecto no requirió inversión monetaria directa, lo que constituye en sí mismo uno de sus resultados, dado que la justificación económica es parte del planteamiento.</p>
+<h2>6.5 Metodología de desarrollo</h2>
+<p>Se aplicó una metodología ágil de tipo Scrum adaptada al tamaño del equipo, con ciclos de trabajo de dos semanas. Al inicio de cada ciclo se seleccionaban los elementos de la lista de pendientes derivados de los requerimientos funcionales; al cierre se realizaba una revisión con el asesor y se ajustaba la lista.</p>
+<p>Resultó adecuada por dos razones: el equipo es pequeño y trabaja en el mismo espacio, lo que hace innecesarios los mecanismos formales de coordinación; y la naturaleza exploratoria del componente de inteligencia artificial obligaba a revisar las decisiones de diseño con frecuencia, dado que el comportamiento del modelo solo puede conocerse experimentando con él.</p>
+<div class="pb"></div>
+
+<h1>7. Ejecución y construcción</h1>
+<h2>7.1 Procedimiento de prueba</h2>
+<p>Para cada escenario del catálogo se siguió un procedimiento idéntico de siete etapas:</p>
+<ol>
+<li>Restauración del objetivo a su estado vulnerable inicial.</li>
+<li>Verificación de que el objetivo responde correctamente en operación normal.</li>
+<li>Ejecución del ataque y registro del resultado previo.</li>
+<li>Solicitud del análisis al módulo de inteligencia artificial y registro de la respuesta.</li>
+<li>Aplicación del parche con respaldo previo.</li>
+<li>Ejecución de la batería funcional para comprobar que la aplicación conserva su comportamiento.</li>
+<li>Reejecución del mismo ataque para determinar la mitigación.</li>
+</ol>
+<p>Cada escenario se repitió en tres ocasiones independientes, con el fin de contrastar el no determinismo del modelo de lenguaje.</p>
+<p>Entre la etapa 5 y la etapa 7 se borran los datos acumulados por el ataque, sin tocar el código. La razón se midió: el parche de XSS almacenado sanea la <strong>entrada</strong>, de modo que el comentario que la etapa 3 guardó en crudo se sigue sirviendo y el ataque acierta aunque el parche esté correctamente aplicado. Verificar sin limpiar produce un falso «sigue abierta» en aproximadamente uno de cada doce escenarios.</p>
+<h2>7.2 Instrumentos de recolección de datos</h2>
+<p>Tres instrumentos: la tabla de auditoría de la base de datos, que registra automáticamente cada incidencia con su sello de tiempo; un conjunto de arneses de pruebas automatizadas que ejecutan las vulnerabilidades del catálogo en secuencia y producen una matriz de resultados; y una guía de observación aplicada durante las sesiones de uso con estudiantes.</p>
+<h2>7.3 Condiciones de prueba</h2>
+<table>
+<thead>
+<tr>
+<th>Escenario</th>
+<th>Qué mide</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Objetivos del laboratorio (CMS y tienda)</td>
+<td>El ciclo completo, con verdad conocida</td>
+</tr>
+<tr>
+<td>Objetivo de control en dos modos (limpio / expuesto)</td>
+<td>Falsos positivos y falsos negativos del reconocimiento de rutas</td>
+</tr>
+<tr>
+<td>Cuatro zonas DNS inyectadas (limpia, expuesta, rota, caduca)</td>
+<td>Reconocimiento de dominio, sin tráfico de red</td>
+</tr>
+<tr>
+<td>OWASP PyGoat — aplicación de autoría independiente</td>
+<td>Comportamiento contra código que no escribimos</td>
+</tr>
+</tbody>
+</table>
+<h2>7.4 Habilidades de ingeniería obtenidas</h2>
+<p><strong>Lo que creía al empezar.</strong> Partía de la idea de que vulnerar un sistema era algo muy complicado, reservado a especialistas. Esa idea se sostenía en dos cosas: la imagen que dan las películas —alguien tecleando a gran velocidad frente a una pantalla indescifrable— y, sobre todo, la propia formación: en clase se enseña a construir, nunca a romper. El objetivo siempre es que el programa funcione, y quien lo prueba es el mismo que lo escribió, así que nunca se ve el otro lado. Lo que no se ve parece difícil.</p>
+<p><strong>El momento en que cambió.</strong> Al probar el primer ataque contra mi propio gestor de contenidos, escribí una inyección SQL elemental en el campo de la contraseña y entré sin credenciales, al primer intento. La reacción inmediata fue de incredulidad: doce caracteres en un formulario que yo mismo había escrito la semana anterior y que daba por correcto. No fue un descuido puntual, sino la forma normal en que sé programar, y así de accesible resultó romperla.</p>
+<p><strong>Cómo cambió mi forma de programar.</strong> Hoy, cada vez que escribo algo que recibe datos, la primera pregunta que me hago es de dónde viene ese dato y quién lo escribió. Antes daba por hecho que en un campo «usuario» vendría un usuario. En la práctica eso significa consultas parametrizadas en lugar de concatenación, escapar lo que se envía a la pantalla, validar la entrada con una expresión regular en vez de confiar en ella, y no incorporar datos del usuario a una ruta de archivo sin depurarlos.</p>
+<p>Lo que no esperaba es que esa misma pregunta —quién escribió ese dato— resultara ser la que después permitió resolver los falsos positivos. Sirve en los dos sentidos: al programar, para no confiar en lo que entra; al auditar, para no concluir a partir de lo que sale.</p>
+<p><strong>La parte que más me costó.</strong> Conseguir que el sistema distinguiera si dos respuestas del servidor correspondían a la misma página de error o a páginas distintas. Sin esa distinción el descubrimiento de rutas no tiene valor: si no se puede separar la página de «no encontrado» de una página real, cualquier ruta parece existir.</p>
+<p>feroxbuster, una herramienta ampliamente utilizada, resuelve este problema con <em>simhash</em> y un umbral de distancia de 3 sobre 64 bits. Lo implementé tal cual y no funcionó, y no falló de forma evidente: producía resultados aparentemente razonables hasta que se revisaban uno por uno. Al estar empleando el criterio de una herramienta que sí funciona, asumí que el error era mío y dediqué un tiempo considerable a releer mi propio código buscando un fallo que no estaba ahí.</p>
+<p><strong>Cómo lo resolví.</strong> Dejé de buscar el error y medí. Tomé dos páginas de error idénticas salvo por la ruta solicitada —que por lógica deberían arrojar una distancia próxima a cero— y el resultado fue 8, casi el triple del umbral. Con ese dato la explicación apareció sola: <em>simhash</em> está diseñado para documentos extensos, donde una modificación pequeña altera pocos bits del resumen. Una página de error no es un documento extenso, y la ruta solicitada constituye una fracción significativa de su contenido, de modo que cambiarla altera muchos bits. No era un error de implementación: era un umbral correcto para un contexto distinto.</p>
+<p>Lo sustituí por dos pasos: normalizar primero el texto variable —la ruta probada, los números largos, los valores hexadecimales— y comparar después mediante similitud de Jaccard, que es estable ante cualquier longitud de documento. De ahí aprendí que un umbral publicado por una herramienta reconocida es válido para su contexto, no para todos; y que cuando algo no funciona y no se sabe por qué, medir el caso concreto da la respuesta antes que volver a leer el código.</p>
+<p><strong>Habilidades obtenidas, con evidencia verificable en el repositorio.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Habilidad</th>
+<th>Evidencia</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Escribir código legible y mantenible</td>
+<td>179 módulos; el catálogo como fuente única, de modo que agregar una vulnerabilidad se hace en un solo lugar</td>
+</tr>
+<tr>
+<td>Probar el propio código con rigor</td>
+<td>988 pruebas automatizadas, incluidas las que levantan el objetivo, le aplican los 12 parches y comprueban que los ataques ya no funcionan</td>
+</tr>
+<tr>
+<td>Medir en lugar de suponer</td>
+<td>Tres arneses ejecutables por línea de órdenes que reproducen las matrices reportadas</td>
+</tr>
+<tr>
+<td>Leer documentación normativa en inglés</td>
+<td>RFC 7208, 7465, 7484, 7505, 8446, 8460, 8461 y 8996; guía WSTG de OWASP; fichas de MITRE ATT&amp;CK, CAPEC y D3FEND</td>
+</tr>
+<tr>
+<td>Usar control de versiones con disciplina</td>
+<td>65 revisiones fechadas, cada una con su motivo; la bitácora se derivó del historial</td>
+</tr>
+<tr>
+<td>Depurar un fallo de causa desconocida</td>
+<td>El caso de <em>simhash</em>; el de una recursión que mantenía toda la suite en verde con la batería completa inoperante; y el de un fallo intermitente que se resolvió construyendo la condición en lugar de esperar a que reapareciera</td>
+</tr>
+<tr>
+<td>Diseñar en módulos independientes</td>
+<td>Motor, reconocimiento, verificación, remediación y panel separados; los módulos añadidos no alteran el ciclo de los 12 vectores</td>
+</tr>
+<tr>
+<td>Reconocer un resultado propio erróneo</td>
+<td>255 falsos positivos identificados en mi propio sistema, con su causa y su medición antes y después</td>
+</tr>
+</tbody>
+</table>
+<div class="pb"></div>
+
+<h1>8. Resultados</h1>
+<p>Los informes de respaldo de cada tabla están en la carpeta <code>reports/</code>, con marca de tiempo y reproducibles por línea de órdenes.</p>
+<h2>8.1 Ciclo completo con las correcciones deterministas</h2>
+<p><strong>Tabla 1.</strong> Ciclo completo — 72 escenarios (2 objetivos × 12 vectores × 3 repeticiones). Corrida del 2 de noviembre de 2026, con las correcciones del catálogo.</p>
+<table>
+<thead>
+<tr>
+<th>Indicador</th>
+<th>Meta</th>
+<th>Resultado</th>
+<th>¿Cumple?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tasa de detección</td>
+<td>≥ 80 %</td>
+<td>100.0 % (72 de 72)</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Tasa de mitigación tras el parche</td>
+<td>≥ 80 %</td>
+<td>100.0 % (72 de 72)</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Preservación funcional</td>
+<td>100 %</td>
+<td>100.0 %</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Falsos positivos sobre objetivo corregido</td>
+<td>0</td>
+<td>0</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Tiempo medio de detección (RNF-05)</td>
+<td>&lt; 5 s</td>
+<td>0.67 s (máx. 6.61 s)</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Tiempo medio de verificación del cierre</td>
+<td>—</td>
+<td>0.10 s (máx. 0.44 s)</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>El ataque termina en cuanto una carga útil confirma la vulnerabilidad; la verificación posterior debe agotar todas las cargas útiles del vector para poder afirmar que ninguna funciona. Por eso se reportan por separado: probar un negativo cuesta más que encontrar un positivo, y el umbral de cinco segundos del RNF-05 se fijó para la detección.</p>
+<p><strong>Tabla 2.</strong> Dispersión entre corridas. Cada indicador recalculado por corrida individual (objetivo × repetición) y resumido con su coeficiente de variación. La Tabla 1 dice cuánto; esta dice si ese cuánto se repite.</p>
+<table>
+<thead>
+<tr>
+<th>Indicador</th>
+<th>n</th>
+<th>Media</th>
+<th>Desv. típica</th>
+<th>Mín.</th>
+<th>Máx.</th>
+<th>CV</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tasa de detección</td>
+<td>6</td>
+<td>100.00 %</td>
+<td>0.00 %</td>
+<td>100.00 %</td>
+<td>100.00 %</td>
+<td>0.00 %</td>
+</tr>
+<tr>
+<td>Tasa de aplicación del parche</td>
+<td>6</td>
+<td>100.00 %</td>
+<td>0.00 %</td>
+<td>100.00 %</td>
+<td>100.00 %</td>
+<td>0.00 %</td>
+</tr>
+<tr>
+<td>Tasa de mitigación</td>
+<td>6</td>
+<td>100.00 %</td>
+<td>0.00 %</td>
+<td>100.00 %</td>
+<td>100.00 %</td>
+<td>0.00 %</td>
+</tr>
+<tr>
+<td>Preservación funcional</td>
+<td>6</td>
+<td>100.00 %</td>
+<td>0.00 %</td>
+<td>100.00 %</td>
+<td>100.00 %</td>
+<td>0.00 %</td>
+</tr>
+<tr>
+<td>Tiempo medio de ataque</td>
+<td>6</td>
+<td>668.28 ms</td>
+<td>34.84 ms</td>
+<td>633.90 ms</td>
+<td>702.40 ms</td>
+<td>5.21 %</td>
+</tr>
+<tr>
+<td>Tiempo medio de verificación</td>
+<td>6</td>
+<td>99.40 ms</td>
+<td>22.52 ms</td>
+<td>78.40 ms</td>
+<td>130.20 ms</td>
+<td>22.66 %</td>
+</tr>
+</tbody>
+</table>
+<p>El criterio de CV &lt; 5 % se fijó para las <strong>tasas</strong>, y las cuatro lo cumplen con CV de 0.00 %. Los tiempos se reportan en la misma tabla aunque el criterio no los cubra, y el de verificación lo excede con 22.66 %: es el indicador con menos valor absoluto —décimas de segundo— y por tanto el más sensible a la carga momentánea del equipo. Se deja a la vista en lugar de omitirlo porque un criterio que solo se informa cuando se cumple deja de ser un criterio.</p>
+<h2>8.2 Camino de la inteligencia artificial</h2>
+<p>El indicador de origen de las correcciones y el tiempo de análisis solo pueden medirse con clave de interfaz de programación activa. Cuatro corridas la tuvieron.</p>
+<p><strong>Tabla 3.</strong> Origen de las correcciones y tiempo de análisis, por corrida.</p>
+<table>
+<thead>
+<tr>
+<th>Corrida</th>
+<th>Escenarios</th>
+<th>Correcciones del modelo</th>
+<th>Del catálogo de respaldo</th>
+<th>Tiempo medio de análisis</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>28 de septiembre de 2026</td>
+<td>72</td>
+<td>98.6 %</td>
+<td>1.4 %</td>
+<td>24.74 s</td>
+</tr>
+<tr>
+<td>30 de septiembre de 2026 (a)</td>
+<td>72</td>
+<td>81.9 %</td>
+<td>18.1 %</td>
+<td>27.86 s</td>
+</tr>
+<tr>
+<td>30 de septiembre de 2026 (b)</td>
+<td>72</td>
+<td>79.2 %</td>
+<td>20.8 %</td>
+<td>40.73 s</td>
+</tr>
+<tr>
+<td>6 de octubre de 2026</td>
+<td>60</td>
+<td>93.3 %</td>
+<td>6.7 %</td>
+<td>26.71 s</td>
+</tr>
+<tr>
+<td><strong>Rango</strong></td>
+<td><strong>276</strong></td>
+<td><strong>79.2 – 98.6 %</strong></td>
+<td><strong>1.4 – 20.8 %</strong></td>
+<td><strong>24.74 – 40.73 s</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Corrección respecto de la versión anterior de este documento.</strong> La versión previa reportaba un único valor, 98.6 %, que corresponde a la primera de las cuatro corridas y es el más favorable de los cuatro. Esa cifra está medida y el informe que la respalda existe, pero presentarla sola describe mal el fenómeno: el camino del modelo <strong>no es determinista</strong> y la variación entre corridas es de casi veinte puntos. Lo correcto es el rango, y por eso se sustituye. Esta es también la razón por la que las cifras del apartado 8.1 —las que sostienen los criterios de solución— se miden con las correcciones del catálogo, que sí son deterministas y reproducibles.</p>
+<p><strong>El criterio de los 20 segundos no se cumple en ninguna de las cuatro corridas.</strong> La causa está identificada y es externa al diseño: el modelo de lenguaje se consume a través de una cuenta gratuita con límite de tokens por minuto, y el sistema espera deliberadamente antes de cada petición para no excederlo. Esa espera, y no el cómputo, es la que domina el tiempo medido. La prueba es que el tiempo de detección, que no realiza llamadas externas, fue de 0.67 segundos frente a un umbral de 5, en la misma corrida y el mismo equipo.</p>
+<p>Ya se aplicó una optimización con efecto medido: enviar al modelo únicamente el bloque vulnerable en lugar del archivo completo redujo el consumo de 6 190 a 365 tokens, un <strong>94 %</strong> menos. Lo que resta depende de la cuota contratada, no del diseño.</p>
+<p><strong>Rescate cuando la corrección del modelo no pasa las validaciones.</strong> Un parche puede compilar y aun así romper la aplicación. Se midieron dos casos reales: una corrección devuelta con marcadores de consulta de MySQL (<code>%s</code>) contra un objetivo que usa SQLite (<code>?</code>), que supera la validación sintáctica y falla en ejecución; y una corrección que cerraba su vector dejando un <em>endpoint</em> sin servicio. Por eso el sistema fotografía la salud de los <em>endpoints</em> antes de parchear y la compara después; si hubo regresión y la corrección provenía del modelo, entra la del catálogo. El informe indica siempre cuál se aplicó, porque «la inteligencia artificial lo arregló» y «la inteligencia artificial lo intentó y entró el catálogo» no son lo mismo.</p>
+<h2>8.3 Matrices de confusión</h2>
+<p><strong>Tabla 4.</strong> Las tres matrices del sistema, cada una sobre su propio objetivo de verdad conocida.</p>
+<table>
+<thead>
+<tr>
+<th>Escenario</th>
+<th>VP</th>
+<th>FP</th>
+<th>FN</th>
+<th>VN</th>
+<th>Precisión</th>
+<th>Sensibilidad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ciclo completo (laboratorio)</td>
+<td>72</td>
+<td>0</td>
+<td>0</td>
+<td>72</td>
+<td>1.000</td>
+<td>1.000</td>
+</tr>
+<tr>
+<td>Reconocimiento de rutas</td>
+<td>41</td>
+<td>0</td>
+<td>0</td>
+<td>143</td>
+<td>1.000</td>
+<td>1.000</td>
+</tr>
+<tr>
+<td>Análisis de dominio</td>
+<td>48</td>
+<td>0</td>
+<td>0</td>
+<td>506</td>
+<td>1.000</td>
+<td>1.000</td>
+</tr>
+</tbody>
+</table>
+<p>El objetivo de control del reconocimiento de rutas está construido como el peor caso: una aplicación de página única con ruta general que responde HTTP 200 a cualquier ruta, repite la ruta pedida en el cuerpo y menciona «admin», «configuración» y «API_KEY». Reúne además las trampas que producen falsos positivos contra un dominio real: anuncia PUT, DELETE y TRACE en la cabecera <code>Allow</code> y los responde con 405, publica un banner con CVE conocidos, tiene un formulario de acceso en la cabecera, cita un rastreo de error en su página de ayuda y responde 403 a cualquier petición con parámetros.</p>
+<p>Las cuatro zonas DNS del análisis de dominio cubren los cuatro estados en que puede encontrarse una configuración: bien configurada (y con comodín, que es lo que convierte a un escáner sin calibrar en una máquina de falsos positivos), ausente, <strong>publicada y no funcional</strong>, y caducada por el paso del tiempo. El tercer estado es el más frecuente en un dominio real y es peor que la ausencia, porque quien publicó el registro se cree protegido.</p>
+<h2>8.4 Medición contra código de autoría independiente</h2>
+<p><strong>Tabla 5.</strong> OWASP PyGoat, aplicación de terceros levantada en local.</p>
+<table>
+<thead>
+<tr>
+<th>Indicador</th>
+<th>Resultado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Páginas / parámetros / peticiones</td>
+<td>60 / 2 760 / 11 125</td>
+</tr>
+<tr>
+<td>Hallazgos</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Confirmados por control negativo</td>
+<td>2</td>
+</tr>
+<tr>
+<td>Refutados</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Falsos positivos</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>Los dos confirmados son laboratorios de XSS que el propio PyGoat documenta como vulnerables: dos verdaderos positivos y cero falsos positivos sobre código que no escribimos.</p>
+<h2>8.5 Falsos positivos corregidos durante el desarrollo</h2>
+<p><strong>Tabla 6.</strong> Falsos positivos localizados en el propio sistema, con su cifra antes y después.</p>
+<table>
+<thead>
+<tr>
+<th>Módulo</th>
+<th>Antes</th>
+<th>Después</th>
+<th>Eliminados</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Descubrimiento de rutas</td>
+<td>94</td>
+<td>0</td>
+<td>94</td>
+</tr>
+<tr>
+<td>Auditoría genérica</td>
+<td>81</td>
+<td>6</td>
+<td>75</td>
+</tr>
+<tr>
+<td>Subdominios</td>
+<td>82</td>
+<td>3</td>
+<td>79</td>
+</tr>
+<tr>
+<td>Reconocimiento externo</td>
+<td>7</td>
+<td>0</td>
+<td>7</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td></td>
+<td></td>
+<td><strong>255</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Tabla 7.</strong> Guardas verificadas por mutación: se relajó cada criterio en memoria y se volvió a correr el arnés, para comprobar que la guarda sirve de algo. Es la contraparte de la tabla anterior: allí se cuentan los falsos positivos que se encontraron; aquí, los que la guarda impide que vuelvan.</p>
+<table>
+<thead>
+<tr>
+<th>Guarda</th>
+<th>Al relajarla</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Integridad de subrecursos: solo terceros, no el dominio propio</td>
+<td>FP 0 → 3</td>
+</tr>
+<tr>
+<td>CSP nivel 3: <code>'unsafe-inline'</code> junto a un <em>nonce</em> lo ignora el navegador</td>
+<td>FP 0 → 2</td>
+</tr>
+<tr>
+<td><em>Clickjacking</em> afirmado por el efecto (<code>frame-ancestors</code>), no por la cabecera</td>
+<td>FP 0 → 1</td>
+</tr>
+<tr>
+<td>TLS 1.3 no lleva el intercambio de claves en el nombre; umbral por tipo de clave</td>
+<td>FP 0 → 2</td>
+</tr>
+<tr>
+<td>MTA-STS y TLS-RPT: exigir el marcador, no que el nombre conteste</td>
+<td>FP 0 → 2</td>
+</tr>
+<tr>
+<td>RDAP: el nombre devuelto debe coincidir con el consultado</td>
+<td>FP 0 → 2</td>
+</tr>
+<tr>
+<td>Rutas declaradas en <code>robots.txt</code> y <code>sitemap.xml</code>, probadas y no solo listadas</td>
+<td>FN 0 → 1</td>
+</tr>
+<tr>
+<td>Mapas de código: el paquete debe declararlo, y el cuerpo cumplir su firma</td>
+<td>FN 0 → 4</td>
+</tr>
+<tr>
+<td>HSTS medido sobre HTTPS, donde la cabecera es válida</td>
+<td>FN 0 → 2</td>
+</tr>
+<tr>
+<td>Criterios de calidad de cabeceras, apagados en conjunto</td>
+<td>FN 0 → 12</td>
+</tr>
+</tbody>
+</table>
+<p>Las guardas cuya mutación produce falsos <strong>negativos</strong> son las que más interesan: un falso negativo no aparece en ningún informe, de modo que nadie lo ve. En este sistema el efecto es sistemático y tiene explicación de arquitectura: cada hallazgo exige veredicto para entrar al informe y cada criterio tiene su control negativo, de modo que un criterio relajado deja de discriminar, su propio control se activa, y el hallazgo queda refutado antes de llegar al informe. Relajar un criterio cuesta sensibilidad, no precisión.</p>
+<p><strong>Una guarda que no se pudo medir, y se dice.</strong> La decisión de no reportar la <em>ausencia</em> de prefijo en una cookie no mueve la matriz al relajarla, porque ese tipo de hallazgo no tiene rama de corroboración y la regla de exigir veredicto lo descarta antes. Está justificada por la norma y por la práctica —es endurecimiento, no un defecto—, <strong>no por una medición</strong>, y mezclar las dos cosas sería precisamente lo que este trabajo evita.</p>
+<h2>8.6 Alcance del desarrollo</h2>
+<p><strong>Tabla 8.</strong> Magnitud del sistema construido, al 3 de noviembre de 2026.</p>
+<table>
+<thead>
+<tr>
+<th>Indicador</th>
+<th>Valor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Líneas de código Python</td>
+<td>34 618</td>
+</tr>
+<tr>
+<td>Módulos</td>
+<td>179</td>
+</tr>
+<tr>
+<td>Pruebas automatizadas</td>
+<td>988, en 53 archivos (970 unitarias y 18 de extremo a extremo)</td>
+</tr>
+<tr>
+<td>Revisiones con control de versiones</td>
+<td>65</td>
+</tr>
+<tr>
+<td>Periodo de desarrollo</td>
+<td>29 de mayo – 3 de noviembre de 2026</td>
+</tr>
+<tr>
+<td>Cobertura de MITRE ATT&amp;CK</td>
+<td>9 de 11 técnicas aplicables (81.8 %)</td>
+</tr>
+<tr>
+<td>Reglas de detección Sigma</td>
+<td>12, una por vector: 6 operan sobre el registro de acceso y 6 declaran que exigen instrumentar la aplicación</td>
+</tr>
+</tbody>
+</table>
+<p>La cobertura de ATT&amp;CK se calcula con criterio estricto: cuenta solo lo que ejerce el módulo de reconocimiento, porque que un vector del catálogo reproduzca una técnica no significa que el reconocimiento sepa descubrirla. Las parciales no suman. La lista de técnicas aplicables incluye a propósito las dos que no se cubren.</p>
+<p>Las reglas de detección declaran su fuente de registro porque el registro de acceso del servidor web no guarda el cuerpo de la petición. Una regla que afirmara detectar ahí un ataque enviado por POST estaría mintiendo. Se comprobó contra el registro real del CMS bajo ataque, y de ahí salió la corrección: dos reglas miraban únicamente la ruta y se activaban con visitas legítimas al mismo <em>endpoint</em>, 16 y 2 veces en una sola corrida.</p>
+<h2>8.7 Interpretación</h2>
+<p><strong>Sobre los falsos positivos.</strong> Un falso positivo es una afirmación sin respaldo: altera las cifras del informe y hace que el resto de los hallazgos pierdan valor, porque quien lo recibe no puede distinguir cuáles son ciertos. Para resolverlo, el sistema incorpora un módulo que —antes de reportar— intenta explotar la vulnerabilidad y exige obtener del objetivo un dato que el propio ataque no contenía. Un hallazgo que no supera esa comprobación no entra al informe.</p>
+<p>El principio es ese y es todo el módulo: <strong>la prueba tiene que ser algo que la carga útil no contenga</strong>. Enviar el testigo <code>ABC123</code> y verlo volver es reflexión, que la hace cualquier formulario; enviar <code>{{7*191}}</code> y recibir <code>1337</code> es ejecución, porque ese número no viajaba en la petición. La comprobación de que las pruebas no se autocumplen corre al cargar el módulo, no en una prueba aparte, y rechazó la primera prueba de inyección SQL que se escribió, porque el resultado del cálculo iba dentro de la propia carga útil.</p>
+<p>El efecto práctico es un cambio en quién realiza la verificación. Antes, el informe trasladaba ese trabajo a su destinatario, que debía reproducir cada hallazgo a mano. Ahora cada hallazgo llega con su control negativo, su reproducibilidad y su veredicto, y puede priorizarse y corregirse directamente.</p>
+<p>Conviene precisar el alcance: el cero se midió sobre escenarios de verdad conocida construidos para el proyecto. Es una medición, no una garantía aplicable a cualquier sistema. Y <strong>no demostrado no es no explotable</strong>: no existe demostración automática para XSS ni para redirección abierta, de modo que el sistema publica la lista de tipos que sabe demostrar, para que el informe no insinúe que comprobó y falló allí donde simplemente no puede comprobar.</p>
+<p><strong>Sobre los 255 falsos positivos corregidos.</strong> Se reportan porque constituyen un resultado, no un defecto del trabajo. Son la evidencia directa de que el problema que el proyecto aborda existe —medido en código propio, con su causa identificada y su cifra antes y después— y son lo que da significado al cero final: un cero sin historia no permite distinguir entre una medición rigurosa y un escenario cómodo. Además, cada uno de ellos dejó una prueba automatizada que impide que el criterio correspondiente vuelva a relajarse.</p>
+<h2>8.8 Comparación documentada con lo existente</h2>
+<p>El paso que distingue al sistema es la verificación del cierre, y no por ser el más complejo, sino porque es el único cuyo resultado no depende de un criterio propio: se relanza el mismo ataque sobre el objetivo ya modificado y o funciona o no funciona. Además es el único que no puede darse sin haber dado los tres anteriores. ZAP y Burp pueden volver a escanear, pero no generaron la corrección, de modo que no pueden verificar el cierre de un cambio que no realizaron.</p>
+<p><strong>Sobre la intervención humana.</strong> El sistema puede ejecutar el ciclo completo de forma automática, pero está diseñado para que cada parche pueda revisarse y aplicarse individualmente. En un entorno de producción, por bien construido que esté el mecanismo de sustitución de código, la práctica correcta es que una persona revise el cambio antes de aplicarlo. A ello se suma el respaldo automático previo a cada modificación (RNF-09), que permite revertir cualquier intervención.</p>
+<p><strong>En qué son superiores las herramientas consolidadas.</strong> La comparación debe reconocer sus ventajas.</p>
+<table>
+<thead>
+<tr>
+<th>Aspecto</th>
+<th>ZAP / Burp</th>
+<th>IACYBERSECURITY</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cobertura</td>
+<td>Cientos de clases de vulnerabilidad sobre decenas de tecnologías</td>
+<td>12 vectores sobre <em>endpoints</em> concretos</td>
+</tr>
+<tr>
+<td>Recorrido</td>
+<td>El rastreador ejecuta JavaScript</td>
+<td>Solo sigue enlaces <code>&lt;a href&gt;</code></td>
+</tr>
+<tr>
+<td>Autenticación</td>
+<td>Gestionan sesiones y flujos de acceso</td>
+<td>Requiere una sesión ya autenticada</td>
+</tr>
+<tr>
+<td>Protocolos</td>
+<td>WebSocket, GraphQL, HTTP/2, interfaces con esquema</td>
+<td>HTTP con formularios y parámetros</td>
+</tr>
+<tr>
+<td>Escala</td>
+<td>Diseñadas para sitios extensos</td>
+<td>11 125 peticiones para auditar 60 páginas</td>
+</tr>
+<tr>
+<td>Madurez</td>
+<td>Años de uso en producción, comunidad y extensiones</td>
+<td>Prototipo medido por su autor</td>
+</tr>
+</tbody>
+</table>
+<div class="pb"></div>
+
+<h1>9. Conclusiones</h1>
+<h2>9.1 A quién beneficia</h2>
+<p>A las organizaciones que operan un sitio web y no disponen de medios para auditarlo: comercios con tienda en línea, despachos y pequeñas empresas que procesan pagos o datos de clientes. Para ellas, la alternativa actual es un informe automatizado que no pueden interpretar, o ninguna auditoría. El sistema permite comprobar que los ataques más frecuentes no funcionan sobre su sitio, y corregirlos cuando sí funcionan.</p>
+<p>Beneficia también a quien desarrolla software por su cuenta y no tiene con qué revisar su propio código antes de publicarlo; y, por la vía metodológica, a cualquiera que construya un detector —del tipo que sea— y necesite saber si está midiendo lo que afirma medir.</p>
+<p>Y beneficia, por la vía de los derechos digitales, a las personas cuyos datos custodian esas organizaciones. El deber de seguridad que la ley impone al responsable del tratamiento no se cumple con una declaración de buenas intenciones; exige comprobar que los ataques conocidos no funcionan. Este sistema pone esa comprobación al alcance de quien hoy no puede pagarla.</p>
+<h2>9.2 Aprendizaje obtenido</h2>
+<p><strong>El principal: no confiar en los números propios sin evidencia que los respalde.</strong> Las tres matrices de confusión del proyecto arrojan precisión y sensibilidad de 1.000, y no están infladas: los datos son reales, los arneses son reproducibles y el objetivo de control está construido como el peor caso. Y aun así no detectaban <strong>cinco defectos del sistema</strong> —ocho al seguir el hilo de los tres primeros—, que aparecieron en la primera medición contra una aplicación de autoría independiente. Uno de ellos gastaba once mil peticiones en auditar una sola página.</p>
+<p>El error no estaba en cómo se midió, sino en contra qué. Un arnés construido sobre objetivos propios mide lo que esos objetivos tienen, y esos objetivos se escribieron —sin advertirlo— tal como la herramienta esperaba encontrarlos. De ahí se desprende que un resultado perfecto debe generar desconfianza antes que satisfacción: tres escenarios con idéntica puntuación máxima eran señal de que los tres se parecían demasiado entre sí.</p>
+<p>Ese mismo aprendizaje reapareció en una forma que no esperaba: <strong>una matriz no puede detectar lo que sustituye por un valor inyectado</strong>. Una biblioteca de criptografía usada para leer el certificado faltaba en el archivo de dependencias, y las tres matrices seguían dando cero falsos positivos y cero falsos negativos con y sin ella, porque las zonas de control inyectan el tipo y el tamaño de la clave ya resueltos. Se mide el criterio, no el lector que en la realidad lo alimenta.</p>
+<p><strong>El segundo tiene que ver con el propio proceso de trabajo.</strong> Es posible involucrarse mucho con un proyecto; lo que ese involucramiento no debe implicar es defender la idea original cuando los datos piden cambiarla. Buena parte de lo que hoy funciona es resultado de haber modificado decisiones que en su momento parecían correctas: el umbral de similitud, el conteo de subdominios, el orden entre corroboración y barrido, el alcance del objetivo de control. Y, en esta versión del documento, la forma de reportar el camino del modelo: la cifra única se sustituyó por el rango de cuatro corridas porque describe mejor un proceso que no es determinista.</p>
+<p><strong>El tercero es sobre el papel del modelo de lenguaje.</strong> Se le encargó verificar que los hallazgos fueran explotables y no puede hacerlo, porque verificar es observar el efecto en el objetivo y el modelo no toca el objetivo: lee un texto y opina. Lo que sí hace bien es revisar. En su primera corrida real marcó un hallazgo por falta de evidencia y tenía razón: la afirmación llegaba al informe con el campo de evidencia vacío. Por eso su etiqueta es «sospechoso» y no «refutado», y por eso solo puede anotar: si pudiera ascender un hallazgo introduciría falsos positivos, y si pudiera borrarlo introduciría falsos negativos. Por construcción no puede mover la matriz, y eso es el punto.</p>
+<h2>9.3 Limitaciones declaradas</h2>
+<ul>
+<li>La tasa de sensibilidad contra código ajeno sigue sin medirse. Contra PyGoat se obtuvieron 2 hallazgos confirmados y 0 falsos positivos, pero la aplicación expone más laboratorios de los que se encontraron, y uno de los hallazgos quedó refutado sin determinar si se trata de un falso negativo. Para una cifra de sensibilidad hace falta el inventario de lo que PyGoat expone por HTTP.</li>
+<li>El recorrido no ejecuta JavaScript, por lo que la superficie accesible únicamente mediante navegación dinámica queda sin auditar.</li>
+<li>El sistema no inicia sesión por sí mismo: requiere que se le proporcione una sesión ya autenticada.</li>
+<li>El tiempo de análisis depende de la cuota del servicio de modelo empleado y debe volver a medirse con otra configuración.</li>
+<li>El camino de la inteligencia artificial no es determinista: entre 3 y 7 de sus 12 correcciones no superan las validaciones según la corrida. Por eso las cifras que sostienen los criterios de solución se miden con las correcciones del catálogo.</li>
+<li>Los criterios de TLS que exigen sondear suite por suite quedaron fuera de alcance de forma deliberada.</li>
+<li>La comparación de dominio registrable usa las dos últimas etiquetas, de modo que con sufijos públicos de varias etiquetas (<code>co.uk</code>, <code>com.mx</code>) dos dominios de dueños distintos se toman por el mismo y el hallazgo se pierde. Es un falso negativo elegido a conciencia: la alternativa era una lista de sufijos incompleta o una dependencia con dos comportamientos según estuviera instalada.</li>
+<li>No se realiza evaluación de impacto en la privacidad ni cifrado de los datos del laboratorio, porque son ficticios por construcción. Ambas cosas serían requisitos previos para operar sobre datos reales.</li>
+<li>Queda pendiente la consulta a IMPI, Espacenet y WIPO Patentscope.</li>
+</ul>
+<div class="pb"></div>
+
+<h1>10. Referencias bibliográficas</h1>
+<h2>Artículos arbitrados</h2>
+<p>Deng, G., Liu, Y., Mayoral-Vilches, V., Liu, P., Li, Y., Xu, Y., Zhang, T., Liu, Y., Pinzger, M., &amp; Rass, S. (2024). PentestGPT: Evaluating and harnessing large language models for automated penetration testing. En <em>Proceedings of the 33rd USENIX Security Symposium</em>. USENIX Association.</p>
+<p>Happe, A., &amp; Cito, J. (2023). Getting pwn'd by AI: Penetration testing with large language models. En <em>Proceedings of the 31st ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE '23)</em> (pp. 2082–2086). ACM. https://doi.org/10.1145/3611643.3613083</p>
+<p>Xu, J., Stokes, J. W., McDonald, G., Bai, X., Marshall, D., Wang, S., Swaminathan, A., &amp; Li, Z. (2024). <em>AutoAttacker: A large language model guided system to implement automatic cyber-attacks</em> [Preprint]. arXiv.</p>
+<h2>Marco normativo mexicano</h2>
+<p>Cámara de Diputados del H. Congreso de la Unión. <em>Código Penal Federal</em>, Título Noveno, Capítulo II: Acceso ilícito a sistemas y equipos de informática (artículos 211 bis 1 a 211 bis 7). México.</p>
+<p>Congreso del Estado de Jalisco. (2017). <em>Ley de Protección de Datos Personales en Posesión de Sujetos Obligados del Estado de Jalisco y sus Municipios</em> (Decreto 26420/LXI/17). Periódico Oficial «El Estado de Jalisco», 26 de julio de 2017.</p>
+<p><em>Ley Federal de Protección de Datos Personales en Posesión de los Particulares</em>. Diario Oficial de la Federación, 20 de marzo de 2025 (en vigor desde el 21 de marzo de 2025).</p>
+<h2>Marcos de referencia y normas</h2>
+<p>FIRST.org. (2019). <em>Common Vulnerability Scoring System version 3.1: Specification document</em>. https://www.first.org/cvss/v3-1/specification-document</p>
+<p>MITRE Corporation. (2026). <em>ATT&amp;CK Enterprise Matrix</em>. https://attack.mitre.org/</p>
+<p>MITRE Corporation. (2026). <em>Common Attack Pattern Enumeration and Classification (CAPEC)</em>. https://capec.mitre.org/</p>
+<p>MITRE Corporation. (2026). <em>Common Weakness Enumeration (CWE)</em>. https://cwe.mitre.org/</p>
+<p>MITRE Corporation. (2026). <em>D3FEND: A knowledge graph of cybersecurity countermeasures</em>. https://d3fend.mitre.org/</p>
+<p>Organización para la Cooperación y el Desarrollo Económicos. (2019). <em>Recommendation of the Council on Artificial Intelligence</em> (OECD/LEGAL/0449).</p>
+<p>Organización de las Naciones Unidas para la Educación, la Ciencia y la Cultura. (2021). <em>Recomendación sobre la ética de la inteligencia artificial</em>. UNESCO.</p>
+<p>OWASP Foundation. (2020). <em>Web Security Testing Guide</em> (v4.2). https://owasp.org/www-project-web-security-testing-guide/</p>
+<p>OWASP Foundation. (2021). <em>OWASP Top 10 — 2021: The ten most critical web application security risks</em>. https://owasp.org/Top10/</p>
+<p>SigmaHQ. (2026). <em>Sigma: Generic signature format for SIEM systems</em> [Software]. GitHub. https://github.com/SigmaHQ/sigma</p>
+<p>World Wide Web Consortium. (2026). <em>Content Security Policy Level 3</em>. https://www.w3.org/TR/CSP3/</p>
+<h2>Especificaciones técnicas (IETF)</h2>
+<p>Blanchet, M. (2015). <em>Finding the authoritative Registration Data Access Protocol (RDAP) service</em> (RFC 7484). Internet Engineering Task Force. https://doi.org/10.17487/RFC7484</p>
+<p>Eastlake, D., &amp; Panitz, A. (1999). <em>Reserved top level DNS names</em> (RFC 2606). Internet Engineering Task Force. https://doi.org/10.17487/RFC2606</p>
+<p>Kitterman, S. (2014). <em>Sender Policy Framework (SPF) for authorizing use of domains in email, version 1</em> (RFC 7208). Internet Engineering Task Force. https://doi.org/10.17487/RFC7208</p>
+<p>Levine, J., &amp; Delany, M. (2014). <em>A "Null MX" no service resource record for domains that accept no mail</em> (RFC 7505). Internet Engineering Task Force. https://doi.org/10.17487/RFC7505</p>
+<p>Margolis, D., Brotman, A., Ramakrishnan, B., Jones, J., &amp; Risher, M. (2018). <em>SMTP TLS reporting</em> (RFC 8460). Internet Engineering Task Force. https://doi.org/10.17487/RFC8460</p>
+<p>Margolis, D., Risher, M., Ramakrishnan, B., Brotman, A., &amp; Jones, J. (2018). <em>SMTP MTA Strict Transport Security (MTA-STS)</em> (RFC 8461). Internet Engineering Task Force. https://doi.org/10.17487/RFC8461</p>
+<p>Moriarty, K., &amp; Farrell, S. (2021). <em>Deprecating TLS 1.0 and TLS 1.1</em> (RFC 8996). Internet Engineering Task Force. https://doi.org/10.17487/RFC8996</p>
+<p>Popov, A. (2015). <em>Prohibiting RC4 cipher suites</em> (RFC 7465). Internet Engineering Task Force. https://doi.org/10.17487/RFC7465</p>
+<p>Rescorla, E. (2018). <em>The Transport Layer Security (TLS) protocol version 1.3</em> (RFC 8446). Internet Engineering Task Force. https://doi.org/10.17487/RFC8446</p>
+<h2>Herramientas cuyos criterios se estudiaron</h2>
+<p>Diquet, A. (2026). <em>SSLyze: Fast and powerful SSL/TLS scanning library</em> [Software]. GitHub. https://github.com/nabla-c0d3/sslyze</p>
+<p>Hoikkala, J. (2026). <em>ffuf: Fast web fuzzer written in Go</em> [Software]. GitHub. https://github.com/ffuf/ffuf</p>
+<p>Mozilla. (2026). <em>HTTP Observatory</em> [Software]. GitHub. https://github.com/mozilla/http-observatory</p>
+<p>Overflow, E. (2026). <em>Can I take over XYZ? A list of services and how to claim (sub)domains with dangling DNS records</em> [Software]. GitHub. https://github.com/EdOverflow/can-i-take-over-xyz</p>
+<p>ProjectDiscovery. (2026). <em>Nuclei: Fast and customisable vulnerability scanner based on simple YAML based DSL</em> [Software]. GitHub. https://github.com/projectdiscovery/nuclei</p>
+<p>Risher, B. (2026). <em>feroxbuster: A fast, simple, recursive content discovery tool</em> [Software]. GitHub. https://github.com/epi052/feroxbuster</p>
+<p>Wetter, D. (2026). <em>testssl.sh: Testing TLS/SSL encryption</em> [Software]. GitHub. https://github.com/drwetter/testssl.sh</p></body></html>
