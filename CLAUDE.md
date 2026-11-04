@@ -677,7 +677,7 @@
   devolver el archivo completo, que no cabe en la respuesta: el JSON
   se cortaba y el dossier caía al catálogo local sin decir por qué.
   El parcheador nunca necesitó el archivo: `apply_patch` sustituye un
-  bloque. Medido: **6.190 → 365 tokens, 95 % menos**. Tampoco se le
+  bloque. Medido: **6.190 → 365 tokens, 94 % menos** (94,1 %; decia 95 % por redondear hacia arriba, y lo cazo una revision del protocolo). Tampoco se le
   pide que devuelva el bloque vulnerable: ya se lo mandamos nosotros.
   Tres límites distintos del plan gratuito, y cada uno con su remedio:
   · **TPM (8.000/min)** — `_Pacer` espera ANTES de pedir. Reintentar
