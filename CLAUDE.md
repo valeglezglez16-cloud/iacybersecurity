@@ -775,6 +775,21 @@
   etiquetas sin cerrar y `<style>` reinyectado—, asi que esto quita la
   causa documentada y lo hace mucho menos probable, no demostrado
   imposible.
+- **Un `st.expander` CONSTRUYE su contenido aunque este cerrado**: solo
+  lo oculta por CSS. El Historial tenia dentro de uno un `P.get_run()`
+  y un `st.code()` con resaltado, dentro de un bucle con `limit=50`:
+  eran **cincuenta consultas a SQLite y cincuenta bloques resaltados en
+  CADA rerun**, abiertas o no las corridas. Y `get_run` ni siquiera
+  estaba en `dashboard/cache.py`, asi que iban directas a la base.
+  Medido en el navegador: esa pestana sola pesaba **10.203 nodos y
+  4.927 `span`** —el 91 % de su seccion— y **crecia con cada corrida
+  guardada**. Ahora se abre UNA a la vez, con el estado en la sesion
+  (Streamlit no dice si un expander esta abierto) y el detalle se pide
+  solo entonces. Medido: **Historial 10.203 -> 1.791 nodos y 4.927 ->
+  282 spans**; abrir una corrida cuesta **+89 nodos**. La seccion
+  Analisis entera: 11.231 -> 2.819.
+  Regla: nada caro dentro de un `expander` —ni consulta, ni
+  `st.code`, ni grafica—. Si cuesta, va detras de un boton.
 - `dashboard/theme.css` — tema, lenguaje visual tipo Apple. Tokens de
   superficie, borde, texto, elevación (`--sh-*`), movimiento
   (`--ease`, `--dur`), radios (`--radius*`) y tipografía

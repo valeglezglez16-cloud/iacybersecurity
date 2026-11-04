@@ -19,6 +19,17 @@ def list_runs(target=None, limit: int = 50):
 
 
 @st.cache_data(ttl=_TTL, show_spinner=False)
+def get_run(run_id: int):
+    """El detalle de UNA corrida.
+
+    Faltaba aqui, y el Historial lo llamaba directo a `persistence`
+    dentro del bucle: con `limit=50` eran cincuenta consultas a SQLite
+    en CADA rerun, abiertas o no las corridas.
+    """
+    return P.get_run(run_id)
+
+
+@st.cache_data(ttl=_TTL, show_spinner=False)
 def global_stats():
     return P.global_stats()
 
@@ -59,7 +70,7 @@ def api_health(api_key: str) -> dict:
 def invalidate() -> None:
     """Limpia todas las lecturas cacheadas. Llamar tras escribir
     (save_run, save_patch, save_baseline, reset)."""
-    for fn in (list_runs, global_stats, list_patches,
+    for fn in (list_runs, get_run, global_stats, list_patches,
                posture_evolution, list_baselines):
         try:
             fn.clear()

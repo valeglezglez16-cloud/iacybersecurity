@@ -80,8 +80,27 @@ def render(ss):
                 P.delete_run(r["id"])
                 st.rerun()
 
-        with st.expander(f"Ver hits run #{r['id']}"):
-            detail = P.get_run(r["id"])
+        # Un `st.expander` CONSTRUYE su contenido aunque este cerrado:
+        # solo lo oculta por CSS. Aqui dentro habia un `P.get_run()` y
+        # un `st.code()` con resaltado, asi que con `limit=50` eran
+        # cincuenta consultas a SQLite y cincuenta bloques resaltados
+        # en CADA rerun. Medido en el navegador: esta pestana sola
+        # pesaba 10.203 nodos y 4.927 `span`, el 91 % de su seccion, y
+        # crecia con cada corrida que se guardaba.
+        #
+        # Ahora se abre UNA a la vez y el detalle se pide solo
+        # entonces. El estado vive en la sesion, no en el expander,
+        # porque Streamlit no dice si un expander esta abierto.
+        abierta = ss.get("historial_abierta")
+        etiqueta = ("Ocultar hits" if abierta == r["id"]
+                    else f"Ver hits run #{r['id']}")
+        if st.button(etiqueta, key=f"hits_{r['id']}"):
+            ss["historial_abierta"] = (None if abierta == r["id"]
+                                       else r["id"])
+            st.rerun()
+
+        if ss.get("historial_abierta") == r["id"]:
+            detail = C.get_run(r["id"])
             if detail and detail.get("hits"):
                 for h in detail["hits"]:
                     st.markdown(f"""
@@ -94,5 +113,5 @@ def render(ss):
                 st.caption("Sin hits en esta corrida.")
             summary_json = detail.get("summary_json") if detail else None
             if summary_json:
-                st.markdown("**Summary JSON**")
-                st.code(summary_json, language="json")
+                with st.expander("Summary JSON"):
+                    st.code(summary_json, language="json")
