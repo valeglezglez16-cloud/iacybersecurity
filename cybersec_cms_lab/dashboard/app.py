@@ -42,7 +42,7 @@ from lab import persistence as P  # noqa: E402
 LABCFG.load_env()
 
 st.set_page_config(
-    page_title="Kirby IA Cibersecurity",
+    page_title="IACYBERSECURITY",
     page_icon=":shield:",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -77,7 +77,7 @@ st.markdown("""
     K
   </div>
   <div>
-    <h1 class='app-title'>Kirby IA Cibersecurity</h1>
+    <h1 class='app-title'>IACYBERSECURITY</h1>
     <div class='app-sub'>Deteccion  ·  Analisis  ·  Remediacion asistida</div>
   </div>
 </div>
@@ -333,6 +333,6 @@ else:
 # ---- footer ----
 st.markdown("""
 <div class='footer-band'>
-  <b>Kirby IA Cibersecurity</b> &nbsp; entorno controlado  ·  127.0.0.1
+  <b>IACYBERSECURITY</b> &nbsp; entorno controlado  ·  127.0.0.1
 </div>
 """, unsafe_allow_html=True)

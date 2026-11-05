@@ -86,7 +86,7 @@ def _parse(texto: str) -> Dict[str, str]:
 # tres pruebas lo afirmaban literal, asi que renombrarlo obligaba a
 # cazarlo a mano y cualquier olvido quedaba como marca vieja en un
 # informe. Es la misma regla que el criterio en un solo sitio.
-PRODUCTO = "Kirby IA Cibersecurity"
+PRODUCTO = "IACYBERSECURITY"
 
 
 def load_env(force: bool = False) -> Dict[str, object]:
