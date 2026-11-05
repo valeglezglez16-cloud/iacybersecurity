@@ -72,7 +72,13 @@ def render(ss):
                         analyses.append(analyzer.analyze_vulnerability(r))
                 ss.analyses = analyses
                 sources = {a.source for a in analyses}
-                if analyses and sources == {"fallback"} and salud["ok"]:
+                if analyses and analyzer.motivo_catalogo:
+                    # Motivo concreto (red caida o fallos seguidos). Va
+                    # antes que el aviso generico de abajo, que solo
+                    # sabe decir "no devolvio un analisis utilizable".
+                    st.warning(f"{len(analyses)} dossiers del catalogo "
+                               f"local: {analyzer.motivo_catalogo}")
+                elif analyses and sources == {"fallback"} and salud["ok"]:
                     # La API contestaba al conectar pero no sirvio ni un
                     # dossier: decirlo, en vez de dejar al usuario
                     # creyendo que el texto lo escribio el modelo.

@@ -138,6 +138,13 @@ def render(ss):
                     45 + int(30 * (idx + 1) / max(1, len(successful))),
                     text=f"Analizando ({idx+1}/{len(successful)})")
             ss.analyses = analyses
+            # Si la API se descarto, decir POR QUE. "lo arreglo el
+            # catalogo" y "lo arreglo el catalogo porque no habia red"
+            # no son lo mismo, y quien presenta tiene que saberlo en el
+            # momento, no al revisar el informe despues.
+            if analyzer.motivo_catalogo:
+                _log(f"  ! {analyzer.motivo_catalogo}")
+                st.warning(analyzer.motivo_catalogo)
             progress.progress(76, text=f"Analisis: {len(analyses)} dossiers")
         elif not successful:
             _log("sin hits, se omite analisis")

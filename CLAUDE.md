@@ -1415,6 +1415,62 @@ Y una más, la mayor de todas, en el recon. Fijada en
   concluir de un código de estado: hay que calibrar primero contra
   rutas aleatorias y después exigir contenido.
 
+Y una que no la vio ninguna prueba ni ninguna matriz, porque las tres
+corren contra `127.0.0.1`, donde la red NUNCA cuelga (04/11/2026).
+Fijada en `tests/test_api_cortacircuitos.py`:
+
+- **la API que no contesta costaba 35 minutos** — en una presentacion
+  real el ciclo tardo media hora en vez de los cinco minutos de
+  siempre, y bajo la calificacion. Medido despues contra una red que
+  TRAGA el paquete en vez de rechazarlo —una wifi con portal cautivo,
+  un firewall que descarta—: con `timeout=45` y `max_retries=3` una
+  sola llamada tarda **87,5 s**, y `max_attempts=2` la repite: **175 s
+  por vulnerabilidad, 35 minutos para las doce**. La base de datos lo
+  confirma: el parche de esa manana entro con `source='fallback'`, o
+  sea que el catalogo SI rescato — pero despues de pagar el timeout
+  entero, una por una.
+- **No es el caso "sin internet"**, que es el que estaba pensado y el
+  que RNF-03 cubre: ahi el DNS falla en milisegundos y el catalogo
+  entra enseguida. Es el caso de en medio —la red responde pero no
+  llega al destino—, que es justo el que da una red ajena, y el que
+  nadie habia ejercido. Mismo patron que la zona DNS **ROTA**: lo
+  publicado que no funciona es peor que lo ausente.
+- **`health_check()` resolvia esto en 8 s y nadie la llamaba antes de
+  analizar**: solo alimentaba el LED del arranque. Es literalmente el
+  agujero de `load_dotenv()` otra vez — la funcion escrita, probada y
+  sin invocar—. Y hay un filo anadido: el LED se enciende AL ARRANCAR,
+  asi que decia verde con la wifi de casa y la red se caia despues, al
+  llegar a la sede.
+- Dos frenos, y los dos en el ANALIZADOR, no en los cuatro sitios que
+  recorren las vulnerabilidades (`pipeline`, `ai_analysis`,
+  `validation`, `start`), que es como se acaba con tres copias viejas
+  de un criterio. Hay prueba estructural que lo exige.
+  · **preflight**: una comprobacion barata antes del lote; si no hay
+    API, las doce salen del catalogo sin intentar ni una llamada.
+  · **cortacircuitos**: dos fallos seguidos y se deja de intentar en
+    esa corrida. Se reinicia con cada respuesta buena, porque cortar de
+    mas deja dossiers del catalogo teniendo API buena — perder calidad
+    en silencio es el otro modo de fallo.
+- **Y una correccion mia, medida**: iba a bajar el `timeout` de 45 a 20.
+  Medido, no sirve —87,2 s frente a 82,9 s—, porque lo que domina es el
+  *backoff* entre reintentos, no el timeout. `max_retries=3` se queda
+  como estaba: esta documentado y pagado, es para los 429 del plan
+  gratuito. Lo unico que si se toco es el SONDEO de salud, que ahora va
+  con `max_retries=0`: un chequeo que reintenta tres veces deja de ser
+  un chequeo, y eso solo se llevaba el preflight de 8 s a 35 s.
+- Medido de extremo a extremo, 12 vulnerabilidades con la red colgada:
+  **2100 s -> 8,2 s, 257 veces mas rapido**, y el motivo se escribe en
+  el informe y en pantalla (`motivo_catalogo`), porque «lo arreglo el
+  catalogo» y «lo arreglo el catalogo porque no habia red» no son lo
+  mismo.
+- **La leccion de fondo, que es la del benchmark externo un nivel mas
+  abajo**: las tres matrices miden criterios contra objetivos locales.
+  La red local no se cae, no cuelga y no tiene portal cautivo, asi que
+  el entorno de medicion no puede producir este fallo — igual que las
+  zonas de control inyectan la clave ya resuelta y por eso no veian
+  faltar `cryptography`. **Lo que el arnes sustituye por un entorno
+  comodo, el arnes no lo puede medir.**
+
 ## Benchmark externo: lo que solo se ve contra codigo ajeno
 
 Medido el 29/09/2026 contra **OWASP PyGoat** (Django, autoria de

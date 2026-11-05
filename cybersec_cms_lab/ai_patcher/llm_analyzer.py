@@ -352,6 +352,24 @@ class LLMSecurityAnalyzer:
         # dos intentos antes de caer al catalogo de parches predefinidos.
         self.temperature = 0.2
         self.max_attempts = 2
+        # --- cortacircuitos de la API -------------------------------
+        # Medido contra una red que TRAGA el paquete en vez de
+        # rechazarlo (portal cautivo, firewall que descarta): una sola
+        # llamada tarda 87,5 s con `timeout=45` y `max_retries=3`, y
+        # `max_attempts=2` la repite -> 175 s POR VULNERABILIDAD, o sea
+        # 35 minutos para las doce. Paso en una presentacion.
+        #
+        # No es "sin internet": ahi el DNS falla en milisegundos y el
+        # catalogo entra enseguida. Es el caso intermedio, que es el que
+        # da una wifi ajena, y el que ninguna prueba ejercia.
+        #
+        # Dos frenos, y el criterio vive AQUI y no en los cuatro sitios
+        # que recorren las vulnerabilidades, que es como se duplica un
+        # criterio y luego una copia se queda vieja.
+        self._preflight_hecho = False
+        self._api_apagada = ""      # motivo; vacio = la API sigue en uso
+        self._fallos_seguidos = 0
+        self.umbral_fallos = 2
         # Groq RESERVA este numero del limite por minuto de la
         # cuenta (8000 TPM en el plan gratuito): pedir 2000 se
         # comia un cuarto del presupuesto en cada llamada, y
@@ -440,9 +458,20 @@ class LLMSecurityAnalyzer:
 
         cliente = self.client
         try:
-            cliente = self.client.with_options(timeout=timeout)
+            # `max_retries=0` a proposito: un SONDEO DE SALUD que
+            # reintenta tres veces deja de ser un sondeo. Con los
+            # reintentos del cliente (3) este chequeo tardaba 35 s
+            # contra una red que cuelga, en vez de los 8 del timeout —
+            # medido—, y es tiempo que se paga delante del publico.
+            # Para el veredicto basta un intento: si no contesta a la
+            # primera, el analisis sale del catalogo igual.
+            cliente = self.client.with_options(timeout=timeout,
+                                               max_retries=0)
         except Exception:
-            pass       # SDK sin with_options: vale el timeout del cliente
+            try:
+                cliente = self.client.with_options(timeout=timeout)
+            except Exception:
+                pass   # SDK sin with_options: vale el timeout del cliente
 
         t0 = time.time()
         try:
@@ -527,8 +556,66 @@ class LLMSecurityAnalyzer:
             resp = self.client.chat.completions.create(**kwargs)
         return json.loads(_extract_json(resp.choices[0].message.content))
 
+    def _api_utilizable(self) -> bool:
+        """Antes del lote, UNA comprobacion barata. Despues, cuenta fallos.
+
+        `health_check()` existia y nadie la llamaba antes de analizar:
+        solo alimentaba el LED del arranque. Si la red se cae DESPUES de
+        ese LED -- que es justo lo que pasa al cambiar de wifi al llegar
+        a presentar -- las doce vulnerabilidades pagaban el timeout
+        completo una por una.
+
+        Cuesta una peticion de listado, que no gasta tokens, y de paso
+        rellena `modelos_disponibles`, sin la cual `_bajar_de_modelo()`
+        no tenia candidatos.
+        """
+        if self._api_apagada:
+            return False
+        if not self._preflight_hecho:
+            self._preflight_hecho = True
+            try:
+                salud = self.health_check(timeout=8.0)
+            except Exception as e:                      # RNF-03
+                self._api_apagada = f"no se pudo comprobar la API: {e}"[:160]
+                log.warning(self._api_apagada)
+                return False
+            if not salud.ok:
+                self._api_apagada = (
+                    f"la API no responde ({salud.mensaje()}); el analisis "
+                    f"sale del catalogo local")
+                log.warning(self._api_apagada)
+                return False
+        return True
+
+    def _anotar_fallo_api(self) -> None:
+        """Si falla dos veces seguidas, se deja de intentar en esta corrida.
+
+        El preflight cubre que la red ya estuviera mal al empezar; esto
+        cubre que se caiga a mitad. Sin el, perder la red en la tercera
+        vulnerabilidad costaba el timeout completo de las nueve
+        restantes.
+
+        Se reinicia con cada respuesta buena: un 429 suelto no debe
+        apagar la API para el resto de la corrida.
+        """
+        self._fallos_seguidos += 1
+        if self._fallos_seguidos >= self.umbral_fallos:
+            self._api_apagada = (
+                f"{self._fallos_seguidos} fallos seguidos de la API; el "
+                f"resto del analisis sale del catalogo local")
+            log.warning(self._api_apagada)
+
+    @property
+    def motivo_catalogo(self) -> str:
+        """Por que se esta usando el catalogo. Vacio si la API sigue viva.
+
+        El informe tiene que poder decirlo: "lo arreglo el catalogo" y
+        "lo arreglo el catalogo porque no habia red" no son lo mismo.
+        """
+        return self._api_apagada
+
     def analyze_vulnerability(self, attack_result) -> SecurityAnalysis:
-        if not self.client:
+        if not self.client or not self._api_utilizable():
             return self._fallback_analysis(attack_result)
 
         prompt = self._build_analysis_prompt(attack_result)
@@ -565,7 +652,9 @@ class LLMSecurityAnalyzer:
         # parches predefinidos (RF-12). `source="fallback"` deja claro en
         # la UI y en el reporte que el parche no lo produjo el modelo.
         if data is None:
+            self._anotar_fallo_api()
             return self._fallback_analysis(attack_result)
+        self._fallos_seguidos = 0
 
         key = getattr(attack_result, "key", "")
         return SecurityAnalysis(
