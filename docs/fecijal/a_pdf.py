@@ -109,6 +109,16 @@ code { font-family: Consolas, monospace; font-size: 11pt;
    pero no hace que cada apartado empiece en hoja nueva, que es lo que
    espera un documento academico. Se pide con <div class="pb"></div>. */
 .pb { page-break-before: always; height: 0; }
+/* Banner para las hojas de EJEMPLO. Una hoja de muestra con
+   calificaciones plausibles es indistinguible de una real en cuanto se
+   mezcla con las demas, y entonces un dato inventado entra al estudio.
+   Va con borde grueso y mayusculas para que se vea tambien impresa en
+   blanco y negro. */
+.ejemplo {
+  border: 3px solid #000; padding: 6pt 10pt; margin: 0 0 10pt;
+  font-weight: bold; text-transform: uppercase; text-align: center;
+  font-size: 12pt; letter-spacing: .4pt;
+}
 hr { border: none; border-top: 1px solid #999; margin: 1.5em 0; }
 @media print {
   body { padding: 0; }
