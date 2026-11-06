@@ -1,0 +1,181 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>ENTREGA</title><style>
+@page { size: letter; margin: 18mm 16mm 16mm; }
+* { box-sizing: border-box; }
+:root {
+  --navy:#1F3864; --teal:#0E7C7B; --amber:#E09F3E;
+  --tinta:#1b2534; --suave:#5A6370; --linea:#C4CCD6; --fondo:#F4F6F8;
+}
+body {
+  font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+  font-size: 10.5pt; line-height: 1.5; color: var(--tinta);
+  margin: 0; padding: 0;
+}
+
+/* Portadilla: el titulo del documento y de que proyecto es. */
+h1 {
+  font-size: 23pt; line-height: 1.15; color: var(--navy);
+  margin: 0 0 2mm; letter-spacing: -.2pt;
+}
+h1 + p.sub {
+  font-size: 12pt; color: var(--teal); font-weight: 600;
+  margin: 0 0 1mm;
+}
+p.meta {
+  font-size: 9.5pt; color: var(--suave); margin: 0 0 6mm;
+  padding-bottom: 4mm; border-bottom: 2.4pt solid var(--amber);
+}
+
+h2 {
+  font-size: 13.5pt; color: var(--navy); margin: 8mm 0 2.5mm;
+  padding-bottom: 1.2mm; border-bottom: 1px solid var(--linea);
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 11pt; color: var(--teal); margin: 5mm 0 1.5mm;
+  page-break-after: avoid;
+}
+p, li { orphans: 3; widows: 3; margin: 0 0 2.6mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1.2mm; }
+strong { color: var(--navy); }
+
+/* Un bloque gris claro, nunca oscuro: el mismo criterio de contraste que
+   exige el checklist del triptico. */
+blockquote {
+  margin: 3mm 0; padding: 3mm 4mm; background: var(--fondo);
+  border-left: 2.4pt solid var(--teal); page-break-inside: avoid;
+  font-size: 10pt;
+}
+blockquote p:last-child { margin-bottom: 0; }
+
+table {
+  border-collapse: collapse; width: 100%; margin: 3mm 0 5mm;
+  font-size: 9.5pt; page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid var(--linea); padding: 1.6mm 2.2mm;
+  text-align: left; vertical-align: top;
+}
+th { background: var(--navy); color: #fff; font-weight: 600; }
+tbody tr:nth-child(even) { background: var(--fondo); }
+
+hr { border: none; border-top: 1px solid var(--linea); margin: 7mm 0; }
+code { font-family: Consolas, monospace; font-size: 9.5pt;
+       background: var(--fondo); padding: .2mm 1mm; }
+
+/* Ficha de entrada de bitacora: lo que se copia a mano en el cuaderno. */
+.entrada {
+  border: 1px solid var(--linea); border-left: 3pt solid var(--teal);
+  padding: 3mm 4mm 2mm; margin: 0 0 4mm; page-break-inside: avoid;
+}
+.entrada h3 { margin-top: 0; }
+
+.pb { page-break-before: always; }
+.nota { font-size: 9pt; color: var(--suave); }
+</style></head><body>
+<h1>Entrega FECIJAL 2026</h1>
+<p class="sub">Qué está listo, qué falta y quién lo hace<br /></p>
+<p class="meta">IACYBERSECURITY · Ingenierías · Sistemas informáticos · Folio JAL-SI-2500 · 6 de noviembre de 2026<br /></p>
+<h2>Lo que el taller pide</h2>
+<blockquote>
+<p>Una presentación completa son <strong>tres cosas</strong>: el tríptico, la bitácora y la exposición oral. Falta una y hay observación.</p>
+</blockquote>
+<h2>Estado</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Entregable</th>
+<th>Estado</th>
+<th>Archivo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>Tríptico</strong> 130 × 90 cm</td>
+<td>Listo para imprenta</td>
+<td><code>triptico/triptico_IACYBERSECURITY.pdf</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Bitácora</strong> (cuaderno a mano)</td>
+<td>Guía lista — <strong>falta escribirla</strong></td>
+<td><code>entrega/GUIA_BITACORA.pdf</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>Exposición oral</strong></td>
+<td>Guion listo de antes</td>
+<td><code>GUION_AUDIO.md</code>, <code>defensa.md</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Plan de investigación</strong></td>
+<td>Listo — <strong>falta subirlo</strong></td>
+<td><code>ANEXO2_protocolo_IACYBERSECURITY.docx</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>Hoja de trabajo del método</td>
+<td>Llena, en dos versiones</td>
+<td><code>entrega/HOJA_TRABAJO_metodo_cientifico.pdf</code> y <code>…_formato_taller.docx</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td>Instrumentos E1 y E2</td>
+<td>Listos para imprimir</td>
+<td><code>ANEXO_E1_…</code>, <code>ANEXO_E2_…</code></td>
+</tr>
+</tbody>
+</table>
+<p class="nota"><em><code>bitacora.md</code>, de la carpeta de arriba, es una narración anterior que solo llega al 22 de septiembre. La guía de esta carpeta la sustituye.</em><br /></p>
+<h2>Fechas</h2>
+<table>
+<thead>
+<tr>
+<th>Cuándo</th>
+<th>Qué</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>antes del 10 de noviembre</strong></td>
+<td>Subir el plan de investigación a la carpeta de FECIJAL</td>
+</tr>
+<tr>
+<td><strong>11 de noviembre</strong></td>
+<td>Entregar el tríptico</td>
+</tr>
+<tr>
+<td>9 al 16 de noviembre</td>
+<td>Aplicar E1 (3 especialistas) y E2 (5 usuarios sin formación técnica)</td>
+</tr>
+<tr>
+<td>17 de noviembre</td>
+<td>Adenda con los resultados de E1 y E2</td>
+</tr>
+</tbody>
+</table>
+<h2>Lo que falta, en orden</h2>
+<ol>
+<li><strong>Imprimir una prueba del tríptico en tamaño carta</strong> y que otra persona lo revise. Es el último punto del checklist y lo único que dice de verdad si se lee a dos metros. Si algo no se lee, se cambia una línea en <code>triptico/contenido.py</code> y se vuelve a generar.</li>
+<li><strong>Escribir la bitácora a mano</strong>, con pluma, una entrada por sesión, firmada y fechada. Las dieciséis entradas ya están redactadas en la guía; solo hay que copiarlas y pegar la evidencia.</li>
+<li><strong>Subir el plan de investigación</strong> antes del 10 de noviembre.</li>
+<li><strong>Aplicar E1 y E2.</strong> Esto no lo puede hacer nadie más: hacen falta tres especialistas y cinco personas sin formación técnica.</li>
+</ol>
+<h2>Dos decisiones pendientes</h2>
+<p><strong>Código QR en el tríptico.</strong> Hoy no lleva. Depende de si el repositorio se hace público; si se decide que sí, se añade y se vuelve a generar.</p>
+<p><strong>El cartel de 90 × 120 cm</strong> (<code>cartel_cientifico.pdf</code>) quedó superado por el tríptico: era el formato equivocado para FECIJAL. Sigue en la carpeta por si sirve para el hackathon. Dilo y lo quito.</p>
+<h2>Cómo volver a generar cualquier cosa</h2>
+<p>```<br />
+cd docs/fecijal/triptico<br />
+python figuras.py                      # las dos figuras<br />
+python construir.py --ajustar --medir  # el tríptico<br />
+python verificar.py                    # comprobarlo contra el checklist</p>
+<p>cd ../entrega<br />
+python a_pdf.py                        # esta hoja, la guía y la hoja de trabajo<br />
+```</p>
+<p>El texto del tríptico vive en <code>triptico/contenido.py</code> y en ningún otro sitio. <strong>No editar el <code>.pptx</code> a mano:</strong> deja los dos archivos diciendo cosas distintas.</p>
+</body></html>

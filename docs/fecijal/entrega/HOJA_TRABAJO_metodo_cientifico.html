@@ -1,0 +1,186 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HOJA_TRABAJO_metodo_cientifico</title><style>
+@page { size: letter; margin: 18mm 16mm 16mm; }
+* { box-sizing: border-box; }
+:root {
+  --navy:#1F3864; --teal:#0E7C7B; --amber:#E09F3E;
+  --tinta:#1b2534; --suave:#5A6370; --linea:#C4CCD6; --fondo:#F4F6F8;
+}
+body {
+  font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+  font-size: 10.5pt; line-height: 1.5; color: var(--tinta);
+  margin: 0; padding: 0;
+}
+
+/* Portadilla: el titulo del documento y de que proyecto es. */
+h1 {
+  font-size: 23pt; line-height: 1.15; color: var(--navy);
+  margin: 0 0 2mm; letter-spacing: -.2pt;
+}
+h1 + p.sub {
+  font-size: 12pt; color: var(--teal); font-weight: 600;
+  margin: 0 0 1mm;
+}
+p.meta {
+  font-size: 9.5pt; color: var(--suave); margin: 0 0 6mm;
+  padding-bottom: 4mm; border-bottom: 2.4pt solid var(--amber);
+}
+
+h2 {
+  font-size: 13.5pt; color: var(--navy); margin: 8mm 0 2.5mm;
+  padding-bottom: 1.2mm; border-bottom: 1px solid var(--linea);
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 11pt; color: var(--teal); margin: 5mm 0 1.5mm;
+  page-break-after: avoid;
+}
+p, li { orphans: 3; widows: 3; margin: 0 0 2.6mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1.2mm; }
+strong { color: var(--navy); }
+
+/* Un bloque gris claro, nunca oscuro: el mismo criterio de contraste que
+   exige el checklist del triptico. */
+blockquote {
+  margin: 3mm 0; padding: 3mm 4mm; background: var(--fondo);
+  border-left: 2.4pt solid var(--teal); page-break-inside: avoid;
+  font-size: 10pt;
+}
+blockquote p:last-child { margin-bottom: 0; }
+
+table {
+  border-collapse: collapse; width: 100%; margin: 3mm 0 5mm;
+  font-size: 9.5pt; page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid var(--linea); padding: 1.6mm 2.2mm;
+  text-align: left; vertical-align: top;
+}
+th { background: var(--navy); color: #fff; font-weight: 600; }
+tbody tr:nth-child(even) { background: var(--fondo); }
+
+hr { border: none; border-top: 1px solid var(--linea); margin: 7mm 0; }
+code { font-family: Consolas, monospace; font-size: 9.5pt;
+       background: var(--fondo); padding: .2mm 1mm; }
+
+/* Ficha de entrada de bitacora: lo que se copia a mano en el cuaderno. */
+.entrada {
+  border: 1px solid var(--linea); border-left: 3pt solid var(--teal);
+  padding: 3mm 4mm 2mm; margin: 0 0 4mm; page-break-inside: avoid;
+}
+.entrada h3 { margin-top: 0; }
+
+.pb { page-break-before: always; }
+.nota { font-size: 9pt; color: var(--suave); }
+</style></head><body>
+<h1>Hoja de trabajo</h1>
+<p class="sub">El método científico aplicado al tríptico<br /></p>
+<p class="meta"><strong>Equipo:</strong> Israel Valeriano González González · Haziel González Casas · Asesor: Pedro Ulises Martínez Rangel<br />
+<strong>Título del proyecto:</strong> IACYBERSECURITY — un escáner que ataca, corrige y comprueba, y mide sus propios errores<br />
+<strong>Tipo de proyecto:</strong> ☐ Ciencias&nbsp;&nbsp;&nbsp;<strong>☑ Ingenierías</strong> · FECIJAL 2026 · Sistemas informáticos · Folio JAL-SI-2500<br /></p>
+<h2>1. El proyecto en el método científico</h2>
+<h3>1 · Observación</h3>
+<p>Las herramientas que auditan páginas web entregan hallazgos reales y falsos mezclados, y ninguna vuelve a atacar para comprobar que la corrección sirvió. El problema no es una opinión: las tres herramientas líderes del sector tienen, cada una, una función dedicada a contenerlo.</p>
+<h3>2 · Problema / pregunta</h3>
+<p>¿Puede una herramienta reportar <strong>solo lo que demuestra</strong>, corregirlo con inteligencia artificial y comprobar que la corrección funciona sin romper la aplicación?</p>
+<h3>3 · Meta de ingeniería <em>(en ingenierías sustituye a la hipótesis)</em></h3>
+<p>Construir una herramienta que recorra el ciclo completo —atacar, corroborar, corregir y verificar— sobre aplicaciones web propias, y que reporte únicamente lo que puede sostener con evidencia.</p>
+<p><strong>Criterios de éxito, fijados antes de medir:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Criterio</th>
+<th>Umbral</th>
+<th>Obtenido</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Detección sobre el objetivo vulnerable</td>
+<td>≥ 80 %</td>
+<td>100 %</td>
+</tr>
+<tr>
+<td>Falsos positivos sobre el objetivo corregido</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Mitigación verificada tras el parche</td>
+<td>≥ 80 %</td>
+<td>100 %</td>
+</tr>
+<tr>
+<td>Preservación funcional tras el parche</td>
+<td>100 %</td>
+<td>100 %</td>
+</tr>
+<tr>
+<td>Detección por vector</td>
+<td>&lt; 5 s</td>
+<td>0.67 s</td>
+</tr>
+<tr>
+<td>Análisis y corrección por vulnerabilidad</td>
+<td>&lt; 20 s</td>
+<td>24.7 a 40.7 s — <strong>no cumplido</strong></td>
+</tr>
+<tr>
+<td>Costo de operación</td>
+<td>$0</td>
+<td>$0</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>El cero de falsos positivos se exige <strong>junto con</strong> un mínimo de detección. Por separado, cada criterio se cumple sin servir de nada: un detector que no reporta nada tiene cero falsos positivos, y uno que reporta todo tiene detección máxima con un informe inservible.</p>
+</blockquote>
+<h3>4 · Experimentación / metodología</h3>
+<p>Se escribieron <strong>dos aplicaciones web propias con doce vulnerabilidades sembradas a propósito</strong>. Como se sabe exactamente dónde está cada una, se puede calcular no solo lo que el sistema acierta, sino lo que se inventa y lo que se le escapa.</p>
+<p><strong>72 escenarios</strong> = 2 objetivos × 12 vectores × 3 repeticiones. Fase A: se ataca el objetivo vulnerable. Se aplican los doce parches. Fase B: se vuelve a atacar y se ejecuta una batería funcional de cinco puntos. Entre fases se limpian los datos, porque un comentario guardado durante el ataque sobrevive a la corrección y falsearía la medición.</p>
+<h3>5 · Análisis de datos / resultados</h3>
+<p>Matriz de confusión del ciclo: <strong>VP 72 · FP 0 · FN 0 · VN 72</strong>. Otros dos barridos con verdad conocida: rutas y archivos, 41 aciertos y 0 falsos; dominio y correo, 48 aciertos y 0 falsos. Contra código ajeno (OWASP PyGoat): 2 corroborados, 0 falsos. Repetido desde cero en un equipo limpio, las tres tasas no variaron y el tiempo de ataque cambió 0.8 %.</p>
+<h3>6 · Conclusiones</h3>
+<ol>
+<li>El ciclo cerrado funciona: las doce se detectaron, se corrigieron y se comprobó que quedaron cerradas <strong>sin romper la aplicación</strong>.</li>
+<li>El cero de falsos positivos se sostiene porque hay con qué medirlo, y es el resultado de haber corregido <strong>255 falsos positivos propios</strong>, no de un criterio indulgente.</li>
+<li>La aportación es trasladable: el control negativo sirve para cualquier detector que deba decidir si algo pertenece a una categoría.</li>
+<li>Un criterio incumplido también es un resultado, y por eso el umbral de 20 s se reporta aunque no se cumpliera.</li>
+</ol>
+<h2>2. Cada sección en su panel</h2>
+<table>
+<thead>
+<tr>
+<th>Panel 1 (frente)</th>
+<th>Panel 2 (centro)</th>
+<th>Panel 3 (atrás)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>☑ Introducción</td>
+<td>☑ Objetivos</td>
+<td>☑ Resultados</td>
+</tr>
+<tr>
+<td>☑ Antecedentes</td>
+<td>☑ Metodología</td>
+<td>☑ Conclusiones</td>
+</tr>
+<tr>
+<td>☑ Meta de ingeniería</td>
+<td>☑ Creatividad e innovación</td>
+<td>☑ Referencias bibliográficas</td>
+</tr>
+<tr>
+<td>☑ Justificación</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p class="nota"><em>En ingenierías la pregunta y la justificación van en el panel 1 junto a la meta; los objetivos pasan al panel 2.</em><br /></p>
+<h2>3. Un dato que respalda los resultados</h2>
+<p><strong>Cero falsos positivos sobre 72 escenarios de verdad conocida</strong>, junto a la detección del 100 %. Se muestra con la <strong>matriz de confusión</strong> (figura 2 del tríptico), que pone las cuatro casillas a la vista: 72 aciertos donde hay falla, 72 donde ya no la hay, y ninguna inventada ni escapada. Al lado, las tres tasas frente al umbral que se fijó antes de medir.</p>
+</body></html>

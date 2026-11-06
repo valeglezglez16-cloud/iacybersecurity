@@ -1,0 +1,388 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>GUIA_BITACORA</title><style>
+@page { size: letter; margin: 18mm 16mm 16mm; }
+* { box-sizing: border-box; }
+:root {
+  --navy:#1F3864; --teal:#0E7C7B; --amber:#E09F3E;
+  --tinta:#1b2534; --suave:#5A6370; --linea:#C4CCD6; --fondo:#F4F6F8;
+}
+body {
+  font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+  font-size: 10.5pt; line-height: 1.5; color: var(--tinta);
+  margin: 0; padding: 0;
+}
+
+/* Portadilla: el titulo del documento y de que proyecto es. */
+h1 {
+  font-size: 23pt; line-height: 1.15; color: var(--navy);
+  margin: 0 0 2mm; letter-spacing: -.2pt;
+}
+h1 + p.sub {
+  font-size: 12pt; color: var(--teal); font-weight: 600;
+  margin: 0 0 1mm;
+}
+p.meta {
+  font-size: 9.5pt; color: var(--suave); margin: 0 0 6mm;
+  padding-bottom: 4mm; border-bottom: 2.4pt solid var(--amber);
+}
+
+h2 {
+  font-size: 13.5pt; color: var(--navy); margin: 8mm 0 2.5mm;
+  padding-bottom: 1.2mm; border-bottom: 1px solid var(--linea);
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 11pt; color: var(--teal); margin: 5mm 0 1.5mm;
+  page-break-after: avoid;
+}
+p, li { orphans: 3; widows: 3; margin: 0 0 2.6mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1.2mm; }
+strong { color: var(--navy); }
+
+/* Un bloque gris claro, nunca oscuro: el mismo criterio de contraste que
+   exige el checklist del triptico. */
+blockquote {
+  margin: 3mm 0; padding: 3mm 4mm; background: var(--fondo);
+  border-left: 2.4pt solid var(--teal); page-break-inside: avoid;
+  font-size: 10pt;
+}
+blockquote p:last-child { margin-bottom: 0; }
+
+table {
+  border-collapse: collapse; width: 100%; margin: 3mm 0 5mm;
+  font-size: 9.5pt; page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid var(--linea); padding: 1.6mm 2.2mm;
+  text-align: left; vertical-align: top;
+}
+th { background: var(--navy); color: #fff; font-weight: 600; }
+tbody tr:nth-child(even) { background: var(--fondo); }
+
+hr { border: none; border-top: 1px solid var(--linea); margin: 7mm 0; }
+code { font-family: Consolas, monospace; font-size: 9.5pt;
+       background: var(--fondo); padding: .2mm 1mm; }
+
+/* Ficha de entrada de bitacora: lo que se copia a mano en el cuaderno. */
+.entrada {
+  border: 1px solid var(--linea); border-left: 3pt solid var(--teal);
+  padding: 3mm 4mm 2mm; margin: 0 0 4mm; page-break-inside: avoid;
+}
+.entrada h3 { margin-top: 0; }
+
+.pb { page-break-before: always; }
+.nota { font-size: 9pt; color: var(--suave); }
+</style></head><body>
+<h1>Guía para la bitácora</h1>
+<p class="sub">Qué copiar a mano en el cuaderno, sesión por sesión<br /></p>
+<p class="meta">IACYBERSECURITY · FECIJAL 2026 · Ingenierías · Sistemas informáticos · Folio JAL-SI-2500<br /></p>
+<h2>Antes de empezar: dos cosas</h2>
+<p><strong>Esto no es la bitácora.</strong> La bitácora es el cuaderno, escrito <strong>con pluma</strong>, con una firma y una fecha por entrada. Este documento es lo que hay que copiar en él. El taller pide el cuaderno; un impreso no lo sustituye.</p>
+<p><strong>De dónde salen estas fechas.</strong> No se inventaron al final. Cada una es la fecha de un registro del control de versiones del proyecto, anotado el día que se hizo el trabajo, y <strong>cualquiera puede comprobarlas</strong> con <code>git log</code> en el repositorio. Son 73 registros en 16 días de trabajo entre el 29 de mayo y el 6 de noviembre de 2026. Las cifras de cada entrada son las que quedaron medidas ese día.</p>
+<blockquote>
+<p><strong>Cómo llenarlo.</strong> Una entrada por sesión, en orden. Si te equivocas, tacha con una línea y sigue: no borres ni arranques hojas. Firma y fecha cada entrada. Al terminar cada una, anota el siguiente paso, que ya viene escrito aquí. Pega como evidencia las capturas del panel y las tablas de resultados, cada una con su fecha.</p>
+</blockquote>
+<h2>Datos generales</h2>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Qué anotar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Título del proyecto</td>
+<td>IACYBERSECURITY — un escáner que ataca, corrige y comprueba, y mide sus propios errores</td>
+</tr>
+<tr>
+<td>Tipo de proyecto</td>
+<td>☑ Ingenierías</td>
+</tr>
+<tr>
+<td>Categoría / disciplina</td>
+<td>Sistemas informáticos — seguridad de aplicaciones web</td>
+</tr>
+<tr>
+<td>Asesor</td>
+<td>Pedro Ulises Martínez Rangel</td>
+</tr>
+<tr>
+<td>Institución</td>
+<td>Centro de Enseñanza Técnica Industrial (CETI), plantel Río Santiago</td>
+</tr>
+<tr>
+<td>Fecha de inicio</td>
+<td>29 de mayo de 2026</td>
+</tr>
+<tr>
+<td>Fecha de cierre</td>
+<td>6 de noviembre de 2026</td>
+</tr>
+</tbody>
+</table>
+<p class="nota"><em>La institución sí va en la bitácora: el cuaderno la pide. En el tríptico no, porque ahí el checklist prohíbe las marcas de la institución de procedencia.</em><br /></p>
+<h3>Integrantes</h3>
+<table>
+<thead>
+<tr>
+<th>Nombre completo</th>
+<th>Rol en el proyecto</th>
+<th>Firma</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Israel Valeriano González González</td>
+<td>Líder. Motor de ataque, criterios de corroboración y medición</td>
+<td></td>
+</tr>
+<tr>
+<td>Haziel González Casas</td>
+<td>Integrante. Objetivos de prueba, tablero y documentación</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h2>Índice de entradas</h2>
+<table>
+<thead>
+<tr>
+<th>Nº</th>
+<th>Fecha</th>
+<th>Actividad</th>
+<th>Pág.</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>29/05/2026</td>
+<td>Construcción del laboratorio y primer ciclo cerrado</td>
+<td></td>
+</tr>
+<tr>
+<td>2</td>
+<td>31/08/2026</td>
+<td>Cada petición costaba 2 segundos: causa y corrección</td>
+<td></td>
+</tr>
+<tr>
+<td>3</td>
+<td>18/09/2026</td>
+<td>El buscador de rutas daba 94 falsos positivos</td>
+<td></td>
+</tr>
+<tr>
+<td>4</td>
+<td>20/09/2026</td>
+<td>Nada entra al informe sin corroborar</td>
+<td></td>
+</tr>
+<tr>
+<td>5</td>
+<td>21/09/2026</td>
+<td>Trazabilidad adversaria y los tres límites de la cuenta de IA</td>
+<td></td>
+</tr>
+<tr>
+<td>6</td>
+<td>22/09/2026</td>
+<td>Criptografía TLS y transporte de correo</td>
+<td></td>
+</tr>
+<tr>
+<td>7</td>
+<td>02/10/2026</td>
+<td>Las cabeceras se miden por calidad, no por presencia</td>
+<td></td>
+</tr>
+<tr>
+<td>8</td>
+<td>10/10/2026</td>
+<td>Un segundo lector que opina pero no decide</td>
+<td></td>
+</tr>
+<tr>
+<td>9</td>
+<td>30/10/2026</td>
+<td>Auditoría propia: el laboratorio escuchaba en toda la red</td>
+<td></td>
+</tr>
+<tr>
+<td>10</td>
+<td>31/10/2026</td>
+<td>La dependencia que ninguna matriz veía</td>
+<td></td>
+</tr>
+<tr>
+<td>11</td>
+<td>01/11/2026</td>
+<td>Integridad de los recursos de terceros</td>
+<td></td>
+</tr>
+<tr>
+<td>12</td>
+<td>02/11/2026</td>
+<td>El ciclo real, medido contra los dos objetivos</td>
+<td></td>
+</tr>
+<tr>
+<td>13</td>
+<td>03/11/2026</td>
+<td>El tablero pesaba trece mil nodos</td>
+<td></td>
+</tr>
+<tr>
+<td>14</td>
+<td>04/11/2026</td>
+<td>La API que no contesta costaba 35 minutos</td>
+<td></td>
+</tr>
+<tr>
+<td>15</td>
+<td>05/11/2026</td>
+<td>Instrumentos de evaluación y repetición en equipo limpio</td>
+<td></td>
+</tr>
+<tr>
+<td>16</td>
+<td>06/11/2026</td>
+<td>Tríptico sobre la plantilla oficial</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h2 class="pb">Las dieciséis entradas</h2>
+<div class="entrada">
+<h3>Entrada 1 · 29 de mayo de 2026</h3>
+<p><strong>Actividad.</strong> Construir el laboratorio completo y cerrar el ciclo por primera vez.<br />
+<strong>Qué hice.</strong> Escribí dos aplicaciones web propias con doce vulnerabilidades sembradas a propósito, un catálogo que es la única fuente de verdad de las doce, el motor que las ataca, el parcheador con respaldo automático y el tablero de control.<br />
+<strong>Datos.</strong> 12 registros. La función que vuelve a atacar después de parchear queda escrita ese mismo día.<br />
+<strong>Próximo paso.</strong> Medir cuánto tarda el ciclo completo.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 2 · 31 de agosto de 2026</h3>
+<p><strong>Actividad.</strong> Averiguar por qué cada petición tardaba dos segundos.<br />
+<strong>Qué hice.</strong> Perfilé el motor. En Windows, <code>localhost</code> se resuelve primero como IPv6 y los objetivos solo escuchaban IPv4: cada conexión esperaba a que ese intento caducara antes de reintentar.<br />
+<strong>Datos.</strong> 2.03 s → 0.01 s por petición. La prueba de extremo a extremo bajó de 15 minutos a 80 s, y el ataque medio de 5.80 s a 0.66 s.<br />
+<strong>Ajuste.</strong> Usar siempre <code>127.0.0.1</code> en todos los puntos de entrada, nunca <code>localhost</code>.<br />
+<strong>Próximo paso.</strong> Medir cuántos de los hallazgos son falsos.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 3 · 18 de septiembre de 2026</h3>
+<p><strong>Actividad.</strong> Medir los falsos positivos del reconocimiento con un objetivo de verdad conocida.<br />
+<strong>Qué hice.</strong> Monté un objetivo de control en dos modos: limpio, donde cualquier hallazgo es falso, y expuesto, donde lo que no se encuentre es un fallo de detección. Hacen falta los dos: un escáner que no reporte nada tendría cero falsos y sería inútil.<br />
+<strong>Problema encontrado.</strong> El buscador de rutas daba por existente todo lo que no fuera un error. Contra una página que responde a cualquier dirección, la lista entera «existía».<br />
+<strong>Datos.</strong> 94 falsos positivos → 0, sin perder ninguna detección real. La corrección fue calibrar primero con rutas inventadas al azar.<br />
+<strong>Próximo paso.</strong> Que ningún hallazgo entre al informe sin corroborarse.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 4 · 20 de septiembre de 2026</h3>
+<p><strong>Actividad.</strong> Añadir un control negativo a cada tipo de hallazgo y extender el análisis al dominio.<br />
+<strong>Qué hice.</strong> Cada hallazgo se repite con un valor inofensivo; si el criterio también se activa sin ataque, se descarta. Añadí el análisis de dominio con su propio juego de zonas de control.<br />
+<strong>Datos.</strong> 7 falsos positivos → 0. Matriz del reconocimiento: VP 9 · FP 0 · FN 0 · VN 119.<br />
+<strong>Próximo paso.</strong> Relacionar cada ataque con el marco adversario MITRE ATT&amp;CK.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 5 · 21 de septiembre de 2026</h3>
+<p><strong>Actividad.</strong> Trazabilidad adversaria, reglas de detección y los límites de la cuenta de inteligencia artificial.<br />
+<strong>Qué hice.</strong> Mapeé cada vector a ATT&amp;CK, CAPEC y D3FEND, escribí una regla de detección por vector y reduje lo que se le envía al modelo: el bloque vulnerable en vez del archivo completo.<br />
+<strong>Datos.</strong> 6 190 → 365 tokens por petición, un 94 % menos. De las 12 reglas, 6 se pueden detectar desde el registro de acceso del servidor; las otras 6 exigen instrumentar la aplicación, porque ese registro no guarda el cuerpo de la petición.<br />
+<strong>Problema encontrado.</strong> Dos errores distintos del servicio de IA —el límite por minuto y el límite por día— llegaban con el mismo código y se trataban igual. Separarlos evitó descartar un modelo que habría respondido seis segundos después.<br />
+<strong>Próximo paso.</strong> Probar las reglas contra el registro real, no contra líneas escritas a mano.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 6 · 22 de septiembre de 2026</h3>
+<p><strong>Actividad.</strong> Criptografía del certificado y protección del transporte de correo.<br />
+<strong>Qué hice.</strong> Añadí los criterios de cifrado que salen del saludo TLS que ya se hacía, y los de MTA-STS y TLS-RPT. Fijé además una regla del motor: no hay hallazgo si en ese ataque no volvió ni una respuesta del objetivo.<br />
+<strong>Problema encontrado.</strong> El criterio de confidencialidad hacia adelante buscaba «ECDHE» en el nombre de la suite, y en TLS 1.3 ese nombre ya no lo lleva porque la propiedad es obligatoria: marcaba como débiles a los servidores mejor configurados.<br />
+<strong>Próximo paso.</strong> Medir las cabeceras por lo que protegen, no por si están.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 7 · 2 de octubre de 2026</h3>
+<p><strong>Actividad.</strong> Calidad de las cabeceras de seguridad.<br />
+<strong>Qué hice.</strong> Una cabecera puede estar y no proteger: una política de contenido con comodines no detiene nada, y un HSTS con duración cero apaga la protección en vez de darla. Añadí el criterio de calidad y las guardas para no castigar a quien está bien configurado.<br />
+<strong>Datos.</strong> Con las guardas, 11 detecciones y 0 falsos; relajándolas, los mismos 11 y 2 falsos, sin ganar ni una detección.<br />
+<strong>Próximo paso.</strong> Comprobar si un modelo de lenguaje puede revisar el informe.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 8 · 10 de octubre de 2026</h3>
+<p><strong>Actividad.</strong> Un segundo lector automático para el informe.<br />
+<strong>Qué hice.</strong> El encargo era que un modelo verificara la explotabilidad, y no puede: verificar es observar el efecto en el objetivo, y el modelo solo lee un texto. Lo dejé como revisor que <strong>anota y no decide</strong>: no puede cambiar un veredicto, ni quitar ni crear hallazgos.<br />
+<strong>Datos.</strong> De 9 hallazgos corroborados marcó 2. Uno señalaba un defecto real —un hallazgo llegaba sin evidencia— y se corrigió; tras eso bajó a 1. La matriz no se movió, que es la prueba de que anotar no es decidir.<br />
+<strong>Próximo paso.</strong> Auditar el propio laboratorio.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 9 · 30 de octubre de 2026</h3>
+<p><strong>Actividad.</strong> Auditoría del propio proyecto.<br />
+<strong>Problema encontrado.</strong> Los dos objetivos vulnerables escuchaban en <strong>todas</strong> las interfaces de red, no solo en la máquina local: en una red compartida, cualquiera alcanzaba dos aplicaciones con doce fallas puestas a propósito. La regla estaba escrita para el motor, pero no para el arranque de los objetivos.<br />
+<strong>Segundo hallazgo.</strong> Al corregirlo, cinco pruebas pasaron de ejecutarse a <strong>saltarse</strong> sin fallar. La suite seguía en verde; el único síntoma era que el número de pruebas había bajado.<br />
+<strong>Lección.</strong> Al tocar algo transversal hay que comparar el conteo de pruebas, no solo el color.<br />
+<strong>Próximo paso.</strong> Revisar qué más da por bueno la medición sin comprobarlo.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 10 · 31 de octubre de 2026</h3>
+<p><strong>Actividad.</strong> Revisión de dependencias y del fallo que aparecía una vez de cada dieciocho.<br />
+<strong>Problema encontrado.</strong> Una biblioteca estaba importada y sin declarar. En una máquina limpia faltaría, y la lectura del certificado devolvería «no medido» para todo certificado real.<br />
+<strong>Dato que corrige lo que yo suponía.</strong> Pensé que la matriz lo detectaría. No: da el mismo resultado con y sin la biblioteca, porque las zonas de control le inyectan el dato ya resuelto y <strong>la llaman cero veces</strong>. Una matriz no puede medir lo que sustituye por un valor inyectado.<br />
+<strong>Segundo hallazgo.</strong> El fallo intermitente no era un parche que fallara: era una medición tomada sobre datos sucios. El comentario que guardó la fase de ataque sobrevivía al parche.<br />
+<strong>Próximo paso.</strong> Correr el ciclo real, con la IA, contra los dos objetivos.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 11 · 1 de noviembre de 2026</h3>
+<p><strong>Actividad.</strong> Integridad de los recursos que la página carga de terceros.<br />
+<strong>Qué hice.</strong> Ninguna cabecera detecta que el código que corre en el navegador del visitante lo sirva otro. Porté el criterio de dos fuentes que discrepan y seguí a la más estricta con los recursos propios.<br />
+<strong>Datos.</strong> Relajando la guarda al criterio de la fuente permisiva, 0 → 3 falsos positivos contra el objetivo bien configurado.<br />
+<strong>Próximo paso.</strong> Correr el ciclo completo de extremo a extremo.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 12 · 2 de noviembre de 2026</h3>
+<p><strong>Actividad.</strong> El ciclo real —atacar, analizar con IA, parchear, verificar— contra los dos objetivos.<br />
+<strong>Problema encontrado.</strong> El parcheador vaciaba el archivo antes de rellenarlo, y el recargador del servidor lo leía justo en esa ventana: una de cada diez aplicaciones tumbaba el objetivo. Se corrigió escribiendo a un archivo temporal y renombrando.<br />
+<strong>Segundo hallazgo.</strong> Un parche puede cerrar su falla y dejar un punto del sitio sin servicio, y ninguna comprobación de sintaxis lo ve. Ahora se fotografía la salud antes de parchear y se compara después.<br />
+<strong>Datos.</strong> CMS: 0 de 12 siguen explotables, los 5 puntos funcionales responden. Tienda: 1 de 12 lo aplicó mal la IA y lo cerró el catálogo local. Caídas 1 → 0.<br />
+<strong>Próximo paso.</strong> Aligerar el tablero, que iba lento.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 13 · 3 de noviembre de 2026</h3>
+<p><strong>Actividad.</strong> Rendimiento del tablero.<br />
+<strong>Problema encontrado.</strong> El tablero construye todas las pestañas en cada recarga, aunque estén ocultas, y un panel plegado también construye su contenido: el historial hacía cincuenta consultas a la base de datos cada vez, estuviera abierto o no.<br />
+<strong>Datos.</strong> 12 979 → 1 021 nodos en la sección de operación, un 92 % menos. El historial, de 10 203 a 1 791 nodos.<br />
+<strong>Corrección propia.</strong> La reducción de tokens de la entrada 5 estaba anotada como 95 % y es 94 %. Se corrigió en toda la documentación.<br />
+<strong>Próximo paso.</strong> Averiguar por qué la presentación tardó media hora.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 14 · 4 de noviembre de 2026</h3>
+<p><strong>Actividad.</strong> El fallo de la presentación: el ciclo tardó más de media hora en vez de cinco minutos.<br />
+<strong>Qué hice.</strong> Reproduje la condición con una red que se traga las peticiones en vez de rechazarlas, que es lo que da una red ajena con portal cautivo. Una sola llamada tardaba 87.5 s, y el sistema la repetía: 175 s por vulnerabilidad, 35 minutos por las doce.<br />
+<strong>Causa.</strong> No era «sin internet» —ahí falla en milisegundos y el catálogo local entra enseguida—. Era el caso intermedio: la red responde pero no llega al destino. La comprobación de salud que lo resolvía en 8 s existía y nadie la llamaba antes de analizar.<br />
+<strong>Datos.</strong> 2 100 s → 8.2 s, 257 veces más rápido.<br />
+<strong>Corrección propia.</strong> Iba a bajar el tiempo de espera de 45 a 20 s. Medido, no sirve: lo que domina es la pausa entre reintentos, no la espera.<br />
+<strong>Próximo paso.</strong> Preparar los instrumentos de la evaluación con personas.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 15 · 5 de noviembre de 2026</h3>
+<p><strong>Actividad.</strong> Instrumentos de evaluación y repetición del experimento en un equipo limpio.<br />
+<strong>Qué hice.</strong> Preparé los formularios para los tres especialistas y los cinco usuarios sin formación técnica. Instalé el sistema desde cero en un entorno nuevo, sin privilegios de administrador.<br />
+<strong>Datos.</strong> Las tres tasas se reprodujeron sin variación y el tiempo de ataque cambió 0.8 %. Contra OWASP PyGoat, que no escribimos, el barrido no devolvió hallazgos porque las rutas de septiembre ya no existen y todo redirige al inicio de sesión: <strong>ese cero no es prueba de nada</strong> y así se reporta.<br />
+<strong>Próximo paso.</strong> Hacer el tríptico con el formato del taller.</p>
+</div>
+<div class="entrada">
+<h3>Entrada 16 · 6 de noviembre de 2026</h3>
+<p><strong>Actividad.</strong> Tríptico sobre la plantilla oficial de ingenierías.<br />
+<strong>Qué hice.</strong> El formato no es un cartel sino un tríptico de 130 × 90 cm en tres cuerpos de 30 cm, con meta de ingeniería en lugar de hipótesis. Lo construí sobre la plantilla del taller y dibujé dos figuras: el ciclo de cuatro pasos y la matriz de confusión.<br />
+<strong>Problema encontrado.</strong> La propia plantilla traía el texto en gris claro y a 18 pt, dos cosas que su checklist prohíbe: sobre 90 cm impresos, 18 pt mide 6 mm y no se lee a dos metros.<br />
+<strong>Segundo hallazgo.</strong> Las figuras se dibujaron a un tamaño y se colocaron a otro: la letra de dentro quedó en 2.5 mm. El tamaño de letra de una figura no se puede elegir sin saber a qué tamaño se imprime.<br />
+<strong>Datos.</strong> Verificado sobre el PDF: 1 página, 900 × 1300 mm, solo Calibri, las 10 secciones, las 2 figuras con su acreditación.<br />
+<strong>Próximo paso.</strong> Imprimir una prueba en tamaño carta y aplicar los instrumentos de evaluación.</p>
+</div>
+<h2>Lo que todavía no tiene entrada</h2>
+<p>Estas tres cosas aún no se han hecho, así que <strong>no</strong> deben anotarse como hechas. Cuando se hagan, se escriben en el cuaderno el mismo día:</p>
+<ul>
+<li><strong>Prueba impresa del tríptico</strong> en tamaño carta, revisada por otra persona. Lo pide el último punto del checklist.</li>
+<li><strong>Evaluación con tres especialistas</strong> (E1) y <strong>con cinco usuarios sin formación técnica</strong> (E2), del 9 al 16 de noviembre.</li>
+<li><strong>Adenda de resultados</strong> con lo que salga de esas evaluaciones, el 17 de noviembre.</li>
+</ul>
+</body></html>
