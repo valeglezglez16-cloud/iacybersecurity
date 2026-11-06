@@ -1,0 +1,275 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>Cartel científico — IACYBERSECURITY</title>
+<style>
+@page { size: 900mm 1300mm; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --navy:#1F3864; --teal:#0E7C7B; --amber:#C97E12; --verde:#1D6F42;
+  --tinta:#1b2634; --suave:#5A6370; --linea:#C4CCD6;
+  --tint:#EEF3F9; --tint2:#F6F8FB;
+}
+/* Solo Calibri: es una de las cuatro que admite el checklist. La v2 usaba
+   Inter y DejaVu Sans Mono, que no estan en la lista. */
+body { width:900mm; height:1300mm; overflow:hidden; background:#fff;
+  font-family:Calibri,"Segoe UI",Arial,sans-serif; color:var(--tinta);
+  font-size:27pt; line-height:1.30;
+  padding:20mm 16mm 12mm; display:flex; flex-direction:column; }
+
+/* Cabecera sobre tinte CLARO, no sobre banda oscura. */
+header { background:var(--tint); border:1px solid var(--linea);
+  border-top:4mm solid var(--navy); border-radius:3mm;
+  padding:11mm 14mm 9mm; margin-bottom:11mm; }
+.kicker { font-size:22pt; letter-spacing:3.2pt; color:var(--teal);
+  font-weight:700; margin-bottom:3mm; }
+h1 { font-size:104pt; line-height:.92; color:var(--navy);
+  letter-spacing:-1.6pt; font-weight:700; }
+h1 .ia { color:var(--teal); }
+.lema { font-size:38pt; color:var(--navy); margin-top:4mm; font-weight:400; }
+.lema b { color:var(--amber); font-weight:700; }
+.chips { display:flex; flex-wrap:wrap; gap:4mm; margin-top:7mm; }
+.chip { background:#fff; border:1px solid var(--linea); border-radius:2mm;
+  padding:2mm 5mm; font-size:19pt; color:var(--navy); }
+.chip.fuerte { border-color:var(--navy); font-weight:700; }
+
+.cuerpo { display:grid; grid-template-columns:repeat(3,1fr); gap:11mm;
+  flex:1; min-height:0; }
+.panel { display:flex; flex-direction:column; gap:9mm; min-height:0; }
+
+section { background:var(--tint2); border:1px solid var(--linea);
+  border-radius:3mm; padding:8mm 9mm 8mm; }
+.sh { display:flex; align-items:center; gap:4mm; margin-bottom:5mm;
+  border-bottom:1px solid var(--linea); padding-bottom:3mm; }
+.num { background:#fff; border:1.4pt solid var(--navy); border-radius:1.6mm;
+  color:var(--navy); font-size:20pt; font-weight:700; padding:1mm 3mm; }
+h2 { font-size:35pt; color:var(--navy); font-weight:700; letter-spacing:.2pt; }
+
+p { margin-bottom:4mm; }
+p:last-child { margin-bottom:0; }
+p b { color:var(--teal); }
+.ref { font-size:19pt; line-height:1.24; margin-bottom:2.6mm;
+  padding-left:6mm; text-indent:-6mm; }
+ul.vinetas { list-style:none; margin:0 0 4mm; }
+ul.vinetas li { padding-left:6mm; position:relative; margin-bottom:2mm; }
+ul.vinetas li::before { content:"•"; position:absolute; left:0;
+  color:var(--teal); font-weight:700; }
+ol.numerada { list-style:none; margin:0 0 4mm; }
+ol.numerada li { padding-left:9mm; position:relative; margin-bottom:3mm; }
+ol.numerada .n { position:absolute; left:0; width:6.5mm; height:6.5mm;
+  background:var(--teal); color:#fff; border-radius:50%; font-size:17pt;
+  font-weight:700; display:flex; align-items:center; justify-content:center;
+  top:1.2mm; }
+
+/* ---- figuras, dibujadas con CSS: vectoriales ---- */
+.fig { margin:2mm 0 5mm; }
+.piefig { font-size:17pt; color:var(--suave); text-align:center;
+  margin-top:3mm; line-height:1.25; }
+.ciclo { display:flex; align-items:stretch; gap:1.5mm; }
+.paso { flex:1; border:1.2pt solid var(--teal); border-radius:2mm;
+  overflow:hidden; background:#fff; }
+.ph { background:var(--teal); color:#fff; font-size:17pt; font-weight:700;
+  text-align:center; padding:2mm 1mm; }
+.pb { font-size:17pt; color:var(--navy); text-align:center;
+  padding:3mm 2mm; line-height:1.25; }
+.flecha { align-self:center; width:0; height:0; flex:0 0 auto;
+  border-top:2.6mm solid transparent; border-bottom:2.6mm solid transparent;
+  border-left:3.4mm solid var(--amber); }
+.retorno { text-align:center; font-size:17pt; font-style:italic;
+  color:var(--navy); margin-top:3mm; border-top:1px dashed var(--navy);
+  padding-top:2.5mm; }
+
+.resultados { display:grid; grid-template-columns:1fr 1.05fr; gap:7mm; }
+.figtit { font-size:22pt; font-weight:700; color:var(--navy);
+  margin-bottom:1.5mm; }
+.figsub { font-size:16pt; color:var(--suave); margin-bottom:3mm; }
+.encab { display:grid; grid-template-columns:1fr 1fr; gap:2.5mm;
+  font-size:16pt; font-weight:700; color:var(--navy); text-align:center;
+  margin-bottom:1.5mm; }
+.matriz { display:grid; grid-template-columns:1fr 1fr; gap:2.5mm; }
+.celda { border:1.4pt solid var(--linea); border-radius:2mm; background:#fff;
+  text-align:center; padding:3mm 1mm 2.5mm; }
+.celda.bien { border-color:var(--teal); background:var(--tint); }
+.celda b { display:block; font-size:44pt; line-height:1; color:var(--navy); }
+.celda .sig { display:block; font-size:18pt; font-weight:700;
+  color:var(--teal); margin-top:1mm; }
+.celda.cero .sig { color:var(--suave); }
+.celda .det { display:block; font-size:14.5pt; color:var(--suave);
+  margin-top:.8mm; line-height:1.18; }
+
+.barra { margin-bottom:4mm; }
+.bl { display:flex; justify-content:space-between; align-items:baseline;
+  font-size:18pt; color:var(--navy); }
+.bl b { font-size:23pt; }
+.pista { position:relative; height:6mm; background:#fff;
+  border:1px solid var(--linea); border-radius:1mm; margin-top:1.2mm; }
+.relleno { height:100%; background:var(--teal); }
+.umbral { position:absolute; top:-1.4mm; bottom:-1.4mm; width:1.4mm;
+  background:var(--amber); transform:translateX(-50%); }
+.bu { font-size:14.5pt; color:var(--amber); text-align:right;
+  margin-top:.8mm; }
+.tiempos { margin-top:5mm; }
+.t { display:flex; justify-content:space-between; align-items:center;
+  gap:3mm; font-size:16.5pt; color:var(--navy); border-radius:1.6mm;
+  padding:2.5mm 3mm; margin-bottom:2mm; line-height:1.2; }
+.t em { font-style:normal; font-weight:700; font-size:15pt;
+  white-space:nowrap; }
+.t.ok { background:#EAF4EE; border:1px solid #BFD9C8; }
+.t.ok em { color:var(--verde); }
+.t.no { background:#FBF3E4; border:1px solid #E6D2A8; }
+.t.no em { color:var(--amber); }
+
+footer { margin-top:10mm; border-top:2.4mm solid var(--navy);
+  padding-top:5mm; display:flex; justify-content:space-between;
+  font-size:19pt; color:var(--navy); }
+</style></head><body>
+<header>
+  <div class="kicker">ATACAR · CORROBORAR · CORREGIR · VERIFICAR</div>
+  <h1><span class="ia">IA</span>CYBERSECURITY</h1>
+  <p class="lema">Un escáner que ataca, corrige y comprueba —
+     <b>y mide sus propios errores</b></p>
+  <div class="chips">
+    <span class="chip fuerte">FECIJAL 2026</span>
+    <span class="chip">Ingenierías · Sistemas informáticos</span>
+    <span class="chip fuerte">Folio JAL-SI-2500</span>
+    <span class="chip">Israel Valeriano González González  y  Haziel González Casas</span>
+    <span class="chip">Asesor: Pedro Ulises Martínez Rangel</span>
+  </div>
+</header>
+<div class="cuerpo"><div class="panel"><section><div class="sh"><span class="num">01</span><h2>INTRODUCCIÓN</h2></div><p class="">Una tienda en línea guarda los correos, las contraseñas y los pedidos de sus clientes. Basta un error pequeño en el código para que un desconocido entre y se los lleve.</p>
+<p class="">Las herramientas que hoy revisan páginas web funcionan como una alarma demasiado sensible: suenan con todo, mezclan avisos falsos con los reales y nunca comprueban que el arreglo sirvió. Quien recibe el informe tiene que reproducir cada aviso a mano para saber cuáles eran ciertos.</p>
+<p class="">IACYBERSECURITY cierra el ciclo completo sobre aplicaciones web propias: ataca, descarta sus propias falsas alarmas, corrige con inteligencia artificial y vuelve a atacar para comprobar que la falla quedó cerrada y que la página sigue funcionando.</p></section>
+<section><div class="sh"><span class="num">02</span><h2>ANTECEDENTES</h2></div><p class=""><b>Herramientas consolidadas.</b> Los escáneres de uso general detectan vulnerabilidades, pero no explican su causa dentro del código, no generan parches y no vuelven a atacar. Su limitación está documentada desde 2004: una solicitud de patente de ese año señala que los falsos positivos hacen prácticamente imposible determinar el nivel real de seguridad.</p>
+<p class=""><b>Modelos de lenguaje en seguridad.</b> PentestGPT (Deng et al., 2024) y AutoAttacker (Xu et al., 2024) los usan para atacar; Pearce et al. (2023) y Fu et al. (2023), para reparar. La revisión de Zhou et al. (2025) describe el intercambio que define el problema: el análisis estático detecta poco con pocos falsos positivos, y los modelos detectan más con más falsos positivos.</p>
+<p class=""><b>El hueco.</b> En la búsqueda bibliográfica no se encontró un trabajo que integre, en una sola herramienta de bajo costo, el objetivo vulnerable, el motor de ataque, la explicación en español y la verificación del parche. Y los sistemas del sector coinciden en un punto: la confianza del modelo no es prueba.</p></section>
+<section><div class="sh"><span class="num">03</span><h2>META DE INGENIERÍA</h2></div><p class="">Construir una herramienta que recorra el ciclo completo —atacar, corroborar, corregir y verificar— sobre aplicaciones web propias, y que reporte únicamente lo que puede sostener con evidencia.</p>
+<p class=""><b>Criterios de éxito, fijados antes de medir.</b></p>
+<ul class="vinetas">
+<li>Detección sobre el objetivo vulnerable ≥ 80 %</li>
+<li>Falsos positivos sobre el objetivo corregido = 0</li>
+<li>Mitigación verificada tras el parche ≥ 80 %</li>
+<li>Preservación funcional tras el parche = 100 %</li>
+<li>Detección por vector &lt; 5 s; análisis y corrección &lt; 20 s</li>
+<li>Herramientas gratuitas, sin privilegios de administrador</li>
+</ul>
+<p class="">El cero de falsos positivos se exige junto con un mínimo de detección porque cada criterio, por separado, puede cumplirse sin servir de nada: un detector que no reporta nada tiene cero falsos positivos, y uno que reporta todo tiene detección máxima con un informe inservible.</p></section>
+<section><div class="sh"><span class="num">04</span><h2>JUSTIFICACIÓN</h2></div><p class=""><b>Magnitud.</b> La ENDUTIH 2025 estimó 104.9 millones de personas usuarias de internet en México, el 86.1 % de la población de seis años o más (INEGI, 2026). Verizon (2025), sobre 12 195 brechas confirmadas, ubicó la explotación de vulnerabilidades como vía de entrada en el 20 % de los casos, con un aumento del 34 % respecto al año anterior.</p>
+<p class=""><b>Deber legal.</b> Quien guarda datos de otras personas está obligado a protegerlos con medidas técnicas y a comprobar que funcionan. Un comercio pequeño rara vez puede pagar una auditoría que se lo verifique.</p>
+<p class=""><b>Aportación metodológica.</b> Lo valioso no es la herramienta, sino el criterio con que decide qué reportar. El control negativo responde a una pregunta que le sirve a cualquier detector: ¿el criterio se activó por lo que afirma medir, o se activa con cualquier cosa?</p></section></div>
+<div class="panel"><section><div class="sh"><span class="num">05</span><h2>OBJETIVOS</h2></div><p class=""><b>General.</b> Desarrollar un sistema automatizado que integre pruebas de penetración e inteligencia artificial para detectar y reparar vulnerabilidades en aplicaciones web construidas con Python y Flask, con fines de aprendizaje, capaz de ejecutar ataques controlados sobre un objetivo propio, explicar cada hallazgo en español y proponer parches verificables.</p>
+<p class=""><b>Específicos.</b></p>
+<ol class="numerada">
+<li><span class="n">1</span>Construir dos aplicaciones web propias con vulnerabilidades intencionales, que sirvan de banco de pruebas de verdad conocida.</li>
+<li><span class="n">2</span>Construir un motor que ejecute pruebas reales de las doce vulnerabilidades del catálogo: inyección SQL, XSS reflejado y almacenado, ejecución remota por carga de archivos, referencia directa insegura a objetos, recorrido de rutas, inyección de comandos, divulgación de información, falsificación de petición del lado del servidor, inyección de plantillas, redirección abierta y falsificación de petición entre sitios.</li>
+<li><span class="n">3</span>Integrar un modelo de lenguaje que genere la explicación en español, la categoría OWASP, la puntuación CVSS y el parche.</li>
+<li><span class="n">4</span>Desarrollar un tablero para ejecutar los ataques y aplicar los parches con respaldo automático del archivo original.</li>
+<li><span class="n">5</span>Registrar cada incidencia en una base de datos con su carga útil, su corrección y su sello de tiempo.</li>
+<li><span class="n">6</span>Validar comparando el estado del objetivo antes y después de cada parche.</li>
+<li><span class="n">7</span>Evaluar la comprensión y la usabilidad con especialistas y con personas sin formación técnica.</li>
+</ol></section>
+<section><div class="sh"><span class="num">06</span><h2>METODOLOGÍA</h2></div><p class="">Enfoque mixto con predominio del desarrollo tecnológico y alcance experimental: cada prueba tiene un resultado objetivo —la vulnerabilidad se explota o no, se mitiga o no— y compara el estado del objetivo antes y después de cada intervención.</p>
+<div class="fig">
+  <div class="ciclo">
+    <div class="paso"><div class="ph">1 · ATACAR</div>
+      <div class="pb">12 vectores reales del OWASP Top 10</div></div>
+    <div class="flecha"></div>
+    <div class="paso"><div class="ph">2 · CORROBORAR</div>
+      <div class="pb">se repite con un valor inofensivo</div></div>
+    <div class="flecha"></div>
+    <div class="paso"><div class="ph">3 · CORREGIR</div>
+      <div class="pb">la IA propone; el catálogo valida</div></div>
+    <div class="flecha"></div>
+    <div class="paso"><div class="ph">4 · VERIFICAR</div>
+      <div class="pb">se vuelve a atacar y se prueba la web</div></div>
+  </div>
+  <div class="retorno">si la falla sigue abierta, el ciclo se repite</div>
+  <p class="piefig">Figura 1. Ciclo de trabajo del sistema.
+     Fuente: elaboración propia.</p>
+</div>
+<p class=""><b>Banco de pruebas de verdad conocida.</b> Se escribieron dos aplicaciones web propias con doce vulnerabilidades sembradas a propósito. Como se sabe exactamente dónde está cada una, se puede calcular no solo lo que el sistema acierta, sino lo que se inventa y lo que se le escapa. Sin esa verdad conocida no hay forma de medir el error propio.</p>
+<p class=""><b>Diseño de la medición.</b> 72 escenarios: 2 objetivos × 12 vectores × 3 repeticiones. En la fase A se ataca el objetivo vulnerable; se aplican los doce parches; en la fase B se vuelve a atacar y se ejecuta una batería funcional de cinco puntos. Entre fases se limpian los datos, porque un comentario guardado durante el ataque sobrevive a la corrección y falsearía la medición.</p>
+<p class=""><b>Materiales.</b> Python, Flask, Streamlit, SQLite y la interfaz de Groq con los modelos gpt-oss y Llama 3.3. Costo de operación: $0. Acompañan al código 982 pruebas automatizadas. Todo corre contra 127.0.0.1 y el motor rechaza cualquier objetivo que no sea local.</p></section>
+<section><div class="sh"><span class="num">07</span><h2>CREATIVIDAD E INNOVACIÓN</h2></div><p class=""><b>El control negativo.</b> Cada hallazgo se repite con un valor inofensivo en el mismo campo. Si el criterio también se activa sin ataque, el hallazgo se descarta: no medía lo que afirmaba medir. Es el control de un experimento, aplicado a un criterio de software. En la búsqueda de patentes no apareció en ninguna de las fichas revisadas.</p>
+<p class=""><b>Medir el error propio.</b> El sistema no se juzga solo por lo que encuentra, sino por lo que se inventa. Durante el desarrollo se detectaron y corrigieron 255 falsos positivos de la propia herramienta, cada uno con su causa, su cifra antes y después, y una prueba automatizada que impide que el criterio vuelva a relajarse.</p>
+<p class="">Un ejemplo medido: buscar rutas ocultas suponiendo que «si no da error, existe» producía 94 falsos positivos contra una página que responde a cualquier dirección. Calibrando primero con rutas inventadas al azar, bajó a 0.</p>
+<p class=""><b>La IA opina, no decide.</b> El modelo propone el parche y lo explica en español, pero nunca cambia un veredicto: un modelo de lenguaje no puede verificar una explotación, porque verificar es observar el efecto en el objetivo. Si su parche no pasa las validaciones entra el del catálogo local, y el informe dice cuál de los dos se aplicó.</p></section></div>
+<div class="panel"><section><div class="sh"><span class="num">08</span><h2>RESULTADOS</h2></div>
+<div class="fig">
+  <div class="resultados">
+    <div>
+      <div class="figtit">Matriz de confusión del ciclo</div>
+      <div class="figsub">72 escenarios · 2 objetivos × 12 vectores × 3 repeticiones</div>
+      <div class="encab"><span>objetivo vulnerable</span><span>objetivo corregido</span></div>
+      <div class="matriz">
+        <div class="celda bien"><b>72</b><span class="sig">VP</span>
+          <span class="det">acierta donde hay falla</span></div>
+        <div class="celda cero"><b>0</b><span class="sig">FP</span>
+          <span class="det">no inventa ninguna</span></div>
+        <div class="celda cero"><b>0</b><span class="sig">FN</span>
+          <span class="det">no se le escapa ninguna</span></div>
+        <div class="celda bien"><b>72</b><span class="sig">VN</span>
+          <span class="det">acierta donde ya no hay</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="figtit">Criterios de éxito frente al umbral</div>
+      
+        <div class="barra">
+          <div class="bl"><span>Detección</span><b>100 %</b></div>
+          <div class="pista"><div class="relleno" style="width:100%"></div>
+            <div class="umbral" style="left:80%"></div></div>
+          <div class="bu">umbral 80 %</div>
+        </div>
+
+        <div class="barra">
+          <div class="bl"><span>Mitigación verificada</span><b>100 %</b></div>
+          <div class="pista"><div class="relleno" style="width:100%"></div>
+            <div class="umbral" style="left:80%"></div></div>
+          <div class="bu">umbral 80 %</div>
+        </div>
+
+        <div class="barra">
+          <div class="bl"><span>Funcionalidad preservada</span><b>100 %</b></div>
+          <div class="pista"><div class="relleno" style="width:100%"></div>
+            <div class="umbral" style="left:100%"></div></div>
+          <div class="bu">umbral 100 %</div>
+        </div>
+      <div class="tiempos">
+        <div class="t ok"><span>Detección por vector <b>0.67 s</b>
+          (umbral &lt; 5 s)</span><em>CUMPLIDO</em></div>
+        <div class="t no"><span>Análisis con IA <b>24.7 a 40.7 s</b>
+          (umbral &lt; 20 s)</span><em>NO CUMPLIDO</em></div>
+      </div>
+    </div>
+  </div>
+  <p class="piefig">Figura 2. Matriz de confusión y criterios de éxito,
+     sobre 72 escenarios. Fuente: elaboración propia.</p>
+</div>
+<p class="">Los cinco puntos de la batería funcional siguieron respondiendo tras los doce parches: cerrar la falla no costó el servicio.</p>
+<p class=""><b>Otros dos barridos con verdad conocida.</b> Rutas y archivos expuestos: 41 aciertos, 0 falsos. Dominio y correo: 48 aciertos, 0 falsos.</p>
+<p class=""><b>Contra código ajeno.</b> Sobre OWASP PyGoat, que no escribimos, se reportaron 3 hallazgos: 2 corroborados —laboratorios de XSS del propio proyecto— y 1 refutado por su control negativo. La sensibilidad no está medida.</p>
+<p class=""><b>No depende del equipo.</b> Instalado desde cero en un entorno nuevo y sin privilegios de administrador, las tres tasas se reprodujeron sin variación y el tiempo de ataque cambió 0.8 %.</p>
+<p class=""><b>Lo que no se cumplió.</b> El análisis con IA tardó de 24.7 a 40.7 s frente al umbral de 20 s. La causa es el límite de tokens por minuto de la cuenta gratuita, no el cómputo: la detección, que no llama al modelo, tarda 0.67 s.</p></section>
+<section><div class="sh"><span class="num">09</span><h2>CONCLUSIONES</h2></div><ol class="numerada">
+<li><span class="n">1</span>El ciclo cerrado funciona. Las doce vulnerabilidades se detectaron, se corrigieron y se comprobó que quedaron cerradas sin romper la aplicación, en los dos objetivos y en las tres repeticiones.</li>
+<li><span class="n">2</span>El cero de falsos positivos se sostiene porque hay con qué medirlo. Se obtuvo sobre un banco de verdad conocida y se mantuvo contra código que no escribimos. Es el resultado de haber corregido 255 falsos positivos propios, no de un criterio indulgente.</li>
+<li><span class="n">3</span>La aportación es trasladable. El control negativo no depende de la seguridad web: sirve para cualquier detector que deba decidir si algo pertenece a una categoría.</li>
+<li><span class="n">4</span>Un criterio incumplido también es un resultado. El umbral de 20 s se fijó antes de medir y se reporta incumplido. Un criterio que solo se informa cuando se cumple deja de ser un criterio.</li>
+<li><span class="n">5</span>Límites declarados. El recorrido no ejecuta JavaScript y el sistema no inicia sesión por sí mismo. La sensibilidad frente a código ajeno no está medida. La evaluación con especialistas y con personas sin formación técnica está diseñada y pendiente de aplicar.</li>
+</ol></section>
+<section><div class="sh"><span class="num">10</span><h2>REFERENCIAS BIBLIOGRÁFICAS</h2></div><p class="ref">Deng, G., Liu, Y., Mayoral-Vilches, V., Liu, P., Li, Y., Xu, Y., Zhang, T., Liu, Y., Pinzger, M., y Rass, S. (2024). PentestGPT: Evaluating and harnessing large language models for automated penetration testing. 33rd USENIX Security Symposium, 847-864.</p>
+<p class="ref">FIRST.org. (2019). Common Vulnerability Scoring System version 3.1: Specification document.</p>
+<p class="ref">Fu, M., Tantithamthavorn, C., Nguyen, V., y Le, T. (2023). ChatGPT for vulnerability detection, classification, and repair: How far are we? APSEC 2023. IEEE.</p>
+<p class="ref">Happe, A., y Cito, J. (2023). Getting pwn&#x27;d by AI: Penetration testing with large language models. ESEC/FSE 23, 2082-2086. ACM.</p>
+<p class="ref">Instituto Nacional de Estadística y Geografía. (2026). Encuesta Nacional sobre Disponibilidad y Uso de Tecnologías de la Información en los Hogares (ENDUTIH) 2025.</p>
+<p class="ref">Ley Federal de Protección de Datos Personales en Posesión de los Particulares. (2025). Diario Oficial de la Federación, 20 de marzo de 2025.</p>
+<p class="ref">MITRE Corporation. (2026). ATT&amp;CK Enterprise Matrix. https://attack.mitre.org/</p>
+<p class="ref">OWASP Foundation. (2020). Web Security Testing Guide (v4.2).</p>
+<p class="ref">OWASP Foundation. (2021). OWASP Top 10: 2021. https://owasp.org/Top10/</p>
+<p class="ref">Pearce, H., Tan, B., Ahmad, B., Karri, R., y Dolan-Gavitt, B. (2023). Examining zero-shot vulnerability repair with large language models. IEEE Symposium on Security and Privacy, 2339-2356.</p>
+<p class="ref">Verizon. (2025). 2025 Data Breach Investigations Report.</p>
+<p class="ref">Xu, J., Stokes, J. W., McDonald, G., Bai, X., Marshall, D., Wang, S., Swaminathan, A., y Li, Z. (2024). AutoAttacker: A large language model guided system to implement automatic cyber-attacks. arXiv.</p>
+<p class="ref">Zhou, X., Cao, S., Sun, X., y Lo, D. (2025). Large language model for vulnerability detection and repair: Literature review and the road ahead. ACM TOSEM, 34(5), Art. 145.</p>
+<p class="">Lista completa de 37 fuentes en el protocolo de investigación del proyecto.</p></section></div></div>
+<footer><span>IACYBERSECURITY</span>
+  <span>72 escenarios · 982 pruebas automatizadas · 0 falsos positivos</span>
+  <span>Folio JAL-SI-2500</span></footer>
+</body></html>
