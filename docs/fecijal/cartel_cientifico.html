@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Cartel científico — IACYBERSECURITY</title>
+<style>
+/* Lienzo de 90 x 120 cm, el formato habitual de cartel. El taller del
+   6 de noviembre define el tamano definitivo; cambiar @page y el resto
+   escala con el. */
+@page { size: 900mm 1200mm; margin: 0; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: Arial, Helvetica, sans-serif; color:#0b1f3a; background:#fff; }
+.lienzo { width:900mm; height:1200mm; padding:34mm 34mm 26mm;
+          display:flex; flex-direction:column; gap:16mm; overflow:hidden; }
+
+header { border-bottom:4mm solid #0b1f3a; padding-bottom:10mm; }
+h1 { font-size:128pt; margin:0; line-height:.95; letter-spacing:-1.2mm; }
+.lema { font-size:52pt; margin:5mm 0 0; color:#1d4e89; font-weight:bold; }
+.meta { font-size:27pt; margin-top:7mm; line-height:1.3; color:#334; }
+
+.cols { display:grid; grid-template-columns:1fr 1fr 1fr; gap:18mm; flex:1; }
+section { border-left:3mm solid #1d4e89; padding-left:10mm; margin-bottom:12mm; }
+h2 { font-size:38pt; margin:0 0 6mm; text-transform:uppercase;
+     letter-spacing:.4mm; color:#1d4e89; }
+p, li { font-size:30pt; line-height:1.3; margin:0 0 6mm; }
+ol { margin:0; padding-left:0; list-style:none; }
+ol li { margin-bottom:6mm; }
+
+.cifra { display:flex; justify-content:space-between; align-items:baseline;
+         border-bottom:1px solid #c9d3e0; padding:5mm 0; font-size:30pt; }
+.cifra b { white-space:nowrap; font-size:76pt; color:#0b1f3a; }
+.cifra.cero b { color:#1d7a3a; }
+.nota { font-size:25pt; color:#555; line-height:1.28; margin-top:5mm; }
+.destacado { background:#eef4fb; padding:9mm; font-size:32pt; line-height:1.3; }
+.bloque { background:#0b1f3a; color:#fff; padding:9mm; font-size:30pt; line-height:1.3; }
+.bloque b { font-size:46pt; display:block; margin-bottom:3mm; }
+footer { font-size:23pt; color:#556; border-top:2mm solid #0b1f3a;
+         padding-top:7mm; display:flex; justify-content:space-between; }
+.pendiente { color:#a04000; font-weight:bold; }
+
+/* Banda inferior: la explicacion para publico no tecnico y una imagen
+   del sistema real. Las dos cosas las pidieron los evaluadores, y de
+   paso ocupan el tercio que quedaba vacio. */
+.banda { display:grid; grid-template-columns:1fr 1.15fr; gap:18mm;
+         border-top:2mm solid #c9d3e0; padding-top:14mm; }
+.banda h2 { font-size:38pt; }
+.analogia { font-size:33pt; line-height:1.32; }
+.analogia b { color:#1d4e89; }
+.captura { width:100%; border:1px solid #c9d3e0; display:block; }
+.piefig { font-size:22pt; color:#667; margin-top:4mm; }
+</style></head>
+<body><div class="lienzo">
+
+<header>
+  <h1>IACYBERSECURITY</h1>
+  <p class="lema">Un escáner de seguridad que mide sus propios errores</p>
+  <p class="meta">Israel Valeriano González González · Haziel González Casas ·
+  Asesor: Pedro Ulises Martínez Rangel<br>
+  CETI Plantel Río Santiago · FECIJAL 2026 · JAL-SI-2500 · Sistemas informáticos</p>
+</header>
+
+<div class="cols">
+
+<section style="border:none;padding:0">
+  <section>
+    <h2>Problema</h2>
+    <p>Las herramientas de auditoría entregan hallazgos reales y falsos mezclados.
+    Quien recibe el informe tiene que reproducir cada uno a mano.</p>
+    <p>Y el ciclo termina ahí: nadie vuelve a atacar el sistema corregido para
+    comprobar que sigue cerrado.</p>
+  </section>
+
+  <section>
+    <h2>Pregunta</h2>
+    <p>¿Puede una herramienta reportar <b>sólo lo que demuestra</b>, corregirlo con
+    inteligencia artificial y comprobar que la corrección funciona?</p>
+  </section>
+
+  <section>
+    <h2>Método</h2>
+    <ol>
+      <li><b>1 · Atacar.</b> Doce vectores del OWASP Top 10, como peticiones HTTP
+        reales contra aplicaciones propias.</li>
+      <li><b>2 · Corroborar.</b> Se repite el ataque con un valor inofensivo. Si el
+        criterio también se activa, el hallazgo se descarta.</li>
+      <li><b>3 · Corregir.</b> Un modelo de lenguaje propone el parche; un catálogo
+        local lo sustituye si no pasa las validaciones.</li>
+      <li><b>4 · Verificar.</b> Se vuelve a atacar y se comprueba que la aplicación
+        sigue funcionando.</li>
+    </ol>
+  </section>
+</section>
+
+<section style="border:none;padding:0">
+  <section>
+    <h2>Resultados</h2>
+    <div class="cifra"><span>Detección</span><b>100 %</b></div>
+    <div class="cifra"><span>Mitigación tras el parche</span><b>100 %</b></div>
+    <div class="cifra cero"><span>Falsos positivos</span><b>0</b></div>
+    <div class="cifra"><span>Funcionalidad preservada</span><b>100 %</b></div>
+    <div class="cifra"><span>Detección por vector</span><b>0.67 s</b></div>
+    <p class="nota">72 escenarios: 2 objetivos × 12 vectores × 3 repeticiones.
+    Matrices de confusión — ciclo VP 72 · FP 0 · FN 0 · VN 72; rutas VP 41 · FP 0;
+    dominio VP 48 · FP 0. Código ajeno (OWASP PyGoat): 2 confirmados, 0 falsos.</p>
+  </section>
+
+  <section>
+    <h2>No depende del equipo</h2>
+    <p>Instalación desde cero en un entorno nuevo, sin privilegios de administrador:
+    las tres tasas se reprodujeron sin variación y el tiempo de ataque cambió
+    <b>0.8 %</b>.</p>
+  </section>
+
+  <section>
+    <h2>Lo que no se cumplió</h2>
+    <p>El análisis con inteligencia artificial tardó <b>24.7 a 40.7 s</b> frente a un
+    límite de 20 s. La causa es el límite de tokens por minuto de la cuenta gratuita,
+    no el cómputo: la detección, que no llama al modelo, tarda 0.67 s.</p>
+    <p class="nota">Se reporta porque el umbral se fijó antes de medir. Un criterio
+    que sólo se informa cuando se cumple deja de ser un criterio.</p>
+  </section>
+</section>
+
+<section style="border:none;padding:0">
+  <section>
+    <h2>La aportación</h2>
+    <div class="destacado">Lo valioso no es la herramienta: es el criterio para
+    decidir qué reportar. El <b>control negativo</b> sirve para cualquier detector
+    que deba decidir si algo pertenece a una categoría.</div>
+  </section>
+
+  <section>
+    <h2>255 errores propios</h2>
+    <div class="bloque"><b>255 → 0</b>
+    Falsos positivos encontrados en nuestro propio sistema, con su causa y su cifra
+    antes y después. Cada uno dejó una prueba que impide que el criterio vuelva a
+    relajarse.</div>
+    <p class="nota">Un cero sin historia no distingue una medición rigurosa de un
+    escenario cómodo.</p>
+  </section>
+
+  <section>
+    <h2>Derechos y costo</h2>
+    <p>Costo de desarrollo: <b>$0</b>. Herramientas libres y una computadora común.</p>
+    <p class="nota">Los datos del laboratorio son ficticios y el registro advierte de
+    no usar contraseñas reales. El motor rechaza todo objetivo que no sea local: el
+    acceso no autorizado es delito (Código Penal Federal, arts. 211 bis 1 y ss.).
+    Marco de datos personales: LFPDPPP (DOF 20/03/2025).</p>
+  </section>
+
+  <section>
+    <h2>Limitaciones</h2>
+    <p class="nota">El recorrido no ejecuta JavaScript y el sistema no inicia sesión
+    por sí mismo. La sensibilidad contra código ajeno no está medida. La evaluación
+    con especialistas y con usuarios sin formación técnica está diseñada y
+    <span class="pendiente">pendiente de aplicar</span>.</p>
+  </section>
+</section>
+
+</div>
+
+<div class="banda">
+  <div>
+    <h2>En palabras sencillas</h2>
+    <p class="analogia">Una tienda en línea guarda los correos, las contraseñas y los
+    pedidos de sus clientes, y basta un error pequeño en el código para que un
+    desconocido entre y se los lleve.</p>
+    <p class="analogia">Las herramientas que hoy revisan las páginas funcionan como una
+    <b>alarma demasiado sensible</b>: suenan con todo, mezclan avisos falsos con los
+    reales y nunca comprueban que el arreglo sirvió.</p>
+    <p class="analogia">Esto trabaja como un <b>cerrajero honesto</b>. Intenta abrir la
+    puerta con los trucos de un ladrón, pero sólo en un local que es nuestro. Si abre,
+    prueba otra vez con una <b>llave de juguete</b>: si también abre, la falla era del
+    detector y no la reporta. Cuando es real, cambia la cerradura, guarda la vieja y
+    vuelve a intentar entrar. Sólo termina cuando el truco ya no funciona y la tienda
+    sigue atendiendo.</p>
+  </div>
+  <div>
+    <h2>El sistema</h2>
+    <img class="captura" src="../capturas/50_panel_principal.png" alt="Panel de control">
+    <p class="piefig">Panel de control durante el ciclo completo. Todo corre en el
+    equipo de quien lo usa: no hay servidor, ni cuenta, ni datos que salgan de ahí.</p>
+  </div>
+</div>
+
+<footer>
+  <span>Código QR: <span class="pendiente">pendiente</span></span>
+  <span>Cifras medidas el 2 y el 5 de noviembre de 2026 · 982 pruebas automatizadas · reproducibles por línea de órdenes</span>
+</footer>
+
+</div></body></html>
