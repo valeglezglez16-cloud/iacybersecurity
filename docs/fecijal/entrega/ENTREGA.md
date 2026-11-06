@@ -15,7 +15,7 @@ IACYBERSECURITY · Ingenierías · Sistemas informáticos · Folio JAL-SI-2500 �
 | # | Entregable | Estado | Archivo |
 |---|---|---|---|
 | 1 | **Cartel científico** (= el tríptico) | **Subido** el 6/11 | `PARA_ENVIAR/2_Cartel_cientifico_…pdf` |
-| 2 | **Bitácora** (cuaderno a mano) | Guía lista — **falta escribirla** | `entrega/GUIA_BITACORA.pdf` |
+| 2 | **Bitácora** (cuaderno a mano) | **Lo único que falta** | `entrega/GUIA_BITACORA.pdf` |
 | 3 | **Exposición oral** | Guion listo de antes | `GUION_AUDIO.md`, `defensa.md` |
 | 4 | **Plan de investigación** | **Subido** el 6/11 | `PARA_ENVIAR/1_Plan_de_investigacion_…pdf` |
 | 5 | Hoja de trabajo del método | Llena, en dos versiones | `entrega/HOJA_TRABAJO_metodo_cientifico.pdf` y `…_formato_taller.docx` |
@@ -34,11 +34,14 @@ IACYBERSECURITY · Ingenierías · Sistemas informáticos · Folio JAL-SI-2500 �
 | 9 al 16 de noviembre | Aplicar E1 (3 especialistas) y E2 (5 usuarios sin formación técnica) |
 | 17 de noviembre | Adenda con los resultados de E1 y E2 |
 
-## Lo que falta, en orden
+## Lo que falta
 
-1. **Imprimir una prueba del tríptico en tamaño carta** y que otra persona lo revise. Es el último punto del checklist y lo único que dice de verdad si se lee a dos metros. Si algo no se lee, se cambia una línea en `triptico/contenido.py` y se vuelve a generar.
-2. **Escribir la bitácora a mano**, con pluma, una entrada por sesión, firmada y fechada. Las dieciséis entradas ya están redactadas en la guía; solo hay que copiarlas y pegar la evidencia.
-3. **Aplicar E1 y E2.** Esto no lo puede hacer nadie más: hacen falta tres especialistas y cinco personas sin formación técnica.
+1. **Escribir la bitácora a mano**, con pluma, una entrada por sesión, firmada y fechada. Las dieciséis entradas ya están redactadas en la guía; solo hay que copiarlas y pegar la evidencia. **Es lo único que no está hecho.**
+2. **Ensayar la exposición** con el tríptico impreso delante. El guion está de antes.
+
+La prueba impresa en carta ya no hace falta: FECIJAL imprime el cartel y el mismo día avisa si el archivo tiene algún problema de calidad, con margen para corregirlo.
+
+**E1 y E2 quedan sin aplicar**, y eso no deja ningún hueco: tanto el tríptico como el plan de investigación ya dicen que la evaluación «está diseñada y pendiente de aplicar». Si un evaluador pregunta, esa es la respuesta y está por escrito.
 
 ## El «cartel científico» y el tríptico son el mismo documento
 
@@ -55,6 +58,12 @@ Tres cosas que hay que preguntarles, porque no están ni en la convocatoria ni e
 Los dos documentos están en la carpeta de SharePoint desde el 6 de noviembre, cinco días antes de la fecha del cartel y tres antes de la del plan. El Anexo 3 se entregó firmado por los dos participantes en la documentación del registro.
 
 En la carpeta quedan dos copias del plan con nombres distintos porque la antigua no se pudo borrar con el permiso de invitado. Es el mismo documento —los dos pesan 1.08 MB—, así que no afecta: la buena es la que empieza por `1_`.
+
+## Una corrección mía
+
+Marqué como error que el registro dijera **«Tipo de proyecto: Tecnológico»**. **No lo es.** La convocatoria convoca a «proyectos científicos o tecnológicos» y tiene dos modalidades, Ciencias (Anexo 1) e Ingenierías (Anexo 2); el registro se hizo con el Anexo 2, así que «Tecnológico» es la palabra de la plataforma para esa misma vía. No hay nada que corregir ahí.
+
+Lo que sí queda tal cual es el nombre del líder escrito en minúsculas y con una letra de más. Es cosmético y el folio identifica el proyecto, así que no vale la pena mover nada por eso.
 
 ## Dos decisiones pendientes
 
