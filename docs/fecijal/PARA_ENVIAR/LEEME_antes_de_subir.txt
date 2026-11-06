@@ -1,0 +1,123 @@
+PARA SUBIR A LA CARPETA DE FECIJAL
+IACYBERSECURITY · Folio JAL-SI-2500 · 6 de noviembre de 2026
+
+
+QUE SE SUBE Y CUANDO
+--------------------
+
+El correo de FECIJAL pide dos documentos en la carpeta de SharePoint:
+
+  1_Plan_de_investigacion_actualizado_...pdf    ->  10 de noviembre
+  2_Cartel_cientifico_...pdf                    ->  11 de noviembre
+
+Las dos fechas estan en el Calendario de Actividades de FECIJAL 2026,
+puntos 1 y 2.
+
+En la subcarpeta "editables" van el .docx y el .pptx de donde salieron
+los dos PDF. No hace falta subirlos; estan por si la organizacion pide
+el archivo editable para la imprenta.
+
+
+EL CARTEL CIENTIFICO Y EL TRIPTICO SON EL MISMO DOCUMENTO
+---------------------------------------------------------
+
+No falta ninguno. Son tres nombres para una sola cosa, y asi se
+comprueba:
+
+  - La convocatoria, punto 7.4: "Cada proyecto sera presentado a traves
+    de un TRIPTICO y siguiendo los criterios de seguridad y montaje que
+    acompanan la presente convocatoria".
+  - El Calendario, punto 4: "Taller de plan de investigacion
+    (elaboracion del CARTEL y exposicion), 06 de noviembre". Ese taller
+    es el del 6 de noviembre, y lo que repartio fueron el "Checklist
+    Triptico FECIJAL 2026" y la "Plantilla Triptico - Ingenieria.pptx".
+  - El correo pide subir el "Cartel cientifico".
+
+El taller que dice "cartel" entrego material de "triptico": es el mismo
+objeto. No hay un cartelon aparte.
+
+
+EL CARTEL, PARA IMPRENTA
+------------------------
+
+Comprobado sobre el archivo que se va a subir:
+
+  peso            1.23 MB
+  paginas         1
+  medidas         900 x 1300 mm  (90 x 130 cm, tres cuerpos de 30 cm)
+  tipografia      Calibri y Calibri Bold, las dos INCRUSTADAS
+                  (no se sustituyen en el equipo de la imprenta)
+  figuras         200 y 235 puntos por pulgada al tamano final
+  texto           vectorial, no es una imagen: se ve nitido a cualquier
+                  tamano de impresion
+
+Tres cosas que conviene preguntarle a la organizacion, porque no estan
+ni en la convocatoria ni en el checklist:
+
+  1. Si quieren PDF o prefieren el archivo editable.
+  2. Si hay peso maximo de archivo.
+  3. Si la impresion lleva margen de corte (sangrado). El diseno actual
+     no lo lleva, porque la plantilla del taller no lo pide.
+
+Si piden otra medida, se cambia una linea y se vuelve a generar:
+docs/fecijal/triptico/, archivo construir.py.
+
+
+SOBRE EL PROTOCOLO: EL FORMATO SI ES EL CORRECTO
+------------------------------------------------
+
+El PDF que hoy esta publicado en la plataforma (protocolo2500.pdf) lo
+genero el servidor de FECIJAL el 9 de octubre a partir de lo que se
+escribio en el formulario de registro. Se comprueba en los datos del
+propio archivo: lo produjo "dompdf 2.0.8", que es una libreria de
+servidor, no un procesador de textos.
+
+Nuestro documento sigue EXACTAMENTE las mismas diez secciones y en el
+mismo orden. La unica diferencia es que el nuestro empieza con un
+resumen que la plataforma no pide, asi que la numeracion va corrida en
+uno:
+
+  plataforma 1  Introduccion                  = nuestro 2
+  plataforma 2  Antecedentes                  = nuestro 3
+  plataforma 3  Definicion de la meta de ing. = nuestro 4
+  plataforma 4  Justificacion                 = nuestro 5
+  plataforma 5  Objetivos                     = nuestro 6
+  plataforma 6  Diseno y Metodologia          = nuestro 7
+  plataforma 7  Ejecucion y construccion      = nuestro 8
+  plataforma 8  Resultados                    = nuestro 9
+  plataforma 9  Conclusiones                  = nuestro 10
+  plataforma 10 Referencias bibliograficas    = nuestro 11
+
+Como el correo pide SUBIR el documento a la carpeta, se sube tal cual:
+el PDF numero 1 de esta carpeta. No hay que volver a escribirlo en el
+formulario.
+
+Si en algun momento si piden actualizarlo dentro de la plataforma, en
+docs/fecijal/entrega/plataforma/ esta el mismo texto ya partido en los
+diez campos, listo para pegar.
+
+
+LO QUE EL DOCUMENTO NUEVO CORRIGE
+---------------------------------
+
+Lo publicado en la plataforma es anterior a las correcciones. Esto es lo
+que cambia al subir el actualizado:
+
+  - Desaparece un marcador de borrador que quedo visible en su pagina 8:
+    "[ PENDIENTE - 2 o 3 renglones, con tus palabras ]".
+  - El nombre queda escrito igual en todo el documento. Lo publicado
+    mezcla IACIBERSECURITY (3 veces) con IACYBERSECURITY (2).
+  - Cifras al dia: 0.67 s en vez de 0.65; 982 pruebas en vez de 832;
+    73 registros de control de versiones en vez de 42.
+  - Se agregan las correcciones de noviembre: ENDUTIH 2025, la extincion
+    del ITEI el 30 de noviembre de 2025 y las leyes de datos personales
+    del 20 de marzo de 2025.
+  - Se quita la pagina en blanco que le salio a la numero 14.
+
+Cuatro datos del REGISTRO que no estan en el texto y conviene corregir
+donde se puedan corregir:
+
+  - Tipo de proyecto: dice "Tecnologico", deberia decir "Ingenierias".
+  - Participante 1: dice "israel valeriano gonzalez goonzalez".
+  - Participante 2: en minusculas.
+  - Nombre del proyecto: dejarlo siempre como IACYBERSECURITY.
