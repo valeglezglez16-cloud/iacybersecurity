@@ -13,8 +13,23 @@ El correo de FECIJAL pide dos documentos en la carpeta de SharePoint:
 Las dos fechas estan en el Calendario de Actividades de FECIJAL 2026,
 puntos 1 y 2.
 
+OJO CON LA FECHA DEL PLAN. El calendario dice 10 de noviembre, pero el
+texto de la convocatoria dice: "Los planes de investigacion finales
+ajustados se cargaran en la plataforma a mas tardar el 09 de noviembre
+del 2026". No coinciden. Lo seguro es subirlo el 9.
+
+HAY UN TERCER DOCUMENTO QUE EL CORREO NO MENCIONA y la convocatoria si
+exige, en su punto 6.2: "Cada proyecto debera presentar la Declaratoria
+de Uso Etico y Responsable de Inteligencia Artificial, incluida como
+Anexo 3". Va en esta carpeta como archivo 3. Hay que IMPRIMIRLO,
+escribir la fecha a mano, FIRMARLO y escanearlo antes de subirlo: lleva
+firma del lider del proyecto y del asesor.
+
+Si no aparece donde cargarlo, hay que preguntar: es requisito de la
+convocatoria, no del correo.
+
 En la subcarpeta "editables" van el .docx y el .pptx de donde salieron
-los dos PDF. No hace falta subirlos; estan por si la organizacion pide
+los PDF. No hace falta subirlos; estan por si la organizacion pide
 el archivo editable para la imprenta.
 
 
@@ -121,3 +136,23 @@ donde se puedan corregir:
   - Participante 1: dice "israel valeriano gonzalez goonzalez".
   - Participante 2: en minusculas.
   - Nombre del proyecto: dejarlo siempre como IACYBERSECURITY.
+
+
+QUE SE CORRIGIO EN LA DECLARATORIA DE IA (ARCHIVO 3)
+----------------------------------------------------
+
+La version que habia tenia dos defectos de la misma clase que el
+"[ PENDIENTE ]" del protocolo publicado:
+
+  - En el campo de la fecha se quedo el marcador de plantilla sin
+    sustituir: "{{FECHA}}". Ahora es un renglon en blanco, porque la
+    fecha se escribe el dia que se firma: poner una inventada seria
+    fechar una declaracion bajo protesta de decir verdad en un dia que
+    no fue.
+  - El titulo del trabajo decia IACIBERSECURITY, igual que el pie de
+    cada pagina. Las dos cosas ya dicen IACYBERSECURITY.
+
+Una duda que conviene resolver con la organizacion: el formato trae
+renglon de firma para el lider del proyecto y para el asesor, pero no
+para el segundo participante. Si la quieren firmada por los dos, se
+agrega el renglon y se vuelve a generar.
