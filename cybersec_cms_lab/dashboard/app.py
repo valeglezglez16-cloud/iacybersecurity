@@ -74,7 +74,7 @@ st.markdown("""
               border:1px solid var(--border-hi);
               display:flex;align-items:center;justify-content:center;
               font-family:"Inter",sans-serif;font-weight:700;color:var(--txt);'>
-    K
+    IA
   </div>
   <div>
     <h1 class='app-title'>IACYBERSECURITY</h1>
