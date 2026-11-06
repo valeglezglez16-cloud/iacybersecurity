@@ -1,0 +1,17 @@
+Objetivo general. Desarrollar un sistema automatizado que integre pruebas de penetración e inteligencia artificial para detectar y reparar vulnerabilidades en aplicaciones web construidas con Python y Flask, con fines de aprendizaje, capaz de ejecutar ataques controlados sobre un objetivo propio, explicar cada hallazgo en español y proponer parches verificables.
+
+Objetivos específicos.
+
+Diseñar e implementar un gestor de contenidos (CMS) con vulnerabilidades intencionales que sirva como banco de pruebas, con registro, inicio de sesión, publicación de páginas, carga de archivos y comentarios.
+
+Construir un motor de ataques automatizados capaz de ejecutar pruebas reales de las doce vulnerabilidades del catálogo: inyección SQL, XSS reflejado y almacenado, ejecución remota de código por carga de archivos, referencia directa insegura a objetos, recorrido de rutas, inyección de comandos, divulgación de información, falsificación de petición del lado del servidor, inyección de plantillas, redirección abierta y falsificación de petición entre sitios.
+
+Integrar la interfaz de programación de inteligencia artificial del servicio Groq, con el modelo gpt-oss-120b como primera preferencia, para generar explicaciones, categoría OWASP, puntuación CVSS y parches en formato estructurado.
+
+Desarrollar un tablero con Streamlit para ejecutar los ataques, visualizar los análisis y aplicar los parches con respaldo automático del archivo original.
+
+Registrar en una base de datos, para cada incidencia, el tipo de ataque, la carga útil, la corrección y el sello de tiempo.
+
+Validar la efectividad del sistema comparando el estado del código y la respuesta del objetivo antes y después de aplicar los parches.
+
+Evaluar, de forma formativa, la comprensión y la usabilidad del sistema con especialistas y con usuarios sin formación técnica, y su funcionamiento en un entorno autorizado distinto del de desarrollo, para identificar defectos concretos que corregir.

@@ -1,0 +1,106 @@
+7.1 TIPO DE INVESTIGACIÓN
+
+
+El trabajo tiene un enfoque mixto con predominio del desarrollo tecnológico, de alcance experimental y estudio de caso. Es experimental porque cada prueba tiene un resultado objetivo (la vulnerabilidad se explota o no, se mitiga o no) y compara el estado del objetivo antes y después de cada intervención. Es estudio de caso porque documenta el proceso completo de diseño, construcción y validación de un prototipo. La parte cualitativa corresponde a la evaluación con personas de la sección 7.5.
+
+Tabla 4. Variables
+
+
+Tipo | Variable
+Independiente | Aplicación o no del parche generado por el sistema.
+Dependiente | Explotabilidad de la vulnerabilidad (cumplimiento del criterio de éxito del ataque).
+Dependiente | Preservación de la funcionalidad (resultado de la batería funcional).
+Dependiente | Tiempo de respuesta del ciclo, en segundos.
+Dependiente (evaluación externa) | Usabilidad percibida, comprensión de las explicaciones y acuerdo de especialistas con los veredictos.
+De control | Versión del objetivo, carga útil, modelo de lenguaje y temperatura.
+
+
+7.2 COMPONENTES DEL SISTEMA
+
+
+La figura 3 muestra cómo se relacionan los componentes. Todos se ejecutan en el equipo del usuario; el modelo de lenguaje es el único elemento externo y es opcional.
+
+Figura 3. Arquitectura del sistema. Elaboración propia.
+
+Tabla 5. Componentes y su función
+
+
+Componente | Función
+Objetivos vulnerables | Dos aplicaciones web con doce vulnerabilidades documentadas del OWASP Top 10.
+Catálogo | Fuente única de nombre, severidad, CVSS, OWASP, CWE, endpoint y corrección.
+Motor de ataque | Un vector por vulnerabilidad, con verificación de la evidencia.
+Reconocimiento | Rutas, cabeceras, métodos, criptografía TLS, DNS, subdominios y correo.
+Verificación | Control negativo, reproducibilidad y veredicto por hallazgo.
+Explotabilidad | Demuestra el hallazgo obteniendo un dato que la carga útil no contenía.
+Remediación | Propone la corrección, respalda, valida la sintaxis y aplica.
+Detección | Doce reglas Sigma, cada una con la fuente de registro que necesita.
+Trazabilidad | Correspondencia con CWE, CAPEC, MITRE ATT&CK y D3FEND.
+Arneses de medición | Calculan las matrices de confusión del propio sistema.
+Panel de control | Interfaz de operación y consulta de informes.
+
+
+La figura 4 detalla el control negativo, que es la regla que decide si un hallazgo entra al informe.
+
+Figura 4. Decisión de reporte mediante control negativo. Elaboración propia.
+
+Las figuras 5 y 6 muestran el panel de control con el que se opera el sistema: la vista del ciclo completo y la de ejecución de los doce vectores. Todo ocurre en el equipo del usuario, contra los objetivos locales que aparecen en la barra lateral.
+
+Figura 5. Panel de control: vista del ciclo completo. Elaboración propia.
+
+Figura 6. Panel de control: ejecución de los doce vectores del catálogo. Elaboración propia.
+
+
+7.3 MATERIALES Y RECURSOS
+
+
+Tabla 6. Tecnología utilizada
+
+
+Capa | Tecnología
+Lenguaje | Python 3.13
+Objetivos vulnerables | Flask y SQLite
+Motor de ataque y reconocimiento | Requests, dnspython, cryptography, BeautifulSoup
+Modelo de lenguaje | gpt-oss-120b y modelos de respaldo, vía la interfaz de Groq
+Interfaz | Streamlit
+Pruebas | pytest: 982 pruebas unitarias y 18 de extremo a extremo
+
+
+Recursos materiales. Un equipo de cómputo personal con sistema operativo Windows y 8 GB de memoria; conexión a internet doméstica; y, para las pruebas con estudiantes, el aula de cómputo del plantel.
+
+Recursos financieros. El desarrollo no requirió inversión monetaria. Todas las herramientas son gratuitas o de código abierto, y la cuenta del modelo de lenguaje es la gratuita. La sección 9.2 estima lo que costaría ampliar la prueba.
+
+
+7.4 METODOLOGÍA DE DESARROLLO
+
+
+Se aplicó una metodología ágil tipo Scrum, adaptada al tamaño del equipo, con ciclos de dos semanas. Al inicio de cada ciclo se seleccionaban los pendientes derivados de los requerimientos; al cierre se revisaba el avance con el asesor. Esta forma de trabajo fue adecuada porque el equipo es pequeño y trabaja en el mismo espacio, y porque el comportamiento del modelo de lenguaje solo puede conocerse experimentando con él.
+
+
+7.5 PLAN DE EVALUACIÓN EXTERNA
+
+
+Las pruebas automatizadas miden si el sistema detecta y corrige, pero no si una persona entiende lo que el sistema le explica ni si un especialista estaría de acuerdo con sus veredictos. Tampoco dicen cómo se comporta fuera del equipo en que se desarrolló. Para cubrir esas tres preguntas se diseñaron los estudios de la tabla 7.
+
+El equipo lo forman dos estudiantes de bachillerato y el alcance se fijó en consecuencia: son estudios FORMATIVOS, no sumativos. Su objetivo es encontrar defectos concretos que corregir, no estimar una media que represente a una población. Esa decisión tiene respaldo metodológico y también un límite que conviene declarar. Nielsen y Landauer (1993) modelaron que cinco participantes descubren alrededor del 85 % de los problemas de usabilidad de una interfaz, y por eso E2 se fija en cinco. Faulkner (2003) midió después que una muestra concreta de cinco puede quedarse en el 55 %, de modo que cinco participantes encuentran muchos problemas, pero no todos.
+
+De ahí se sigue una consecuencia que cambia cómo se reporta: el cuestionario SUS es un instrumento CUANTITATIVO y necesita del orden de veinte a treinta participantes para que su puntuación sea comparable con una referencia externa. Con cinco no lo es. Por eso en este trabajo el SUS no se contrasta contra el promedio de 68: se registra la puntuación de cada participante junto con la pregunta de por qué la dio, y lo que se reporta son esas razones. Presentar una media de cinco respuestas como si midiera la usabilidad del sistema sería el mismo error que este proyecto denuncia en los informes de seguridad: una cifra sin respaldo suficiente. El estudio E3 se aplicó parcialmente el 5 de noviembre de 2026 y su resultado se reporta en el apartado 9.3. Los estudios E1 y E2 no se han aplicado al cierre de este documento; sus resultados se integrarán como adenda.
+
+Tabla 7. Estudios de evaluación externa
+
+
+Estudio | Participantes | Procedimiento e instrumento | Qué se reporta
+E1. Especialistas | 3 personas: el asesor del proyecto y dos docentes del área de redes y seguridad del plantel. | Revisan los 12 hallazgos, su explicación y su parche en el panel, y los califican con la rúbrica del anexo C. | Para cada hallazgo, si cada especialista coincide o no con el veredicto, y sus objeciones. Con tres revisores no se calcula un porcentaje de acuerdo que represente a una población: se reporta la lista de desacuerdos y qué se hizo con cada uno.
+E2. Usuarios sin formación técnica | 5 personas sin formación técnica: estudiantes de otras especialidades y familiares que operan un negocio. | Tarea guiada: ejecutar un ataque, leer la explicación y aplicar el parche, con observación; solo se ayuda después de un minuto o si la persona lo pide. Al terminar responden el SUS (anexo B), la pregunta de por qué dieron esa puntuación, y la prueba de comprensión (anexo C). | Lista de problemas de usabilidad observados, pasos que nadie completó sin ayuda, y preguntas de comprensión que más se fallaron. Las puntuaciones SUS se reportan una por una, con su motivo, no como promedio.
+E3. Entornos autorizados distintos | El equipo de desarrollo, sobre un equipo distinto del de trabajo. | Instalación desde cero sin privilegios de administrador y corrida completa del arnés. Reconocimiento y auditoría genérica contra aplicaciones vulnerables de terceros en el mismo equipo (OWASP PyGoat, OWASP Juice Shop y DVWA). | Si la instalación termina sin errores (RNF-08), si las tasas coinciden con las de la tabla 11, y los hallazgos contra código ajeno con su veredicto. Se declara en qué sistemas operativos se probó y en cuáles no. Aplicado en parte: ver el apartado 9.3.
+
+
+Consideraciones éticas. Cada participante firma el consentimiento informado del anexo D. Se le asigna un folio y su nombre no se registra junto con sus respuestas. Nadie escribe datos personales reales en el sistema; las cuentas de prueba usan datos ficticios. Los resultados se reportan en conjunto, sin identificar a nadie. Todas las aplicaciones atacadas se ejecutan en el equipo de prueba, de modo que no se toca ningún sistema ajeno.
+
+Tabla 8. Calendario de la evaluación externa (2026)
+
+
+Semana | Actividad
+5 al 8 de noviembre | Preparación de instrumentos e invitación a los participantes.
+9 al 12 de noviembre | Estudio E3 y estudio E1 con los tres especialistas.
+13 al 16 de noviembre | Estudio E2 con los cinco participantes.
+17 de noviembre | Análisis y redacción de la adenda, para presentarla en la exhibición del 18 y 19.

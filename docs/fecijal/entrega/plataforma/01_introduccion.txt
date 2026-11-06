@@ -1,0 +1,15 @@
+La formación en desarrollo de software suele priorizar la funcionalidad sobre la seguridad, y deja a los estudiantes sin herramientas prácticas para identificar y corregir vulnerabilidades comunes en aplicaciones web. Fallas como la inyección SQL, el Cross-Site Scripting (XSS) y la ejecución remota de comandos siguen entre las más reportadas en el OWASP Top 10.
+
+Este proyecto aborda esa carencia con un sistema automatizado que emula las técnicas de un atacante y utiliza inteligencia artificial para proponer correcciones. Su propósito es ofrecer a los estudiantes una plataforma donde ejecutar ataques reales en un entorno controlado, observar el análisis de la inteligencia artificial y aplicar parches verificables. La figura 1 resume el ciclo que sigue cada hallazgo.
+
+Figura 1. Ciclo de trabajo de IACYBERSECURITY. Un hallazgo entra al informe solo si supera el control negativo del paso 3. Elaboración propia.
+
+El desarrollo tecnológico es un producto: una herramienta que se instala y se ejecuta en el equipo de quien la usa. Se entrega el sistema completo (los objetivos vulnerables, el motor de ataque, los módulos de reconocimiento, el panel de control y los arneses de medición), se instalan sus dependencias y se lanza localmente.
+
+No es un servicio, porque no existe infraestructura a la que el usuario se conecte: no hay servidor, cuenta ni suscripción, y los datos no salen del equipo. La única conexión externa es la llamada al modelo de lenguaje, que es prescindible: sin conexión, el sistema se degrada de forma controlada y continúa con el catálogo local de correcciones (RNF-03).
+
+Tampoco es un proceso, aunque el ciclo que implementa (detectar, corroborar, corregir y verificar) sea la aportación metodológica de este trabajo. Un método descrito no audita por sí mismo; lo que se entrega es el software que lo ejecuta y lo mide.
+
+En palabras sencillas. El sistema funciona como un cerrajero que revisa una tienda: intenta abrir la puerta con los trucos de un ladrón, descarta las falsas alarmas, cambia la cerradura y vuelve a intentarlo para comprobar que ya no abre. La figura 2 presenta esa comparación, pensada para el público de la feria; el anexo A contiene el pitch completo para personas sin conocimientos técnicos.
+
+Figura 2. Infografía para público general. Elaboración propia.

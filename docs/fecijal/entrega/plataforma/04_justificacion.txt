@@ -1,0 +1,31 @@
+La brecha entre el conocimiento teórico y la práctica en seguridad web es grande. Los estudiantes que interactúan con sistemas vulnerables y reciben retroalimentación inmediata pueden interiorizar prácticas de programación segura de forma más efectiva. La inteligencia artificial en el ciclo de corrección puede acelerar ese aprendizaje al explicar cada falla y proponer el código corregido. Además, el sistema es útil para quien no puede pagar una auditoría: comercios pequeños y desarrolladores independientes.
+
+Aportación metodológica. La aportación principal no es la herramienta, sino el criterio con que decide qué reportar. El control negativo (repetir la prueba con un valor inofensivo y descartar el hallazgo si el criterio también se activa) es el control de un experimento aplicado a un criterio de software. Responde a una pregunta que sirve a cualquier detector: ¿el criterio se activó por lo que afirma medir, o se activa con cualquier cosa?
+
+Pertinencia formativa. El proyecto tiene una orientación pedagógica explícita. Cada vulnerabilidad se explica paso a paso en español: se muestra el código vulnerable, el código corregido y la razón del cambio, junto con su categoría OWASP y su puntuación CVSS. El estudiante no recibe una lista de alertas, sino la secuencia completa de un caso: cómo se atacó, por qué funcionó, qué se cambió y cómo se comprobó que dejó de funcionar.
+
+
+5.1 DERECHOS DIGITALES EN EL DISEÑO DEL SISTEMA
+
+
+La sección 3.2 resume los instrumentos que protegen la privacidad y los datos personales. La tabla 3 muestra cómo cada derecho se tradujo en una decisión concreta del sistema, para que la relación con ellos pueda comprobarse en el código y no quede como declaración.
+
+Tabla 3. Relación entre derechos digitales y decisiones de diseño
+
+
+Derecho o principio | Instrumento | Decisión de diseño en IACYBERSECURITY
+Vida privada y protección de datos personales | DUDH art. 12; PIDCP art. 17; Constitución arts. 6 y 16; LFPDPPP 2025 | Los datos del laboratorio son ficticios. El sistema corre en el equipo del usuario y los datos no salen de él. Al modelo de lenguaje solo se envía el bloque de código vulnerable (365 tokens en promedio), nunca registros de la base de datos.
+Seguridad del tratamiento y verificación de su eficacia | RGPD art. 32; deber de seguridad de la LFPDPPP y de la Ley General | Cada corrección se comprueba repitiendo el ataque y la batería funcional, en lugar de suponer que funcionó.
+Protección de datos desde el diseño y por defecto | RGPD art. 25; Convenio 108 | Funcionamiento local por defecto, sin cuentas ni servidor; degradación sin conexión (RNF-03).
+Integridad de los sistemas y prohibición del acceso ilícito | Código Penal Federal, arts. 211 bis 1 y ss. | El motor rechaza todo objetivo no local (RNF-02). Los módulos de reconocimiento solo apuntan a un sitio externo si quien los invoca declara contar con autorización, y esa condición se exige en el motor.
+Supervisión humana y transparencia en la IA | UNESCO (2021); OCDE (2019) | Cada parche se puede revisar y revertir (RNF-09). El informe indica si la corrección la generó el modelo o el catálogo local. El modelo nunca cambia un veredicto.
+Datos de quienes participan en la evaluación | LFPDPPP 2025; Ley General 2025 | Consentimiento informado (anexo D), folio en lugar de nombre y resultados reportados solo en conjunto.
+
+
+Consecuencia de diseño en el laboratorio. El formulario de registro de la tienda advierte que no se escriba una contraseña real, porque la contraseña se almacena sin cifrar a propósito para hacer demostrable la fuga. Esa advertencia tiene una prueba automatizada que la vigila, de modo que no puede desaparecer en una modificación futura.
+
+Uso responsable de la inteligencia artificial. El proyecto se alinea con la Recomendación sobre la ética de la inteligencia artificial de la UNESCO (2021) y con los Principios de la OCDE sobre IA (2019) en tres puntos: supervisión humana, transparencia sobre el origen de cada corrección y no maleficencia, porque el catálogo de ataques es cerrado y el modelo no genera acciones ofensivas nuevas.
+
+Pertinencia social. Un comercio pequeño que vende en línea guarda nombres, correos y direcciones de sus clientes, y la ley le exige protegerlos, pero rara vez puede pagar una auditoría. El sistema le permite comprobar que los ataques más frecuentes no funcionan sobre su sitio. Así, la herramienta no solo enseña a programar con seguridad: ayuda a cumplir un deber legal que protege a terceros.
+
+Límite declarado. No se realiza evaluación de impacto en la protección de datos personales ni cifrado de los datos almacenados, porque los datos son ficticios. Ambas cosas serían requisitos previos para operar sobre datos reales.

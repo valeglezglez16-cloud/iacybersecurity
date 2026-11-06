@@ -1,0 +1,45 @@
+Procedimiento de prueba. Para cada escenario se siguió un procedimiento de siete etapas:
+
+Restauración del objetivo a su estado vulnerable inicial.
+
+Verificación de que el objetivo responde con normalidad.
+
+Ejecución del ataque y registro del resultado.
+
+Solicitud del análisis al módulo de inteligencia artificial y registro de la respuesta.
+
+Aplicación del parche, con respaldo previo.
+
+Ejecución de la batería funcional para comprobar que la aplicación conserva su comportamiento.
+
+Reejecución del mismo ataque para determinar la mitigación.
+
+Entre la etapa 5 y la 7 se borran los datos que dejó el ataque, sin tocar el código. Se midió la razón: el parche de XSS almacenado sanea la entrada, de modo que el comentario guardado durante el ataque sigue visible y el ataque parece exitoso aunque el parche esté aplicado. Sin esa limpieza, la verificación producía un falso «sigue abierta» en uno de cada doce escenarios. Cada escenario se repitió tres veces, para contrastar el carácter no determinista del modelo de lenguaje.
+
+Instrumentos de recolección. La tabla de auditoría de la base de datos registra cada incidencia con su sello de tiempo. Los arneses de pruebas ejecutan el catálogo en secuencia y producen una matriz de resultados. Para la evaluación externa se emplearán el cuestionario SUS, la prueba de comprensión, la rúbrica de especialistas y una guía de observación (anexos B y C).
+
+Tabla 9. Condiciones de prueba
+
+
+Escenario | Qué mide
+Objetivos propios (gestor de contenidos y tienda) | El ciclo completo, con verdad conocida.
+Objetivo de control, en modo limpio y expuesto | Falsos positivos y falsos negativos del reconocimiento de rutas.
+Cuatro zonas DNS inyectadas (limpia, expuesta, rota y caduca) | Reconocimiento de dominio, sin tráfico de red.
+OWASP PyGoat, aplicación de autoría independiente | Comportamiento frente a código que el equipo no escribió.
+
+
+Habilidades de ingeniería obtenidas. Al inicio del proyecto, los autores creían que vulnerar un sistema era algo reservado a especialistas. El primer ataque contra el gestor de contenidos, una inyección SQL en el campo de contraseña, mostró que no lo es. Desde entonces, la primera pregunta al programar es de dónde viene cada dato y quién lo escribió: se usan consultas parametrizadas, se escapa lo que se envía a la pantalla y se validan las entradas.
+
+El caso más difícil fue distinguir si dos respuestas del servidor corresponden a la misma página de error. El método de una herramienta conocida, basado en simhash con un umbral de 3 sobre 64 bits, no funcionó: dos páginas de error idénticas salvo por la ruta dieron una distancia de 8. Se midió en lugar de releer el código, y la explicación fue que simhash está diseñado para documentos extensos. La solución fue normalizar el texto variable y comparar con similitud de Jaccard. De ahí se aprendió que un umbral válido en una herramienta puede no serlo en otro contexto.
+
+Tabla 10. Habilidades y evidencia
+
+
+Habilidad | Evidencia en el repositorio
+Código legible y mantenible | 179 módulos; el catálogo como fuente única.
+Pruebas rigurosas | 982 pruebas unitarias y 18 de extremo a extremo, incluidas las que aplican los parches y comprueban que los ataques dejan de funcionar.
+Medir en lugar de suponer | Tres arneses ejecutables que reproducen las matrices reportadas.
+Lectura de normas técnicas | RFC 7208, 7484, 7505, 8446, 8460 y 8461; guía WSTG de OWASP.
+Control de versiones | 67 revisiones fechadas, cada una con su motivo.
+Depuración de fallas de causa desconocida | El caso de simhash y un fallo intermitente que se resolvió construyendo la condición en lugar de esperar a que reapareciera.
+Reconocer errores propios | 255 falsos positivos identificados en el sistema, con su causa y su medición.

@@ -1,0 +1,29 @@
+Impacto. El sistema beneficia a las organizaciones que operan un sitio web sin medios para auditarlo, como comercios en línea y pequeñas empresas que procesan pagos o datos de clientes. Les permite comprobar que los ataques más frecuentes no funcionan sobre su sitio y corregirlos cuando sí funcionan, lo que les ayuda a cumplir el deber de seguridad que la ley les impone frente a sus clientes. También sirve a quien desarrolla software sin tener con qué revisar su propio código, y, por la vía metodológica, a cualquiera que necesite saber si su detector mide lo que afirma medir. Para que ese impacto llegue a personas sin formación técnica, el proyecto incluye una explicación por analogías (figura 2) y un pitch de divulgación (anexo A).
+
+Aprendizaje obtenido.
+
+No confiar en los números propios sin evidencia. Las tres matrices de confusión dan precisión y sensibilidad de 1.000. Aun así, no detectaban cinco defectos del sistema que aparecieron al medir contra una aplicación de autoría independiente. Un arnés construido sobre objetivos propios mide lo que esos objetivos tienen. Esa misma lección motiva la evaluación externa: medir con personas y entornos que el equipo no controla.
+
+Una matriz no detecta lo que sustituye por un valor inyectado. Una biblioteca de criptografía faltaba en el archivo de dependencias, y las matrices seguían dando cero errores con y sin ella, porque las zonas de control entregan la clave ya resuelta.
+
+El modelo de lenguaje no verifica; revisa. No puede confirmar que una vulnerabilidad es explotable, porque eso exige observar el efecto en el objetivo. Sí detectó en una corrida real una afirmación sin evidencia. Por eso su resultado se etiqueta como sospechoso y nunca modifica un veredicto.
+
+Limitaciones.
+
+La evaluación con especialistas (E1) y con usuarios sin formación técnica (E2) está diseñada (sección 7.5), pero no aplicada al cierre de este documento. Es formativa y de muestra pequeña: sirve para encontrar defectos, no para estimar valores que representen a una población. El estudio E3 se aplicó solo en parte, con los límites que señala el apartado 9.3.
+
+La sensibilidad contra código ajeno no está medida: PyGoat expone más laboratorios de los que se encontraron.
+
+El recorrido no ejecuta JavaScript, así que la superficie accesible solo mediante navegación dinámica queda sin auditar.
+
+El sistema no inicia sesión por sí mismo; requiere una sesión ya autenticada.
+
+El tiempo de análisis depende de la cuota del servicio del modelo y debe medirse de nuevo con el plan de pago.
+
+El camino del modelo no es determinista: entre tres y siete de sus doce correcciones no superan las validaciones, según la corrida.
+
+La comparación de dominios registrables usa las dos últimas etiquetas, de modo que con sufijos públicos de varias etiquetas (como co.uk o com.mx) puede perderse un hallazgo.
+
+No se realiza evaluación de impacto en la protección de datos personales, porque los datos son ficticios.
+
+Queda pendiente la consulta directa de patentes al IMPI.

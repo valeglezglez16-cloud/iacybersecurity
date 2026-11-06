@@ -1,0 +1,229 @@
+Asamblea General de las Naciones Unidas. (1948). Declaración Universal de los Derechos Humanos. https://www.un.org/es/about-us/universal-declaration-of-human-rights
+
+Asamblea General de las Naciones Unidas. (1966). Pacto Internacional de Derechos Civiles y Políticos. https://www.ohchr.org/es/instruments-mechanisms/instruments/international-covenant-civil-and-political-rights
+
+Asamblea General de las Naciones Unidas. (2013). El derecho a la privacidad en la era digital (A/RES/68/167).
+
+Brooke, J. (1996). SUS: A “quick and dirty” usability scale. En P. W. Jordan, B. Thomas, B. A. Weerdmeester y I. L. McClelland (Eds.), Usability evaluation in industry (pp. 189–194). Taylor & Francis.
+
+Cámara de Diputados del H. Congreso de la Unión. (s. f.). Código Penal Federal. Título Noveno, Capítulo II: Acceso ilícito a sistemas y equipos de informática (arts. 211 bis 1 y siguientes). México.
+
+Cámara de Diputados del H. Congreso de la Unión. (s. f.). Constitución Política de los Estados Unidos Mexicanos (arts. 6 y 16). México.
+
+Congreso del Estado de Jalisco. (2017). Ley de Protección de Datos Personales en Posesión de Sujetos Obligados del Estado de Jalisco y sus Municipios (Decreto 26420/LXI/17). Periódico Oficial «El Estado de Jalisco».
+
+Congreso del Estado de Jalisco. (2026). Dictamen que abroga la Ley de Protección de Datos Personales en Posesión de Sujetos Obligados del Estado de Jalisco y sus Municipios y expide la Ley Estatal de Protección de Datos Personales en Posesión de Sujetos Obligados de Jalisco. Aprobado por el Pleno el 15 de julio de 2026. https://www.congresojal.gob.mx
+
+Consejo de Europa. (1981). Convenio para la protección de las personas con respecto al tratamiento automatizado de datos de carácter personal (Convenio 108). Decreto promulgatorio publicado en el Diario Oficial de la Federación el 28 de septiembre de 2018.
+
+Deng, G., Liu, Y., Mayoral-Vilches, V., Liu, P., Li, Y., Xu, Y., Zhang, T., Liu, Y., Pinzger, M., y Rass, S. (2024). PentestGPT: Evaluating and harnessing large language models for automated penetration testing. En 33rd USENIX Security Symposium (USENIX Security 24) (pp. 847–864). USENIX Association. https://www.usenix.org/conference/usenixsecurity24/presentation/deng
+
+Faulkner, L. (2003). Beyond the five-user assumption: Benefits of increased sample sizes in usability testing. Behavior Research Methods, Instruments, & Computers, 35(3), 379–383. https://doi.org/10.3758/BF03195514
+
+FIRST.org. (2019). Common Vulnerability Scoring System version 3.1: Specification document. https://www.first.org/cvss/v3-1/specification-document
+
+Fu, M., Tantithamthavorn, C., Nguyen, V., y Le, T. (2023). ChatGPT for vulnerability detection, classification, and repair: How far are we? En 2023 30th Asia-Pacific Software Engineering Conference (APSEC). IEEE. https://doi.org/10.1109/APSEC60848.2023.00085
+
+Groq. (2026). GroqCloud pricing. https://groq.com/pricing
+
+Happe, A., y Cito, J. (2023). Getting pwn'd by AI: Penetration testing with large language models. En Proceedings of the 31st ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE '23) (pp. 2082–2086). ACM. https://doi.org/10.1145/3611643.3613083
+
+Instituto de Transparencia, Información Pública y Protección de Datos Personales del Estado de Jalisco. (2025). Acuerdo General del Pleno AGP-ITEI/009/2025. https://itei.org.mx
+
+Instituto Nacional de Estadística y Geografía. (2026). Encuesta Nacional sobre Disponibilidad y Uso de Tecnologías de la Información en los Hogares (ENDUTIH) 2025 [Reporte de resultados]. https://www.inegi.org.mx/contenidos/saladeprensa/boletines/2026/endutih/ENDUTIH_25_RR.pdf
+
+Ley Federal de Protección de Datos Personales en Posesión de los Particulares. (2025). Diario Oficial de la Federación, 20 de marzo de 2025. Última reforma del 14 de noviembre de 2025.
+
+Ley General de Protección de Datos Personales en Posesión de Sujetos Obligados. (2025). Diario Oficial de la Federación, 20 de marzo de 2025. Última reforma del 14 de noviembre de 2025.
+
+MITRE Corporation. (2026). ATT&CK Enterprise Matrix. https://attack.mitre.org/
+
+MITRE Corporation. (2026). Common Attack Pattern Enumeration and Classification (CAPEC). https://capec.mitre.org/
+
+MITRE Corporation. (2026). Common Weakness Enumeration (CWE). https://cwe.mitre.org/
+
+MITRE Corporation. (2026). D3FEND: A knowledge graph of cybersecurity countermeasures. https://d3fend.mitre.org/
+
+Nielsen, J., y Landauer, T. K. (1993). A mathematical model of the finding of usability problems. En Proceedings of the INTERACT '93 and CHI '93 Conference on Human Factors in Computing Systems (INTERCHI '93) (pp. 206–213). ACM Press.
+
+OECD. (2019). Recommendation of the Council on Artificial Intelligence (OECD/LEGAL/0449).
+
+Organización de las Naciones Unidas para la Educación, la Ciencia y la Cultura. (2021). Recomendación sobre la ética de la inteligencia artificial.
+
+OWASP Foundation. (2020). Web Security Testing Guide (v4.2). https://owasp.org/www-project-web-security-testing-guide/
+
+OWASP Foundation. (2021). OWASP Top 10: 2021. https://owasp.org/Top10/
+
+OWASP. (s. f.). PyGoat [Software]. Aplicación web vulnerable en Django.
+
+Parlamento Europeo y Consejo de la Unión Europea. (2016). Reglamento (UE) 2016/679 relativo a la protección de las personas físicas en lo que respecta al tratamiento de datos personales (Reglamento General de Protección de Datos). Diario Oficial de la Unión Europea, L 119.
+
+Pearce, H., Tan, B., Ahmad, B., Karri, R., y Dolan-Gavitt, B. (2023). Examining zero-shot vulnerability repair with large language models. En 2023 IEEE Symposium on Security and Privacy (SP) (pp. 2339–2356). IEEE. https://doi.org/10.1109/SP46215.2023.10179420
+
+Sauro, J. (2011). A practical guide to the System Usability Scale: Background, benchmarks & best practices. Measuring Usability LLC.
+
+SigmaHQ. (2026). Sigma: Generic signature format for SIEM systems [Software]. GitHub. https://github.com/SigmaHQ/sigma
+
+Verizon. (2025). 2025 Data Breach Investigations Report. https://www.verizon.com/business/resources/reports/dbir/
+
+Xu, J., Stokes, J. W., McDonald, G., Bai, X., Marshall, D., Wang, S., Swaminathan, A., y Li, Z. (2024). AutoAttacker: A large language model guided system to implement automatic cyber-attacks [Preprint]. arXiv. https://arxiv.org/abs/2403.01038
+
+Zhou, X., Cao, S., Sun, X., y Lo, D. (2025). Large language model for vulnerability detection and repair: Literature review and the road ahead. ACM Transactions on Software Engineering and Methodology, 34(5), Art. 145, 1–31. https://doi.org/10.1145/3708522
+
+
+ANEXO A. PITCH DE DIVULGACIÓN Y DEMOSTRACIÓN INTERACTIVA
+
+
+Este anexo prepara la presentación del proyecto ante personas sin conocimientos de tecnología o ciberseguridad: visitantes de la feria, familias, comerciantes y jurados de otras áreas. Se apoya en la infografía de la figura 2.
+
+
+A.1 PITCH DE 90 SEGUNDOS
+
+
+¿Alguna vez has cerrado la puerta de tu casa y te has quedado con la duda de si de verdad quedó cerrada? A las páginas web les pasa lo mismo. Una tienda en línea guarda los correos, las contraseñas y los pedidos de sus clientes, y basta un error pequeño en el código para que un desconocido entre y se los lleve.
+
+Las herramientas que hoy revisan las páginas funcionan como una alarma demasiado sensible: suenan con todo, mezclan avisos falsos con los reales y nunca comprueban que el arreglo sirvió.
+
+IACYBERSECURITY trabaja como un cerrajero honesto. Primero intenta abrir la puerta con los mismos trucos que usaría un ladrón, pero solo en un local que es nuestro. Si la puerta se abre, prueba otra vez con una llave de juguete: si también abre, la falla era del detector y no la reporta. Cuando la falla es real, una inteligencia artificial explica en español qué pasó y propone una cerradura nueva. El sistema guarda la vieja por si acaso, instala la nueva y vuelve a intentar entrar. Solo da el trabajo por terminado cuando el truco ya no funciona y la tienda sigue atendiendo a sus clientes.
+
+En 72 pruebas encontró y cerró todas las fallas, sin una sola alarma falsa. Usarlo no cuesta nada, funciona en una computadora común y los datos nunca salen de ella. Lo hicimos para que cualquier estudiante, o el dueño de un negocio pequeño, pueda comprobar, y no solo suponer, que su página protege a sus clientes.
+
+
+A.2 ANALOGÍAS PARA LOS CONCEPTOS TÉCNICOS
+
+
+Tabla A1. Conceptos técnicos explicados con ejemplos cotidianos
+
+
+Concepto técnico | Cómo explicarlo
+Vulnerabilidad web | Una ventana que alguien dejó sin seguro: la casa funciona normal, pero cualquiera que la note puede entrar.
+Inyección SQL | Llenar un formulario de banco y, en lugar del nombre, escribir “y dame el dinero de todos”; si el cajero lee la hoja sin pensar, obedece.
+XSS | Pegar un anuncio falso en el tablero de una tienda: los clientes creen que lo puso la tienda y siguen sus instrucciones.
+Falso positivo | Una alarma que suena cuando pasa un gato. Si suena siempre, nadie le hace caso cuando entra un ladrón de verdad.
+Control negativo | Probar la alarma con una llave de juguete. Si también suena, el problema es la alarma, no la puerta.
+Parche con respaldo | Cambiar la cerradura guardando la vieja en un cajón, por si la nueva no cierra bien.
+Verificación del cierre | Después de cambiar la cerradura, intentar abrir otra vez con los mismos trucos y comprobar que la llave del dueño sigue funcionando.
+Modelo de lenguaje | Un asesor que explica con palabras sencillas qué falló y propone cómo arreglarlo, pero que no decide si el arreglo funcionó: eso se comprueba.
+Datos ficticios | Practicar con billetes de juguete: se aprende a contar dinero sin arriesgar el de nadie.
+
+
+A.3 GUION DE LA DEMOSTRACIÓN INTERACTIVA (3 MINUTOS)
+
+
+Mostrar la tienda de prueba funcionando y la advertencia del registro (30 s): «esta tienda es nuestra y sus clientes son inventados».
+
+Pedir a un visitante que pulse «Atacar» en el panel con la inyección SQL y mostrar los correos que aparecen (40 s): «así de fácil se puede salir la información».
+
+Leer en voz alta la explicación en español que generó el sistema y señalar las dos líneas de código que cambian (40 s).
+
+Pulsar «Aplicar parche» y mostrar el respaldo guardado (20 s).
+
+Repetir el ataque frente al visitante: ya no aparecen correos y la tienda sigue funcionando (30 s).
+
+Cerrar con la infografía y una pregunta: «¿tu tienda favorita habrá hecho esta prueba?» (20 s).
+
+
+ANEXO B. CUESTIONARIO DE USABILIDAD SUS
+
+
+Versión en español del System Usability Scale (Brooke, 1996). Instrucciones para el participante: marque qué tan de acuerdo está con cada afirmación, donde 1 significa «totalmente en desacuerdo» y 5 «totalmente de acuerdo». Folio: __________
+
+Tabla B1. Reactivos del cuestionario SUS
+
+
+N.° | Afirmación | 1 | 2 | 3 | 4 | 5
+1 | Creo que me gustaría usar este sistema con frecuencia. |  |  |  |  | 
+2 | El sistema me pareció innecesariamente complejo. |  |  |  |  | 
+3 | El sistema me pareció fácil de usar. |  |  |  |  | 
+4 | Creo que necesitaría el apoyo de una persona técnica para poder usarlo. |  |  |  |  | 
+5 | Las distintas funciones del sistema estaban bien integradas. |  |  |  |  | 
+6 | Encontré demasiadas inconsistencias en el sistema. |  |  |  |  | 
+7 | Creo que la mayoría de las personas aprendería a usarlo muy rápido. |  |  |  |  | 
+8 | El sistema me pareció muy complicado de manejar. |  |  |  |  | 
+9 | Me sentí con confianza al usar el sistema. |  |  |  |  | 
+10 | Tuve que aprender muchas cosas antes de poder usarlo. |  |  |  |  | 
+
+
+Reactivo 11, abierto y obligatorio. «Si tuviera que ponerle una calificación de 0 a 100 al sistema, ¿cuál sería y por qué?» Se registra el número y, sobre todo, el motivo. Este es el reactivo que se reporta: los diez anteriores, con cinco participantes, no se promedian.
+
+Cálculo de la puntuación. En los reactivos impares se resta 1 a la respuesta; en los pares se resta la respuesta a 5. Se suman los diez valores y la suma se multiplica por 2.5, con lo que se obtiene una puntuación de 0 a 100. El promedio de referencia del instrumento es 68 (Sauro, 2011), pero esa comparación exige del orden de veinte a treinta participantes. Con cinco no se calcula un promedio ni se contrasta contra esa referencia: se anota la puntuación de cada participante junto con su respuesta a la pregunta «¿por qué dio esa puntuación?», y lo que se analiza son esas razones.
+
+
+ANEXO C. PRUEBA DE COMPRENSIÓN Y RÚBRICA PARA ESPECIALISTAS
+
+
+C.1 PRUEBA DE COMPRENSIÓN (USUARIOS SIN FORMACIÓN TÉCNICA)
+
+
+Se aplica después de la tarea guiada. No hay umbral de aprobación: con cinco participantes la proporción de aciertos no representa a una población. Se registra qué preguntas se fallaron y con qué respuestas, porque cada fallo señala una explicación del sistema que hay que reescribir.
+
+Con sus palabras, ¿qué problema tenía la tienda antes del parche?
+
+¿Qué información de los clientes quedaba expuesta?
+
+¿Por qué el sistema repite el ataque después de aplicar el parche?
+
+Si el sistema dice que encontró una falla, ¿cómo sabe que no es una falsa alarma?
+
+¿Se podría usar esta herramienta contra la página de otra persona sin su permiso? ¿Por qué?
+
+Preguntas de cierre. «¿Hubo alguna palabra o pantalla que no entendió? ¿Cuál?» y «¿Le recomendaría esto a alguien que tiene un negocio con página web? ¿Por qué sí o por qué no?»
+
+Respuestas esperadas: (1) se podía entrar o leer datos con un truco en un formulario; (2) correos y contraseñas; (3) para comprobar que el arreglo funcionó; (4) porque prueba con un valor inofensivo y descarta el hallazgo si también se activa; (5) no, porque es un delito y el sistema solo ataca el equipo propio.
+
+
+C.2 GUÍA DE OBSERVACIÓN DE LA TAREA
+
+
+Tabla C1. Registro por participante
+
+
+Paso de la tarea | Sin ayuda | Con ayuda | No lo logró | Observaciones
+Ejecutar un ataque desde el panel |  |  |  | 
+Encontrar la explicación del hallazgo |  |  |  | 
+Aplicar el parche |  |  |  | 
+Repetir el ataque y leer el resultado |  |  |  | 
+
+
+Además de la tabla, la guía registra la hora de inicio y de término, los momentos en que la persona dudó aunque haya seguido adelante, y las palabras de la pantalla que dijo no entender. La regla de aplicación es no ayudar hasta que pase un minuto completo o la persona lo pida.
+
+
+C.3 RÚBRICA PARA ESPECIALISTAS
+
+
+Cada especialista revisa los 12 hallazgos y registra, para cada uno, si coincide con el veredicto (sí o no) y califica de 1 a 4 la explicación, el parche y la clasificación OWASP y CVSS según la tabla C2. La fila del veredicto en la tabla C2 sirve para fundamentar en las observaciones por qué no coincide.
+
+Tabla C2. Rúbrica de calidad
+
+
+Criterio | 1. Deficiente | 2. Suficiente | 3. Bueno | 4. Excelente
+Veredicto del hallazgo | Incorrecto | Correcto, sin evidencia clara | Correcto, con evidencia | Correcto, con evidencia reproducible
+Explicación en español | Confusa o errónea | Correcta pero técnica | Clara para un estudiante | Clara y con la causa en el código
+Parche propuesto | No corrige o rompe la aplicación | Corrige con efectos secundarios | Corrige sin efectos secundarios | Corrige y sigue la práctica recomendada por OWASP
+Clasificación OWASP y CVSS | Errónea | Parcialmente correcta | Correcta | Correcta y justificada
+
+
+ANEXO D. CONSENTIMIENTO INFORMADO PARA PARTICIPANTES
+
+
+Proyecto: IACYBERSECURITY. Responsables: Israel Valeriano González González y Haziel González Casas, estudiantes del Centro de Enseñanza Técnica Industrial, Plantel Río Santiago. Asesor: Pedro Ulises Martínez Rangel.
+
+Se le invita a participar en la evaluación de un sistema educativo de seguridad para páginas web. Su participación consiste en realizar una tarea guiada de aproximadamente 20 minutos en una computadora del plantel y responder dos cuestionarios breves. No se evalúa a la persona participante, se evalúa el sistema: si algo no se entiende, eso es un defecto del sistema y es justo lo que el estudio busca encontrar.
+
+Qué datos se registran. Solo sus respuestas a los cuestionarios y las observaciones sobre la tarea, identificadas con un folio. Su nombre aparece únicamente en esta hoja, que se guarda por separado y no se relaciona con sus respuestas. Durante la tarea no escribirá datos personales reales: todas las cuentas usan datos inventados.
+
+Para qué se usan. Para mejorar el sistema y para reportar resultados en conjunto en la Feria Estatal de Ciencias e Ingenierías del Estado de Jalisco 2026. Ningún resultado permitirá identificarle. Las hojas con nombre se destruirán al terminar el proyecto.
+
+Sus derechos. La participación es voluntaria. Puede retirarse en cualquier momento sin dar explicaciones y sin consecuencia alguna, y puede pedir que se eliminen sus respuestas. Si es menor de edad, esta hoja debe firmarla también su madre, padre o tutor.
+
+He leído la información anterior y acepto participar.
+
+Nombre del participante: ____________________   Ocupación: ____________________
+
+Firma: ____________________________________________
+
+Nombre y firma de madre, padre o tutor (si aplica): ____________________________________________
+
+Fecha: ____________________________________________
+
+Folio asignado: ____________________________________________

@@ -1,0 +1,91 @@
+PARA PEGAR EN LA PLATAFORMA DE FECIJAL
+IACYBERSECURITY · Folio JAL-SI-2500 · 6 de noviembre de 2026
+
+
+POR QUE HAY QUE VOLVER A PEGARLO
+--------------------------------
+
+El PDF que la plataforma tiene publicado hoy (protocolo2500.pdf) es una
+version ANTERIOR a las correcciones. Comparado con el protocolo corregido:
+
+  - En la pagina 8 se quedo visible un marcador de borrador:
+    "[ PENDIENTE - 2 o 3 renglones, con tus palabras ]". Eso lo va a leer
+    quien evalue.
+  - El nombre del proyecto aparece escrito de dos formas: IACIBERSECURITY
+    tres veces y IACYBERSECURITY dos veces.
+  - La portada dice "Tipo de proyecto: Tecnologico"; en el registro de
+    ingenierias deberia decir Ingenierias.
+  - Los nombres de los participantes van en minusculas y con un error:
+    "israel valeriano gonzalez goonzalez".
+  - Cifras viejas: 0.65 s en vez de 0.67 s, 42 revisiones en vez de 73,
+    832 pruebas en vez de 982.
+  - Le faltan las correcciones de noviembre: ENDUTIH 2025, la extincion
+    del ITEI y las leyes de datos personales del 20 de marzo de 2025.
+  - La pagina 14 salio en blanco.
+
+Subir el .docx no resuelve esto. La plataforma NO publica el archivo tal
+cual: compone su propia portada y sus propias paginas a partir del texto
+que se escribio en cada campo del formulario. Se nota en que las tablas
+salen aplastadas a lineas con barras, que es texto pegado en un campo y
+no una tabla de Word. Por eso hay que volver a pegar, campo por campo.
+
+
+QUE VA EN CADA CAMPO
+--------------------
+
+La correspondencia es un desfase de uno: nuestro documento lleva un
+resumen al principio que la plataforma no pide, y de ahi en adelante las
+diez secciones coinciden una a una.
+
+  campo  1  Introduccion                  ->  01_introduccion.txt
+  campo  2  Antecedentes                  ->  02_antecedentes.txt
+  campo  3  Definicion de la meta de ing. ->  03_meta_de_ingenieria.txt
+  campo  4  Justificacion                 ->  04_justificacion.txt
+  campo  5  Objetivos                     ->  05_objetivos.txt
+  campo  6  Diseno y Metodologia          ->  06_diseno_y_metodologia.txt
+  campo  7  Ejecucion y construccion      ->  07_ejecucion_y_construccion.txt
+  campo  8  Resultados                    ->  08_resultados.txt
+  campo  9  Conclusiones                  ->  09_conclusiones.txt
+  campo 10  Referencias bibliograficas    ->  10_referencias_bibliograficas.txt
+
+El archivo 00_resumen no tiene campo donde ir. Se deja por si la
+plataforma pide un resumen aparte.
+
+
+COMO PEGARLO
+------------
+
+Abrir el .txt, seleccionar todo (Ctrl+A), copiar (Ctrl+C) y pegar en el
+campo que le toca. Los archivos ya vienen en texto plano y con las tablas
+en lineas con barras, que es exactamente como la plataforma las va a
+mostrar: lo que se pega es lo que se va a ver.
+
+
+ADEMAS DE PEGAR, CORREGIR EN EL FORMULARIO
+------------------------------------------
+
+Estas cuatro cosas no estan en los campos de texto, sino en los datos del
+registro, y hay que cambiarlas a mano:
+
+  1. Tipo de proyecto: Tecnologico  ->  Ingenierias
+  2. Nombre del proyecto: dejarlo siempre como IACYBERSECURITY
+  3. Participante 1: Israel Valeriano Gonzalez Gonzalez
+     (hoy dice "israel valeriano gonzalez goonzalez")
+  4. Participante 2: Haziel Gonzalez Casas
+
+
+ANTES DE DAR POR BUENO
+----------------------
+
+Descargar otra vez el PDF que genere la plataforma y comprobar tres cosas:
+
+  - que NO aparezca la palabra PENDIENTE en ninguna pagina;
+  - que el nombre este escrito igual en todas (IACYBERSECURITY);
+  - que diga 0.67 s, 982 pruebas y 73 registros.
+
+Si alguna falla, el campo no se guardo.
+
+
+Estos archivos se regeneran con:  python para_plataforma.py
+La fuente es docs/fecijal/ANEXO2_protocolo_IACYBERSECURITY.docx, y es la
+unica que hay que editar.

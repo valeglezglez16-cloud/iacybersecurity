@@ -1,0 +1,166 @@
+9.1 DESEMPEÑO MEDIDO
+
+
+Tabla 11. Ciclo completo: 72 escenarios (2 objetivos × 12 vectores × 3 repeticiones). Corrida del 2 de noviembre de 2026, con las correcciones del catálogo
+
+
+Indicador | Meta | Resultado | ¿Cumple?
+Tasa de detección | ≥ 80 % | 100 % (72 de 72) | Sí
+Tasa de mitigación tras el parche | ≥ 80 % | 100 % (72 de 72) | Sí
+Preservación funcional | 100 % | 100 % | Sí
+Falsos positivos sobre objetivo corregido | 0 | 0 | Sí
+Tiempo medio de detección | < 5 s | 0.67 s (máximo 6.61 s) | Sí
+Tiempo medio de verificación del cierre | Sin meta | 0.10 s (máximo 0.44 s) | No aplica
+
+
+El ataque termina cuando una carga útil confirma la vulnerabilidad; la verificación debe agotar todas las cargas del vector para afirmar que ninguna funciona. Por eso se reportan por separado.
+
+Tabla 12. Dispersión entre corridas (cada indicador se calculó por corrida: objetivo × repetición)
+
+
+Indicador | Media | Desviación típica | CV
+Tasa de detección | 100.00 % | 0.00 % | 0.00 %
+Tasa de mitigación | 100.00 % | 0.00 % | 0.00 %
+Preservación funcional | 100.00 % | 0.00 % | 0.00 %
+Tiempo medio de ataque | 668 ms | 35 ms | 5.21 %
+Tiempo medio de verificación | 99 ms | 23 ms | 22.66 %
+
+
+El criterio de CV < 5 % se fijó para las tasas, y las cuatro lo cumplen. El tiempo de verificación supera el 5 % con un valor absoluto de décimas de segundo; se reporta sin omitirlo.
+
+Tabla 13. Origen de las correcciones y tiempo de análisis, por corrida con clave de API
+
+
+Corrida | Escenarios | Generadas por el modelo | Del catálogo local | Tiempo medio de análisis
+28 de septiembre de 2026 | 72 | 98.6 % | 1.4 % | 24.74 s
+30 de septiembre de 2026 (a) | 72 | 81.9 % | 18.1 % | 27.86 s
+30 de septiembre de 2026 (b) | 72 | 79.2 % | 20.8 % | 40.73 s
+6 de octubre de 2026 | 60 | 93.3 % | 6.7 % | 26.71 s
+
+
+El camino del modelo no es determinista: el origen de las correcciones varía entre 79 % y 99 % según la corrida. Por eso las cifras de los criterios de solución se miden con las correcciones del catálogo, que son reproducibles.
+
+El criterio de 20 s no se cumplió en ninguna de las cuatro corridas. La causa está identificada: el modelo se consume con una cuenta gratuita que limita los tokens por minuto, y el sistema espera antes de cada petición para no excederlo. Esa espera domina el tiempo medido; la detección, que no llama al modelo, tardó 0.67 s. Se redujo además el consumo de tokens al enviar solo el bloque vulnerable: de 6 190 a 365 tokens, un 94 % menos.
+
+Cuando una corrección del modelo no supera las validaciones, el sistema aplica la del catálogo. Se midieron dos casos: una corrección con marcadores de MySQL contra un objetivo SQLite, que compila pero falla en ejecución, y una corrección que cerraba su vector dejando un endpoint sin servicio. Por eso el sistema compara la salud de los endpoints antes y después del parche.
+
+Tabla 14. Matrices de confusión
+
+
+Escenario | VP | FP | FN | VN | Precisión | Sensibilidad
+Ciclo completo | 72 | 0 | 0 | 72 | 1.000 | 1.000
+Reconocimiento de rutas | 41 | 0 | 0 | 143 | 1.000 | 1.000
+Análisis de dominio | 48 | 0 | 0 | 506 | 1.000 | 1.000
+
+
+El objetivo de control del reconocimiento de rutas se construyó como el peor caso: responde 200 a cualquier ruta y reúne las trampas que producen falsos positivos contra sitios reales. Las matrices incluyen también objetivos con los casos que deben detectarse, porque un detector que no reportara nada obtendría cero falsos positivos.
+
+Tabla 15. Medición contra código de autoría independiente (OWASP PyGoat)
+
+
+Indicador | Resultado
+Páginas / parámetros / peticiones | 60 / 2 760 / 11 125
+Hallazgos | 3
+Confirmados por control negativo | 2
+Refutados | 1
+Falsos positivos | 0
+
+
+Los dos confirmados corresponden a laboratorios de XSS que PyGoat documenta como vulnerables. La sensibilidad no está medida: PyGoat expone más laboratorios de los que se encontraron.
+
+Durante el desarrollo se identificaron y eliminaron 255 falsos positivos en cuatro módulos (tabla 16 y figura 7). Cada uno se eliminó con un cambio en el criterio y dejó una prueba automatizada que impide que el criterio vuelva a relajarse.
+
+Tabla 16. Falsos positivos corregidos durante el desarrollo
+
+
+Módulo | Antes | Después | Eliminados
+Descubrimiento de rutas | 94 | 0 | 94
+Auditoría genérica | 81 | 6 | 75
+Subdominios | 82 | 3 | 79
+Reconocimiento externo | 7 | 0 | 7
+Total |  |  | 255
+
+
+Figura 7. Falsos positivos por módulo antes y después de corregir el criterio. Elaboración propia con datos de la tabla 16.
+
+Tabla 17. Guardas verificadas por mutación (se relajó cada criterio en memoria y se volvió a ejecutar el arnés)
+
+
+Criterio | Al relajarlo
+Integridad de subrecursos: solo recursos de terceros | FP 0 → 3
+CSP con 'unsafe-inline' junto a un nonce, que el navegador ignora | FP 0 → 2
+Clickjacking afirmado por el efecto (frame-ancestors), no por la cabecera | FP 0 → 1
+TLS 1.3, sin intercambio de claves en el nombre del cifrado | FP 0 → 2
+MTA-STS y TLS-RPT: exigir el marcador de la política | FP 0 → 2
+Mapas de código: el paquete debe declararlo y el cuerpo cumplir su firma | FN 0 → 4
+Criterios nuevos del reconocimiento, apagados en conjunto | FN 0 → 12
+
+
+Los criterios cuya relajación produce falsos negativos son los más delicados, porque un falso negativo no aparece en ningún informe. Una guarda que no se pudo medir se declara como tal: la de no reportar la ausencia de prefijo en cookies se justifica por la norma, no por una medición.
+
+Tabla 18. Alcance del desarrollo
+
+
+Indicador | Valor
+Líneas de código Python | 34 618
+Módulos (incluidas las pruebas) | 179
+Pruebas automatizadas | 982 unitarias y 18 de extremo a extremo
+Revisiones con control de versiones | 67
+Periodo de desarrollo | 29 de mayo al 4 de noviembre de 2026
+Cobertura de MITRE ATT&CK | 9 de 11 técnicas aplicables (81.8 %)
+Reglas de detección Sigma | 12: seis sobre el registro de acceso y seis que exigen instrumentar la aplicación
+
+
+Interpretación. Un falso positivo es una afirmación sin respaldo: altera las cifras del informe y hace que el resto de los hallazgos pierdan valor. Para evitarlo, el sistema intenta explotar cada hallazgo antes de reportarlo y exige obtener del objetivo un dato que la carga útil no contenía. Un hallazgo que no supera esa comprobación no entra al informe. El cero se midió sobre escenarios de verdad conocida construidos para el proyecto; es una medición, no una garantía para cualquier sistema.
+
+Comparación con herramientas consolidadas. ZAP y Burp tienen una cobertura mucho mayor: cientos de clases de vulnerabilidad, rastreo con JavaScript y gestión de sesiones. IACYBERSECURITY cubre doce vectores sobre endpoints concretos, sigue solo enlaces HTML y requiere una sesión ya autenticada. Su aporte es lo que ocurre con cada hallazgo después de encontrarlo: se corrobora, se corrige y se vuelve a atacar para verificar el cierre. Las herramientas consolidadas no generan la corrección, así que no pueden verificar el cierre de un cambio que no realizaron.
+
+
+9.2 COSTOS Y PROYECCIÓN PARA AMPLIAR LA PRUEBA
+
+
+El único componente con costo variable es el modelo de lenguaje. En el plan de pago por uso de Groq, gpt-oss-120b cuesta 0.15 dólares por millón de tokens de entrada y 0.60 por millón de tokens de salida, sin pago fijo ni saldo anticipado (Groq, 2026). Para la estimación se supuso un análisis de 1 500 tokens de entrada (instrucciones más el bloque vulnerable de 365 tokens) y 1 500 de salida (explicación, clasificación y parche, incluido el razonamiento del modelo). Con esa suposición conservadora, cada análisis cuesta 0.0011 dólares.
+
+Tabla 19. Costo estimado del modelo de lenguaje según la escala de la prueba
+
+
+Escenario de ampliación | Análisis | Costo (USD) | Costo aprox. (MXN)
+Repetir la corrida actual (72 escenarios) | 72 | 0.08 | 1.50
+Un grupo de 30 estudiantes, 12 vectores cada uno | 360 | 0.41 | 8
+Cinco grupos, dos sesiones por grupo | 3 600 | 4.05 | 77
+Uso intensivo durante un semestre | 10 000 | 11.25 | 214
+
+
+Tipo de cambio de referencia: 19 MXN por dólar; debe actualizarse a la fecha de la compra. Tarifas consultadas en noviembre de 2026.
+
+El plan de pago también ataca el criterio de tiempo no cumplido. Para gpt-oss-120b, el plan de desarrollador publica un límite de 250 000 tokens por minuto (Groq, 2026); con 3 000 tokens por análisis, el sistema ya no tendría que esperar entre peticiones, que es la causa medida de los 24.7 a 40.7 s. El tiempo deberá medirse de nuevo con esa configuración antes de afirmar que cumple los 20 s.
+
+Tabla 20. Costos de una ampliación de la prueba a un grupo escolar
+
+
+Concepto | Estimación (MXN) | Observación
+Equipos de cómputo | 0 | Aula de cómputo del plantel, ya existente.
+Sistema GNU/Linux para la prueba E3 | 0 | Distribución libre en memoria USB de arranque.
+Dos memorias USB para instalar sin internet | 300 | Se reutilizan en cada sesión.
+Impresión de instrumentos y consentimientos (8 juegos) | 60 | 43 hojas en total: 6 por especialista y 5 por participante.
+Consumo del modelo de lenguaje (360 análisis) | 8 | Tabla 19.
+Subtotal con especialistas voluntarios | 368 | Docentes del plantel o egresados.
+Honorarios de especialistas (4 personas × 2 h, opcional) | 4 000 | Referencia de 500 MXN por hora.
+Total con especialistas pagados | 4 368 | 
+
+
+Proyección. Con estos costos, la ampliación se plantea en tres fases. En la primera, el sistema se usa en un grupo de Desarrollo de Software del plantel Río Santiago como práctica guiada, con los estudios de la sección 7.5. En la segunda, se ofrece a los demás grupos y planteles del CETI con el mismo paquete de instalación local, porque no requiere servidor ni cuentas. En la tercera, los módulos de reconocimiento y auditoría genérica se aplican a sitios de comercios pequeños de la zona, solo con autorización escrita del propietario, que es la condición que el motor ya exige. Cada fase depende de los resultados de la anterior.
+
+
+9.3 RESULTADO PARCIAL DEL ESTUDIO E3
+
+
+El 5 de noviembre de 2026 se aplicó la parte del estudio E3 que no depende de terceros. Se creó un entorno de ejecución nuevo, sin privilegios de administrador, y se instalaron las dependencias declaradas en el archivo de requisitos. La instalación terminó sin errores y las ocho bibliotecas de las que depende el sistema se importaron correctamente, incluida la de criptografía que en su momento faltaba en ese archivo. Eso cumple el RNF-08 en Windows.
+
+Desde ese entorno se volvió a ejecutar el arnés completo, con los mismos 72 escenarios de la tabla 11. Las tres tasas se reprodujeron sin variación —detección, mitigación y preservación funcional al 100 %— y la matriz de confusión volvió a dar 72 verdaderos positivos, 0 falsos positivos, 0 falsos negativos y 72 verdaderos negativos. El tiempo medio de ataque pasó de 668.3 a 673.4 milisegundos, una diferencia de 0.8 %, y su coeficiente de variación de 5.21 % a 5.45 %. Es decir, las cifras del apartado 9.1 no dependen del equipo en que se midieron.
+
+La parte de la auditoría contra código de autoría independiente no se completó, y el motivo es un resultado en sí mismo. OWASP PyGoat no se pudo instalar tal como se publica: sus dependencias están fijadas a versiones antiguas y una de ellas exige un compilador de C++ cuya instalación requiere privilegios de administrador, que es justo lo que el RNF-08 excluye. Se logró levantar liberando esas versiones y fijando una biblioteca de autenticación a la que el proyecto espera. Reproducir el entorno de un tercero, entonces, no es inmediato.
+
+Sobre esa instalación el barrido devolvió cero hallazgos, y ese cero no debe leerse como ausencia de falsos positivos. La causa está identificada: sin una sesión iniciada, PyGoat responde a toda ruta con una redirección a su página de acceso, y las tres rutas de laboratorio que se usaron como semilla en la medición de septiembre ya no existen en la versión actual, donde devuelven 404. El resultado fueron 11 374 peticiones para recorrer ocho páginas: el sistema auditó la puerta y no la aplicación. Esto reproduce exactamente la limitación que este documento declara —el sistema no inicia sesión por sí mismo— y no sustituye la medición de la tabla 15, que sí se hizo con una sesión autenticada. Un detector que no reporta nada obtiene cero falsos positivos y no sirve de nada; por eso este resultado se reporta como lo que es, una corrida que no alcanzó la superficie que quería auditar.
+
+Queda fuera de esta aplicación parcial lo que exige equipo que el proyecto no tiene: la prueba en GNU/Linux, la de los equipos del aula de cómputo y la auditoría de OWASP Juice Shop y DVWA, que requieren contenedores.

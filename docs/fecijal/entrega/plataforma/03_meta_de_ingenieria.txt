@@ -1,0 +1,29 @@
+Problema técnico. Las herramientas de auditoría automatizada presentan tres limitaciones. Primera: escanean sin comprobar; una modificación automática sobre un punto mal identificado puede causar más daño que la vulnerabilidad original. Segunda: no distinguen lo real de lo falso; quien recibe el informe debe reproducir cada hallazgo a mano. Tercera: no reatacan; que una vulnerabilidad esté cerrada es una afirmación de quien aplicó la corrección, no una medición sobre el objetivo. Además, ninguna publica su propia tasa de error, porque calcularla exige un objetivo de verdad conocida.
+
+Tabla 1. Criterios de solución
+
+
+Criterio | Umbral | Resultado medido
+Tasa de detección sobre objetivos vulnerables | ≥ 80 % | 100 % (72 de 72)
+Tasa de mitigación tras la corrección | ≥ 80 % | 100 % (72 de 72)
+Falsos positivos sobre objetivo corregido | 0 | 0
+Preservación funcional tras el parche | 100 % | 100 %
+Tiempo medio de detección por vector (RNF-05) | < 5 s | 0.67 s
+Tiempo medio de análisis y corrección (RNF-05) | < 20 s | 24.7 a 40.7 s (no cumplido)
+Reproducibilidad de las tasas entre corridas | CV < 5 % | 0 % en las tasas
+
+
+El cero de falsos positivos se exige junto con un mínimo de detección porque cada criterio, por separado, puede cumplirse sin servir de nada: un detector que no reporta nada tiene cero falsos positivos, y uno que reporta todo tiene detección máxima con un informe inservible.
+
+Los códigos RNF corresponden a los requisitos no funcionales del documento de requerimientos del proyecto. La tabla 2 reúne los que se citan en este documento.
+
+Tabla 2. Restricciones de la solución (requisitos no funcionales citados)
+
+
+Código | Descripción
+RNF-02 | Rechaza cualquier objetivo que no sea el servidor local.
+RNF-03 | Se degrada de forma controlada ante la ausencia de conexión.
+RNF-05 | Fija los tiempos máximos de detección (5 s) y de análisis y corrección (20 s).
+RNF-08 | Se ejecuta sin privilegios administrativos, en Windows y GNU/Linux.
+RNF-09 | Ningún parche se aplica sin respaldo verificable previo.
+Sin código | Opera exclusivamente con herramientas gratuitas o de código abierto.
