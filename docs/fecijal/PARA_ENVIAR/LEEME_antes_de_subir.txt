@@ -18,15 +18,14 @@ texto de la convocatoria dice: "Los planes de investigacion finales
 ajustados se cargaran en la plataforma a mas tardar el 09 de noviembre
 del 2026". No coinciden. Lo seguro es subirlo el 9.
 
-HAY UN TERCER DOCUMENTO QUE EL CORREO NO MENCIONA y la convocatoria si
-exige, en su punto 6.2: "Cada proyecto debera presentar la Declaratoria
-de Uso Etico y Responsable de Inteligencia Artificial, incluida como
-Anexo 3". Va en esta carpeta como archivo 3. Hay que IMPRIMIRLO,
-escribir la fecha a mano, FIRMARLO y escanearlo antes de subirlo: lleva
-firma del lider del proyecto y del asesor.
+LOS DOS SE SUBIERON EL 6 DE NOVIEMBRE. Hecho.
 
-Si no aparece donde cargarlo, hay que preguntar: es requisito de la
-convocatoria, no del correo.
+El Anexo 3 (Declaratoria de Uso Etico de IA), que la convocatoria exige
+en su punto 6.2, NO va en esta carpeta: se entrego firmado por los dos
+participantes en la documentacion del registro. Por eso el archivo 3 se
+quito de aqui; la version corregida sigue en
+docs/fecijal/ANEXO3_declaratoria_IA.pdf por si alguna vez la piden de
+nuevo.
 
 En la subcarpeta "editables" van el .docx y el .pptx de donde salieron
 los PDF. No hace falta subirlos; estan por si la organizacion pide

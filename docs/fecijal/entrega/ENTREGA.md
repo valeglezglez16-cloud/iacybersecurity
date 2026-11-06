@@ -14,12 +14,12 @@ IACYBERSECURITY · Ingenierías · Sistemas informáticos · Folio JAL-SI-2500 �
 
 | # | Entregable | Estado | Archivo |
 |---|---|---|---|
-| 1 | **Cartel científico** (= el tríptico) | Listo para subir | `PARA_ENVIAR/2_Cartel_cientifico_…pdf` |
+| 1 | **Cartel científico** (= el tríptico) | **Subido** el 6/11 | `PARA_ENVIAR/2_Cartel_cientifico_…pdf` |
 | 2 | **Bitácora** (cuaderno a mano) | Guía lista — **falta escribirla** | `entrega/GUIA_BITACORA.pdf` |
 | 3 | **Exposición oral** | Guion listo de antes | `GUION_AUDIO.md`, `defensa.md` |
-| 4 | **Plan de investigación** | Corregido, listo para subir | `PARA_ENVIAR/1_Plan_de_investigacion_…pdf` |
+| 4 | **Plan de investigación** | **Subido** el 6/11 | `PARA_ENVIAR/1_Plan_de_investigacion_…pdf` |
 | 5 | Hoja de trabajo del método | Llena, en dos versiones | `entrega/HOJA_TRABAJO_metodo_cientifico.pdf` y `…_formato_taller.docx` |
-| 6 | **Anexo 3 — Declaratoria de uso de IA** | Corregido — **falta firmarlo** | `PARA_ENVIAR/3_Anexo3_…pdf` |
+| 6 | **Anexo 3 — Declaratoria de uso de IA** | **Entregado en el registro**, firmado por los dos | — |
 | 7 | Instrumentos E1 y E2 | Listos para imprimir | `ANEXO_E1_…`, `ANEXO_E2_…` |
 
 *`bitacora.md`, de la carpeta de arriba, es una narración anterior que solo llega al 22 de septiembre. La guía de esta carpeta la sustituye.*
@@ -38,9 +38,7 @@ IACYBERSECURITY · Ingenierías · Sistemas informáticos · Folio JAL-SI-2500 �
 
 1. **Imprimir una prueba del tríptico en tamaño carta** y que otra persona lo revise. Es el último punto del checklist y lo único que dice de verdad si se lee a dos metros. Si algo no se lee, se cambia una línea en `triptico/contenido.py` y se vuelve a generar.
 2. **Escribir la bitácora a mano**, con pluma, una entrada por sesión, firmada y fechada. Las dieciséis entradas ya están redactadas en la guía; solo hay que copiarlas y pegar la evidencia.
-3. **Subir los dos PDF a la carpeta de SharePoint**: el plan el 10 y el cartel el 11. Están listos en `PARA_ENVIAR/`, con su instructivo. Importa porque lo que la plataforma tiene publicado hoy es anterior a las correcciones y **lleva un marcador de borrador visible** en su página 8: «[ PENDIENTE — 2 o 3 renglones, con tus palabras ]».
-4. **Imprimir, fechar y firmar el Anexo 3** (declaratoria de uso de IA) y escanearlo. La convocatoria lo exige en su punto 6.2 aunque el correo no lo mencione. Lleva firma del líder y del asesor.
-5. **Aplicar E1 y E2.** Esto no lo puede hacer nadie más: hacen falta tres especialistas y cinco personas sin formación técnica.
+3. **Aplicar E1 y E2.** Esto no lo puede hacer nadie más: hacen falta tres especialistas y cinco personas sin formación técnica.
 
 ## El «cartel científico» y el tríptico son el mismo documento
 
@@ -51,6 +49,12 @@ No falta ningún formato. La convocatoria dice en su punto 7.4 que «cada proyec
 Comprobado sobre el archivo que se sube: **1.23 MB**, una página de **900 × 1300 mm**, Calibri y Calibri Bold **incrustadas** —no se sustituyen en el equipo de la imprenta—, figuras a **200 y 235 puntos por pulgada** y el texto en vectorial, no rasterizado.
 
 Tres cosas que hay que preguntarles, porque no están ni en la convocatoria ni en el checklist: si quieren PDF o el editable, si hay peso máximo, y si la impresión lleva **margen de corte**. El diseño no lo lleva porque la plantilla del taller no lo pide.
+
+## Lo que ya quedó
+
+Los dos documentos están en la carpeta de SharePoint desde el 6 de noviembre, cinco días antes de la fecha del cartel y tres antes de la del plan. El Anexo 3 se entregó firmado por los dos participantes en la documentación del registro.
+
+En la carpeta quedan dos copias del plan con nombres distintos porque la antigua no se pudo borrar con el permiso de invitado. Es el mismo documento —los dos pesan 1.08 MB—, así que no afecta: la buena es la que empieza por `1_`.
 
 ## Dos decisiones pendientes
 
