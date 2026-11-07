@@ -47,17 +47,17 @@ NAVEGADORES = [
 # Cuerpo del texto. 27 pt deja la altura de la x en ~4.9 mm; a 23.5 pt,
 # que es lo que traia la v2, quedaba en 4.3 mm.
 CUERPO_PT = 27
-REFS_PT = 19
+REFS_PT = 20.5
 
 ORDEN = [
     # (numero, titulo, clave en contenido.py, figura)
     ("01", "INTRODUCCIÓN", "INTRODUCCIÓN", None),
-    ("02", "ANTECEDENTES", "ANTECEDENTES", None),
+    ("02", "ANTECEDENTES", "ANTECEDENTES", "cobertura"),
     ("03", "META DE INGENIERÍA", "META DE INGENIERÍA", None),
     ("04", "JUSTIFICACIÓN", "JUSTIFICACIÓN", None),
-    ("05", "OBJETIVOS", "OBJETIVOS", None),
+    ("05", "OBJETIVOS", "OBJETIVOS", "vectores"),
     ("06", "METODOLOGÍA", "METODOLOGÍA", "fig1"),
-    ("07", "CREATIVIDAD E INNOVACIÓN", "CREATIVIDAD E INNOVACIÓN", None),
+    ("07", "CREATIVIDAD E INNOVACIÓN", "CREATIVIDAD E INNOVACIÓN", "propios"),
     ("08", "RESULTADOS", "RESULTADOS", "fig2"),
     ("09", "CONCLUSIONES", "CONCLUSIONES", None),
     ("10", "REFERENCIAS BIBLIOGRÁFICAS", "REFERENCIAS BIBLIOGRÁFICAS", None),
@@ -130,7 +130,7 @@ FIG1 = """
       <div class="pb">se vuelve a atacar y se prueba la web</div></div>
   </div>
   <div class="retorno">si la falla sigue abierta, el ciclo se repite</div>
-  <p class="piefig">Figura 1. Ciclo de trabajo del sistema.
+  <p class="piefig">Figura {n}. Ciclo de trabajo del sistema.
      Fuente: elaboración propia.</p>
 </div>
 """
@@ -164,7 +164,7 @@ FIG2 = """
       </div>
     </div>
   </div>
-  <p class="piefig">Figura 2. Matriz de confusión y criterios de éxito,
+  <p class="piefig">Figura {n}. Matriz de confusión y criterios de éxito,
      sobre 72 escenarios. Fuente: elaboración propia.</p>
 </div>
 """
@@ -183,6 +183,74 @@ def barras() -> str:
           <div class="bu">umbral {umb} %</div>
         </div>""")
     return "\n".join(out)
+
+
+# --------------------------------------------------------------------------
+# Las graficas que sustituyen a la prosa que se recorto. Cada una esta donde
+# estaba el texto que reemplaza: la rejilla de vectores donde habia una frase
+# con doce nombres separados por comas, la tabla de cobertura donde habia un
+# parrafo sobre lo que hacen las herramientas, y las barras de falsos propios
+# donde habia una cifra suelta.
+# --------------------------------------------------------------------------
+def fig_cobertura(n: int) -> str:
+    cab = "".join(f"<span>{e(c)}</span>" for c in C.COBERTURA["columnas"])
+    filas = []
+    for etq, vals in C.COBERTURA["filas"]:
+        propio = " propio" if etq == C.TITULO else ""
+        celdas = "".join(
+            f'<span class="p {v}">{"sí" if v == "si" else v}</span>'
+            for v in vals)
+        filas.append(f'<div class="cfila{propio}">'
+                     f'<span class="cetq">{e(etq)}</span>{celdas}</div>')
+    return f'''<div class="fig">
+  <div class="cob">
+    <div class="ccab"><span class="cetq"></span>{cab}</div>
+    {"".join(filas)}
+  </div>
+  <p class="piefig">Figura {n}. Qué paso del ciclo cubre cada familia de
+     herramientas, según los trabajos revisados en el protocolo.
+     Fuente: elaboración propia.</p>
+</div>'''
+
+
+def fig_vectores(n: int) -> str:
+    chips = "".join(
+        f'<div class="vec"><span class="vn">{i:02d}</span>{e(v)}</div>'
+        for i, v in enumerate(C.VECTORES, 1))
+    return f'''<div class="fig">
+  <div class="vecs">{chips}</div>
+  <p class="piefig">Figura {n}. Las doce vulnerabilidades del catálogo,
+     todas del OWASP Top 10. Fuente: elaboración propia.</p>
+</div>'''
+
+
+def fig_propios(n: int) -> str:
+    tope = max(a for _, a, _ in C.FALSOS_PROPIOS)
+    filas = []
+    for etq, antes, desp in C.FALSOS_PROPIOS:
+        filas.append(f'''<div class="fp">
+      <div class="fpe">{e(etq)}</div>
+      <div class="fpb"><div class="fpa" style="width:{antes / tope * 100:.0f}%">
+        {antes}</div><span class="fpf">→</span>
+        <span class="fpd">{desp}</span></div>
+    </div>''')
+    return f'''<div class="fig">
+  <div class="fptotal"><b>255</b><span>falsos positivos de la propia
+    herramienta, encontrados y corregidos</span></div>
+  {"".join(filas)}
+  <p class="piefig">Figura {n}. Falsos positivos propios antes y después de
+     endurecer cada criterio. Fuente: elaboración propia.</p>
+</div>'''
+
+
+FIGURAS_EXTRA = {"cobertura": fig_cobertura, "vectores": fig_vectores,
+                 "propios": fig_propios}
+
+
+def banda_cifras() -> str:
+    tiles = "".join(f'<div class="tile"><b>{e(d)}</b><span>{e(q)}</span></div>'
+                    for d, q in C.CIFRAS)
+    return f'<div class="banda">{tiles}</div>'
 
 
 ESTILO = f"""
@@ -219,12 +287,14 @@ h1 .ia {{ color:var(--teal); }}
 .cuerpo {{ display:grid; grid-template-columns:repeat(3,1fr); gap:11mm;
   flex:1; min-height:0; }}
 .panel {{ display:flex; flex-direction:column; gap:9mm; min-height:0; }}
-/* El primer cuerpo lleva cuatro secciones cortas y sobraban 16 cm al pie.
-   Repartir ese hueco entre las cajas (space-between) las dejaba flotando y
-   rompia el hilo de lectura; subir la letra lo llena Y se lee mejor, que es
-   lo que pide el checklist. Es el mismo criterio que el ajuste por seccion
-   del triptico. */
-.panel:first-child {{ font-size:29.5pt; }}
+/* El taller fija que secciones van en cada cuerpo, asi que una columna con
+   menos texto no se rellena moviendo secciones. Repartir el hueco entre las
+   cajas (space-between) las dejaba flotando y rompia el hilo de lectura; lo
+   que si funciona es subir la letra de esa columna: llena el hueco Y se lee
+   mejor, que es lo que pide el checklist. Los valores salen de medir.py, no
+   de mirar la pagina. */
+.panel:nth-child(1) {{ font-size:30.5pt; }}
+.panel:nth-child(3) {{ font-size:29.5pt; }}
 
 section {{ background:var(--tint2); border:1px solid var(--linea);
   border-radius:3mm; padding:8mm 9mm 8mm; }}
@@ -308,6 +378,59 @@ ol.numerada .n {{ position:absolute; left:0; width:6.5mm; height:6.5mm;
 .t.no {{ background:#FBF3E4; border:1px solid #E6D2A8; }}
 .t.no em {{ color:var(--amber); }}
 
+
+/* ---- banda de cifras bajo el encabezado ---- */
+.banda {{ display:grid; grid-template-columns:repeat(5,1fr); gap:6mm;
+  margin-bottom:10mm; }}
+.tile {{ background:#fff; border:1px solid var(--linea);
+  border-top:2.4mm solid var(--teal); border-radius:3mm;
+  padding:6mm 5mm 5mm; text-align:center; }}
+.tile b {{ display:block; font-size:62pt; line-height:1; color:var(--navy);
+  letter-spacing:-1pt; }}
+.tile span {{ display:block; font-size:18pt; color:var(--suave);
+  margin-top:2.5mm; line-height:1.2; }}
+
+/* ---- tabla de cobertura del ciclo ---- */
+.cob {{ border:1px solid var(--linea); border-radius:2mm; overflow:hidden;
+  background:#fff; }}
+.ccab, .cfila {{ display:grid; grid-template-columns:1.5fr repeat(4,1fr);
+  align-items:center; gap:1.5mm; padding:2.2mm 3mm; }}
+.ccab {{ background:var(--tint); font-size:16pt; font-weight:700;
+  color:var(--navy); text-align:center; }}
+.cfila {{ border-top:1px solid var(--linea); }}
+.cfila.propio {{ background:var(--tint); }}
+.cetq {{ font-size:17pt; color:var(--navy); text-align:left; }}
+.cfila.propio .cetq {{ font-weight:700; }}
+.p {{ font-size:14.5pt; text-align:center; border-radius:1.2mm;
+  padding:1mm 0; font-weight:700; }}
+.p.si {{ background:var(--teal); color:#fff; }}
+.p.no {{ background:#fff; border:1px solid var(--linea); color:var(--suave); }}
+.p.parcial {{ background:#FBF3E4; border:1px solid #E6D2A8; color:var(--amber);
+  font-size:12.5pt; }}
+
+/* ---- rejilla de los doce vectores ---- */
+.vecs {{ display:grid; grid-template-columns:1fr 1fr; gap:2mm; }}
+.vec {{ display:flex; align-items:center; gap:2.5mm; background:#fff;
+  border:1px solid var(--linea); border-left:1.8mm solid var(--teal);
+  border-radius:1.6mm; padding:2mm 2.5mm; font-size:15.5pt;
+  color:var(--navy); line-height:1.15; }}
+.vn {{ font-size:13pt; font-weight:700; color:var(--teal); }}
+
+/* ---- falsos positivos propios ---- */
+.fptotal {{ display:flex; align-items:center; gap:4mm; background:var(--tint);
+  border:1px solid var(--linea); border-radius:2mm; padding:3mm 4mm;
+  margin-bottom:3mm; }}
+.fptotal b {{ font-size:50pt; line-height:1; color:var(--navy); }}
+.fptotal span {{ font-size:16.5pt; color:var(--navy); line-height:1.2; }}
+.fp {{ margin-bottom:2.4mm; }}
+.fpe {{ font-size:15.5pt; color:var(--navy); }}
+.fpb {{ display:flex; align-items:center; gap:2.5mm; margin-top:.8mm; }}
+.fpa {{ background:var(--amber); color:#fff; font-size:14pt; font-weight:700;
+  text-align:right; padding:.6mm 2mm; border-radius:1mm; min-width:9mm; }}
+.fpf {{ color:var(--suave); font-size:15pt; }}
+.fpd {{ background:var(--teal); color:#fff; font-size:14pt; font-weight:700;
+  padding:.6mm 3mm; border-radius:1mm; }}
+
 footer {{ margin-top:10mm; border-top:2.4mm solid var(--navy);
   padding-top:5mm; display:flex; justify-content:space-between;
   font-size:19pt; color:var(--navy); }}
@@ -315,16 +438,25 @@ footer {{ margin-top:10mm; border-top:2.4mm solid var(--navy);
 
 
 def construir() -> str:
-    seccion = {}
+    seccion, nfig = {}, 0
     for num, titulo, clave, fig in ORDEN:
+        # Las figuras se numeran en orden de lectura, que en un triptico es
+        # columna por columna; ORDEN ya va en ese orden.
+        extra = ""
+        if fig in FIGURAS_EXTRA:
+            nfig += 1
+            extra = FIGURAS_EXTRA[fig](nfig)
         if clave == "METODOLOGÍA":
-            cuerpo = (parrafos(C.SECCIONES["METODOLOGÍA_1"]) + FIG1
+            nfig += 1
+            cuerpo = (parrafos(C.SECCIONES["METODOLOGÍA_1"])
+                      + FIG1.replace("{n}", str(nfig))
                       + parrafos(C.SECCIONES["METODOLOGÍA_2"]))
         elif clave == "RESULTADOS":
-            cuerpo = (FIG2.replace("{barras}", barras())
+            nfig += 1
+            cuerpo = (FIG2.replace("{barras}", barras()).replace("{n}", str(nfig))
                       + parrafos(C.SECCIONES["RESULTADOS"]))
         else:
-            cuerpo = parrafos(C.SECCIONES[clave])
+            cuerpo = parrafos(C.SECCIONES[clave]) + extra
         seccion[num] = (f'<section><div class="sh"><span class="num">{num}'
                         f'</span><h2>{e(titulo)}</h2></div>{cuerpo}</section>')
 
@@ -333,6 +465,7 @@ def construir() -> str:
         for panel in PANELES)
 
     autores, asesor = C.CREDITOS.split("\n")[1].split("  ·  ")
+    banda = banda_cifras()
     return f"""<!doctype html><html lang="es"><head><meta charset="utf-8">
 <title>Cartel científico — IACYBERSECURITY</title>
 <style>{ESTILO}</style></head><body>
@@ -349,6 +482,7 @@ def construir() -> str:
     <span class="chip">{e(asesor)}</span>
   </div>
 </header>
+{banda}
 <div class="cuerpo">{columnas}</div>
 <footer><span>IACYBERSECURITY</span>
   <span>72 escenarios · 982 pruebas automatizadas · 0 falsos positivos</span>
