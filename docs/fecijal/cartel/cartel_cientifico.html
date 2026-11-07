@@ -34,6 +34,12 @@ h1 .ia { color:var(--teal); }
 .cuerpo { display:grid; grid-template-columns:repeat(3,1fr); gap:11mm;
   flex:1; min-height:0; }
 .panel { display:flex; flex-direction:column; gap:9mm; min-height:0; }
+/* El primer cuerpo lleva cuatro secciones cortas y sobraban 16 cm al pie.
+   Repartir ese hueco entre las cajas (space-between) las dejaba flotando y
+   rompia el hilo de lectura; subir la letra lo llena Y se lee mejor, que es
+   lo que pide el checklist. Es el mismo criterio que el ajuste por seccion
+   del triptico. */
+.panel:first-child { font-size:29.5pt; }
 
 section { background:var(--tint2); border:1px solid var(--linea);
   border-radius:3mm; padding:8mm 9mm 8mm; }
@@ -63,7 +69,7 @@ ol.numerada .n { position:absolute; left:0; width:6.5mm; height:6.5mm;
 .fig { margin:2mm 0 5mm; }
 .piefig { font-size:17pt; color:var(--suave); text-align:center;
   margin-top:3mm; line-height:1.25; }
-.ciclo { display:flex; align-items:stretch; gap:1.5mm; }
+.ciclo { display:flex; align-items:stretch; gap:2.6mm; }
 .paso { flex:1; border:1.2pt solid var(--teal); border-radius:2mm;
   overflow:hidden; background:#fff; }
 .ph { background:var(--teal); color:#fff; font-size:17pt; font-weight:700;
@@ -71,8 +77,8 @@ ol.numerada .n { position:absolute; left:0; width:6.5mm; height:6.5mm;
 .pb { font-size:17pt; color:var(--navy); text-align:center;
   padding:3mm 2mm; line-height:1.25; }
 .flecha { align-self:center; width:0; height:0; flex:0 0 auto;
-  border-top:2.6mm solid transparent; border-bottom:2.6mm solid transparent;
-  border-left:3.4mm solid var(--amber); }
+  border-top:4.2mm solid transparent; border-bottom:4.2mm solid transparent;
+  border-left:5.4mm solid var(--amber); }
 .retorno { text-align:center; font-size:17pt; font-style:italic;
   color:var(--navy); margin-top:3mm; border-top:1px dashed var(--navy);
   padding-top:2.5mm; }
@@ -233,10 +239,10 @@ footer { margin-top:10mm; border-top:2.4mm solid var(--navy);
           <div class="bu">umbral 100 %</div>
         </div>
       <div class="tiempos">
-        <div class="t ok"><span>Detección por vector <b>0.67 s</b>
-          (umbral &lt; 5 s)</span><em>CUMPLIDO</em></div>
-        <div class="t no"><span>Análisis con IA <b>24.7 a 40.7 s</b>
-          (umbral &lt; 20 s)</span><em>NO CUMPLIDO</em></div>
+        <div class="t ok"><span>Detección por vector <b>0.67&nbsp;s</b>
+          (umbral&nbsp;&lt;&nbsp;5&nbsp;s)</span><em>CUMPLIDO</em></div>
+        <div class="t no"><span>Análisis con IA <b>24.7 a 40.7&nbsp;s</b>
+          (umbral&nbsp;&lt;&nbsp;20&nbsp;s)</span><em>NO CUMPLIDO</em></div>
       </div>
     </div>
   </div>
