@@ -66,8 +66,8 @@ ANCHO_FIG_CM = 26.0      # debe coincidir con ANCHO_CM de figuras.py
 # Entre 26 y 30 pt la diferencia no se nota y ningun bloque baja de lo que se
 # lee a dos metros. Las referencias van aparte y mas pequenas, que es la
 # convencion tipografica de una bibliografia.
-CUERPO_MIN, CUERPO_MAX = 26, 30
-REFS_MIN, REFS_MAX = 19, 23
+CUERPO_MIN, CUERPO_MAX = 26, 36
+REFS_MIN, REFS_MAX = 19, 26
 
 
 # --------------------------------------------------------------------------

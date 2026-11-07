@@ -281,7 +281,7 @@ h1 .ia {{ color:var(--teal); }}
 .lema b {{ color:var(--amber); font-weight:700; }}
 .chips {{ display:flex; flex-wrap:wrap; gap:4mm; margin-top:7mm; }}
 .chip {{ background:#fff; border:1px solid var(--linea); border-radius:2mm;
-  padding:2mm 5mm; font-size:19pt; color:var(--navy); }}
+  padding:2mm 5mm; font-size:20.5pt; color:var(--navy); }}
 .chip.fuerte {{ border-color:var(--navy); font-weight:700; }}
 
 .cuerpo {{ display:grid; grid-template-columns:repeat(3,1fr); gap:11mm;
@@ -327,51 +327,51 @@ ol.numerada .n {{ position:absolute; left:0; width:6.5mm; height:6.5mm;
 .ciclo {{ display:flex; align-items:stretch; gap:2.6mm; }}
 .paso {{ flex:1; border:1.2pt solid var(--teal); border-radius:2mm;
   overflow:hidden; background:#fff; }}
-.ph {{ background:var(--teal); color:#fff; font-size:17pt; font-weight:700;
+.ph {{ background:var(--teal); color:#fff; font-size:18.5pt; font-weight:700;
   text-align:center; padding:2mm 1mm; }}
-.pb {{ font-size:17pt; color:var(--navy); text-align:center;
+.pb {{ font-size:18.5pt; color:var(--navy); text-align:center;
   padding:3mm 2mm; line-height:1.25; }}
 .flecha {{ align-self:center; width:0; height:0; flex:0 0 auto;
   border-top:4.2mm solid transparent; border-bottom:4.2mm solid transparent;
   border-left:5.4mm solid var(--amber); }}
-.retorno {{ text-align:center; font-size:17pt; font-style:italic;
+.retorno {{ text-align:center; font-size:18.5pt; font-style:italic;
   color:var(--navy); margin-top:3mm; border-top:1px dashed var(--navy);
   padding-top:2.5mm; }}
 
 .resultados {{ display:grid; grid-template-columns:1fr 1.05fr; gap:7mm; }}
 .figtit {{ font-size:22pt; font-weight:700; color:var(--navy);
   margin-bottom:1.5mm; }}
-.figsub {{ font-size:16pt; color:var(--suave); margin-bottom:3mm; }}
+.figsub {{ font-size:18pt; color:var(--suave); margin-bottom:3mm; }}
 .encab {{ display:grid; grid-template-columns:1fr 1fr; gap:2.5mm;
-  font-size:16pt; font-weight:700; color:var(--navy); text-align:center;
+  font-size:18pt; font-weight:700; color:var(--navy); text-align:center;
   margin-bottom:1.5mm; }}
 .matriz {{ display:grid; grid-template-columns:1fr 1fr; gap:2.5mm; }}
 .celda {{ border:1.4pt solid var(--linea); border-radius:2mm; background:#fff;
   text-align:center; padding:3mm 1mm 2.5mm; }}
 .celda.bien {{ border-color:var(--teal); background:var(--tint); }}
 .celda b {{ display:block; font-size:44pt; line-height:1; color:var(--navy); }}
-.celda .sig {{ display:block; font-size:18pt; font-weight:700;
+.celda .sig {{ display:block; font-size:19.5pt; font-weight:700;
   color:var(--teal); margin-top:1mm; }}
 .celda.cero .sig {{ color:var(--suave); }}
-.celda .det {{ display:block; font-size:14.5pt; color:var(--suave);
+.celda .det {{ display:block; font-size:17pt; color:var(--suave);
   margin-top:.8mm; line-height:1.18; }}
 
 .barra {{ margin-bottom:4mm; }}
 .bl {{ display:flex; justify-content:space-between; align-items:baseline;
-  font-size:18pt; color:var(--navy); }}
+  font-size:19.5pt; color:var(--navy); }}
 .bl b {{ font-size:23pt; }}
 .pista {{ position:relative; height:6mm; background:#fff;
   border:1px solid var(--linea); border-radius:1mm; margin-top:1.2mm; }}
 .relleno {{ height:100%; background:var(--teal); }}
 .umbral {{ position:absolute; top:-1.4mm; bottom:-1.4mm; width:1.4mm;
   background:var(--amber); transform:translateX(-50%); }}
-.bu {{ font-size:14.5pt; color:var(--amber); text-align:right;
+.bu {{ font-size:17pt; color:var(--amber); text-align:right;
   margin-top:.8mm; }}
 .tiempos {{ margin-top:5mm; }}
 .t {{ display:flex; justify-content:space-between; align-items:center;
-  gap:3mm; font-size:16.5pt; color:var(--navy); border-radius:1.6mm;
+  gap:3mm; font-size:18.5pt; color:var(--navy); border-radius:1.6mm;
   padding:2.5mm 3mm; margin-bottom:2mm; line-height:1.2; }}
-.t em {{ font-style:normal; font-weight:700; font-size:15pt;
+.t em {{ font-style:normal; font-weight:700; font-size:17pt;
   white-space:nowrap; }}
 .t.ok {{ background:#EAF4EE; border:1px solid #BFD9C8; }}
 .t.ok em {{ color:var(--verde); }}
@@ -387,7 +387,7 @@ ol.numerada .n {{ position:absolute; left:0; width:6.5mm; height:6.5mm;
   padding:6mm 5mm 5mm; text-align:center; }}
 .tile b {{ display:block; font-size:62pt; line-height:1; color:var(--navy);
   letter-spacing:-1pt; }}
-.tile span {{ display:block; font-size:18pt; color:var(--suave);
+.tile span {{ display:block; font-size:20pt; color:var(--suave);
   margin-top:2.5mm; line-height:1.2; }}
 
 /* ---- tabla de cobertura del ciclo ---- */
@@ -395,40 +395,40 @@ ol.numerada .n {{ position:absolute; left:0; width:6.5mm; height:6.5mm;
   background:#fff; }}
 .ccab, .cfila {{ display:grid; grid-template-columns:1.5fr repeat(4,1fr);
   align-items:center; gap:1.5mm; padding:2.2mm 3mm; }}
-.ccab {{ background:var(--tint); font-size:16pt; font-weight:700;
+.ccab {{ background:var(--tint); font-size:18.5pt; font-weight:700;
   color:var(--navy); text-align:center; }}
 .cfila {{ border-top:1px solid var(--linea); }}
 .cfila.propio {{ background:var(--tint); }}
-.cetq {{ font-size:17pt; color:var(--navy); text-align:left; }}
+.cetq {{ font-size:19pt; color:var(--navy); text-align:left; }}
 .cfila.propio .cetq {{ font-weight:700; }}
-.p {{ font-size:14.5pt; text-align:center; border-radius:1.2mm;
+.p {{ font-size:18.5pt; text-align:center; border-radius:1.2mm;
   padding:1mm 0; font-weight:700; }}
 .p.si {{ background:var(--teal); color:#fff; }}
 .p.no {{ background:#fff; border:1px solid var(--linea); color:var(--suave); }}
 .p.parcial {{ background:#FBF3E4; border:1px solid #E6D2A8; color:var(--amber);
-  font-size:12.5pt; }}
+  font-size:18pt; }}
 
 /* ---- rejilla de los doce vectores ---- */
 .vecs {{ display:grid; grid-template-columns:1fr 1fr; gap:2mm; }}
 .vec {{ display:flex; align-items:center; gap:2.5mm; background:#fff;
   border:1px solid var(--linea); border-left:1.8mm solid var(--teal);
-  border-radius:1.6mm; padding:2mm 2.5mm; font-size:15.5pt;
+  border-radius:1.6mm; padding:2.2mm 2.5mm; font-size:18.5pt;
   color:var(--navy); line-height:1.15; }}
-.vn {{ font-size:13pt; font-weight:700; color:var(--teal); }}
+.vn {{ font-size:18pt; font-weight:700; color:var(--teal); }}
 
 /* ---- falsos positivos propios ---- */
 .fptotal {{ display:flex; align-items:center; gap:4mm; background:var(--tint);
   border:1px solid var(--linea); border-radius:2mm; padding:3mm 4mm;
   margin-bottom:3mm; }}
 .fptotal b {{ font-size:50pt; line-height:1; color:var(--navy); }}
-.fptotal span {{ font-size:16.5pt; color:var(--navy); line-height:1.2; }}
+.fptotal span {{ font-size:19pt; color:var(--navy); line-height:1.2; }}
 .fp {{ margin-bottom:2.4mm; }}
-.fpe {{ font-size:15.5pt; color:var(--navy); }}
+.fpe {{ font-size:18.5pt; color:var(--navy); }}
 .fpb {{ display:flex; align-items:center; gap:2.5mm; margin-top:.8mm; }}
-.fpa {{ background:var(--amber); color:#fff; font-size:14pt; font-weight:700;
+.fpa {{ background:var(--amber); color:#fff; font-size:17pt; font-weight:700;
   text-align:right; padding:.6mm 2mm; border-radius:1mm; min-width:9mm; }}
-.fpf {{ color:var(--suave); font-size:15pt; }}
-.fpd {{ background:var(--teal); color:#fff; font-size:14pt; font-weight:700;
+.fpf {{ color:var(--suave); font-size:18pt; }}
+.fpd {{ background:var(--teal); color:#fff; font-size:17pt; font-weight:700;
   padding:.6mm 3mm; border-radius:1mm; }}
 
 footer {{ margin-top:10mm; border-top:2.4mm solid var(--navy);
