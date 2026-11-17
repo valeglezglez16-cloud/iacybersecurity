@@ -112,10 +112,33 @@ with st.sidebar:
     }
     default_target = ("Tienda Kirby (8000)" if "8000" in ss.cms_url
                       else "CMS (5000)")
-    selected_target = st.radio(" ", target_options,
-                               index=target_options.index(default_target),
-                               label_visibility="collapsed")
-    ss.cms_url = target_url_map[selected_target]
+
+    # El objetivo lo fija el widget que el usuario TOCO, no el ultimo que
+    # se dibuja. Antes el radio asignaba `cms_url` en cada rerun y el
+    # campo "Endpoint personalizado" lo volvia a pisar unas lineas
+    # despues: como ese campo tiene `key`, Streamlit ignora su `value=`
+    # a partir del segundo rerun y devolvia siempre la URL con la que se
+    # sembro. Resultado: elegir "Tienda Kirby" marcaba el radio en
+    # pantalla y los ataques seguian yendo al CMS, sin que nada lo
+    # dijera. Un expander cerrado NO evita esto: construye su contenido
+    # igual, solo lo oculta por CSS.
+    def _objetivo_del_radio():
+        ss.cms_url = target_url_map[ss["_target_radio"]]
+        ss["custom_url"] = ss.cms_url
+
+    def _objetivo_manual():
+        escrito = (ss.get("custom_url") or "").strip()
+        if escrito:
+            ss.cms_url = escrito
+
+    if "_target_radio" not in ss:
+        ss["_target_radio"] = default_target
+        ss.cms_url = target_url_map[default_target]
+        ss["custom_url"] = ss.cms_url
+
+    st.radio(" ", target_options, key="_target_radio",
+             on_change=_objetivo_del_radio,
+             label_visibility="collapsed")
 
     st.markdown("<div style='font-size:.7rem;color:var(--txt-dim);"
                 "letter-spacing:.08em;text-transform:uppercase;"
@@ -180,9 +203,9 @@ with st.sidebar:
         st.rerun()
 
     with st.expander("Endpoint personalizado"):
-        manual_url = st.text_input("URL", value=ss.cms_url, key="custom_url")
-        if manual_url and manual_url != ss.cms_url:
-            ss.cms_url = manual_url
+        # Sin `value=`: el valor vive en session_state bajo la `key`, y
+        # lo siembra el radio. Solo manda cuando el usuario lo edita.
+        st.text_input("URL", key="custom_url", on_change=_objetivo_manual)
 
     # ---- Clave de la API ----
     # Se rellena sola con lo que haya en `.env` o en el entorno. Solo
