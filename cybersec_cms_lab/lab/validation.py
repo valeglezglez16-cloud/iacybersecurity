@@ -41,7 +41,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from lab import procutil, snapshots
+from lab import functional, procutil, snapshots
 from lab.catalog import CATALOG, KEYS, patch_for
 from lab.metrics import (
     DetectionMetrics,
@@ -50,6 +50,7 @@ from lab.metrics import (
     dispersion,
     format_dispersion_markdown,
 )
+from lab.stats import format_intervalos_markdown, intervalos_del_ciclo
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -115,6 +116,11 @@ class TargetRun:
     endpoints_total: int = 0
     scenarios: List[ScenarioResult] = field(default_factory=list)
     metrics: Optional[Dict[str, Any]] = None
+    # Bateria de flujos funcionales, antes y despues del parche (ver
+    # `lab.functional`). Indicador APARTE: `funcional_ok` sigue siendo
+    # la disponibilidad de los cinco endpoints, tal como se midio
+    # siempre. Vacio si la bateria no se corrio. Campo nuevo al final.
+    flujos: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -235,12 +241,53 @@ class ValidationReport:
                     total[k] += int(r.metrics.get(k, 0))
         return total
 
+    def intervalos(self) -> Dict[str, Any]:
+        """Intervalos de confianza de las tasas, por CASO independiente.
+
+        Las Tablas 9 a 11 cuentan escenarios (objetivo x vector x
+        repeticion). Las repeticiones del camino determinista no son
+        ensayos independientes, asi que para el intervalo la unidad es
+        el caso (objetivo x vector): ver `lab.stats`.
+        """
+        scen = [s for r in self.runs if r.ok for s in r.scenarios]
+        if not scen:
+            return {}
+        return intervalos_del_ciclo(scen)
+
+    def flujos(self) -> Dict[str, Dict[str, Any]]:
+        """Flujos funcionales por objetivo, agregando las repeticiones.
+
+        Conteo conservador, igual que en los intervalos: un flujo solo
+        cuenta como conservado si se conservo en TODAS las corridas, y
+        una regresion vista en una sola corrida es una regresion.
+        """
+        out: Dict[str, Dict[str, Any]] = {}
+        for r in self.runs:
+            if not r.ok or not r.flujos:
+                continue
+            f = r.flujos
+            t = out.setdefault(r.target, {
+                "corridas": 0, "total": f.get("total", 0),
+                "ok_antes": f.get("ok_antes", 0),
+                "conservados": f.get("conservados", 0),
+                "regresiones": [], "rotos_de_origen": []})
+            t["corridas"] += 1
+            t["ok_antes"] = min(t["ok_antes"], f.get("ok_antes", 0))
+            t["conservados"] = min(t["conservados"], f.get("conservados", 0))
+            for campo in ("regresiones", "rotos_de_origen"):
+                for nombre in f.get(campo, []):
+                    if nombre not in t[campo]:
+                        t[campo].append(nombre)
+        return out
+
     def to_dict(self) -> dict:
         return {
             "timestamp": self.timestamp,
             "reps": self.reps,
             "targets": self.targets,
             "indicadores": self.indicators(),
+            "intervalos": self.intervalos(),
+            "flujos": self.flujos(),
             "dispersion": {k: v.to_dict()
                            for k, v in self.dispersion().items()},
             "por_corrida": self.per_run_indicators(),
@@ -357,8 +404,33 @@ def _build_patched(original: str, target: str) -> tuple:
     return patched, applied
 
 
+def _medir_flujos(base_url: str) -> list:
+    """Bateria de flujos funcionales. Nunca lanza.
+
+    Se llama DESPUES de los ataques de cada fase, asi que no puede
+    alterar lo que los vectores encuentran ni sus tiempos.
+
+    **No borra nada.** La primera version hacia `POST /lab/reset` antes
+    de correr los flujos, para empezar sobre datos limpios, y eso
+    rompio `test_sin_limpiar_entre_fases_la_medicion_miente`: ese
+    reset se llevaba el comentario en crudo que la fase A deja en la
+    base, que es justo el residuo cuya supervivencia demuestra por que
+    hace falta `_clean_state`. El arnes normal daba las mismas cifras
+    —limpia entre fases de todos modos—, pero la bateria habia pasado
+    a tapar un fallo de limpieza en vez de dejarlo a la vista. Una
+    medicion anadida no puede cambiar el estado que las demas observan:
+    los flujos solo ANADEN datos legitimos (un comentario, una pagina,
+    un .txt), que no disparan ningun vector.
+    """
+    try:
+        return functional.run_flows(base_url)
+    except Exception:                            # noqa: BLE001
+        return []
+
+
 def _run_one(target: str, rep: int, analyze: bool,
-             say: Callable[[str], None], fast: bool = True) -> TargetRun:
+             say: Callable[[str], None], fast: bool = True,
+             flows: bool = True) -> TargetRun:
     from attacks.cms_attacker import CMSAttacker
 
     cfg = TARGETS[target]
@@ -439,6 +511,12 @@ def _run_one(target: str, rep: int, analyze: bool,
             for s in scen.values():
                 s.origen_parche = "catalogo"
 
+        # Linea base de los flujos legitimos, sobre el objetivo SIN
+        # parchear. Sin ella no se puede distinguir lo que el parche
+        # rompio de lo que ya estaba roto.
+        flujos_antes = (_medir_flujos(f"http://127.0.0.1:{port}")
+                        if flows else [])
+
         procutil.kill_process_tree(proc)
         proc = None
         # Esperar a que el puerto se cierre ANTES de borrar la base.
@@ -500,6 +578,16 @@ def _run_one(target: str, rep: int, analyze: bool,
             f"{sum(1 for r in patched_results if r.success)}/"
             f"{len(patched_results)} siguen explotables")
 
+        if flows:
+            flujos_despues = _medir_flujos(f"http://127.0.0.1:{port}")
+            if flujos_antes and flujos_despues:
+                run.flujos = functional.resumen(flujos_antes, flujos_despues)
+                reg = run.flujos["regresiones"]
+                say(f"  {target} rep {rep}: flujos "
+                    f"{run.flujos['conservados']}/{run.flujos['ok_antes']} "
+                    f"conservados"
+                    + (f" - REGRESION: {', '.join(reg)}" if reg else ""))
+
         m: DetectionMetrics = confusion_from_runs(
             vuln_results, patched_results, keys=KEYS)
         run.metrics = m.to_dict()
@@ -520,7 +608,8 @@ def _run_one(target: str, rep: int, analyze: bool,
 def run_validation(targets=("cms", "kirby"), reps: int = 3,
                    analyze: bool = True,
                    progress: Optional[Callable[[str], None]] = None,
-                   fast: bool = True) -> ValidationReport:
+                   fast: bool = True,
+                   flows: bool = True) -> ValidationReport:
     """Ejecuta el arnes completo y devuelve el reporte.
 
     `fast=False` activa el corpus completo: todos los payloads, las olas
@@ -536,7 +625,8 @@ def run_validation(targets=("cms", "kirby"), reps: int = 3,
         if target not in TARGETS:
             continue
         for rep in range(1, reps + 1):
-            run = _run_one(target, rep, analyze, say, fast=fast)
+            run = _run_one(target, rep, analyze, say, fast=fast,
+                           flows=flows)
             if not run.ok:
                 say(f"  ! {target} rep {rep}: {run.error}")
             report.runs.append(run)
@@ -589,6 +679,56 @@ def _si_no(hits: int, reps: int) -> str:
 
 
 _DISPERSION_SLOT = "<<dispersion>>"
+
+
+def _tabla13_flujos(report: ValidationReport) -> List[str]:
+    """Seccion de flujos funcionales. Vacia si la bateria no se corrio."""
+    fl = report.flujos()
+    if not fl:
+        return []
+    desc = {n: d for n, _f, _p, d in functional.FLUJOS}
+    parche = {n: p for n, _f, p, _d in functional.FLUJOS}
+    lines = [
+        "## Tabla 13. Flujos funcionales antes y despues del parche",
+        "",
+        "La preservacion funcional de la Tabla 10 es disponibilidad: "
+        "cinco endpoints y su codigo de estado. Esta tabla mide otra "
+        "cosa: flujos que hace un usuario legitimo, comprobando el "
+        "efecto y no el codigo. Cada flujo se corre sobre el objetivo "
+        "vulnerable y sobre el parcheado; una REGRESION es un flujo que "
+        "funcionaba antes del parche y dejo de funcionar despues. Lo "
+        "que ya fallaba antes no se le atribuye al parche.",
+        "",
+        "| Target | Flujos | Funcionaban antes | Conservados tras el "
+        "parche | Regresiones |",
+        "|---|---|---|---|---|",
+    ]
+    for target, d in fl.items():
+        reg = ", ".join(d["regresiones"]) or "ninguna"
+        lines.append(
+            f"| {target} | {d['total']} | {d['ok_antes']} | "
+            f"**{d['conservados']} de {d['ok_antes']}** | {reg} |")
+    lines.append("")
+    for target, d in fl.items():
+        for nombre in d["regresiones"]:
+            lines.append(
+                f"- **Regresion en {target}: `{nombre}`** — "
+                f"{desc.get(nombre, '')} Parche relacionado: "
+                f"`{parche.get(nombre) or '--'}`.")
+        for nombre in d["rotos_de_origen"]:
+            lines.append(
+                f"- {target}: `{nombre}` ya fallaba en el objetivo "
+                f"vulnerable; no es atribuible al parche.")
+    if lines[-1] != "":
+        lines.append("")
+    lines += [
+        "| Flujo | Que comprueba | Parche que podria romperlo |",
+        "|---|---|---|",
+    ]
+    for nombre, _f, p, d in functional.FLUJOS:
+        lines.append(f"| {nombre} | {d} | {p or '--'} |")
+    lines.append("")
+    return lines
 
 
 def export_markdown(report: ValidationReport) -> str:
@@ -711,7 +851,19 @@ def export_markdown(report: ValidationReport) -> str:
         f"| F1-score | {f1:.3f} |",
         f"| Accuracy | {acc:.3f} |",
         "",
+        "## Tabla 12. Intervalos de confianza por caso independiente",
+        "",
+        "Las tablas anteriores cuentan escenarios (objetivo x vector x "
+        "repeticion). Repetir un caso determinista no aporta ensayos "
+        "independientes: mide estabilidad, no amplia la muestra. Aqui "
+        "la unidad es el caso (objetivo x vector) y un caso solo cuenta "
+        "como acierto si acerto en todas sus repeticiones. Intervalo "
+        "exacto de Clopper-Pearson.",
+        "",
+        format_intervalos_markdown(report.intervalos()),
+        "",
     ]
+    lines += _tabla13_flujos(report)
 
     failed = [r for r in report.runs if not r.ok]
     if failed:
@@ -781,6 +933,9 @@ def main(argv=None) -> int:
                    help="corpus completo: todos los payloads, evasion y "
                         "blind time-based (mas lento, mas exigente)")
     p.add_argument("--out", help="directorio de salida (default: reports/)")
+    p.add_argument("--sin-flujos", action="store_true",
+                   help="omite la bateria de flujos funcionales "
+                        "(Tabla 13); el resto de la medicion no cambia")
     a = p.parse_args(argv)
 
     targets = a.target or list(TARGETS)
@@ -790,7 +945,8 @@ def main(argv=None) -> int:
     t0 = time.time()
     report = run_validation(targets=targets, reps=a.reps,
                             analyze=not a.no_analysis,
-                            progress=print, fast=not a.full)
+                            progress=print, fast=not a.full,
+                            flows=not a.sin_flujos)
     paths = write_reports(report, Path(a.out) if a.out else None)
 
     ind = report.indicators()
@@ -798,6 +954,13 @@ def main(argv=None) -> int:
     print(f"  deteccion   {ind.get('tasa_deteccion', 0)} %")
     print(f"  mitigacion  {ind.get('tasa_mitigacion', 0)} %")
     print(f"  funcional   {ind.get('preservacion_funcional', 0)} %")
+    fl = report.flujos()
+    if fl:
+        reg = sorted({n for t in fl.values() for n in t["regresiones"]})
+        print("  flujos      "
+              + ", ".join(f"{t} {d['conservados']}/{d['ok_antes']}"
+                          for t, d in fl.items())
+              + (f"  REGRESION: {', '.join(reg)}" if reg else ""))
     print(f"  ataque      {ind.get('ms_ataque_medio', 0) / 1000:.2f} s")
     print(f"  verificar   {ind.get('ms_verificacion_medio', 0) / 1000:.2f} s")
     print(f"  analisis    {ind.get('ms_analisis_medio', 0) / 1000:.2f} s")

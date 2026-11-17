@@ -6,9 +6,23 @@ KEY = "idor"
 SHARED_SESSION = True   # requiere login user
 
 
-# Marcadores de contenido privado/admin que un 'user' no deberia ver
+# Marcadores de contenido privado/admin que un 'user' no deberia ver.
+#
+# "Página Privada" (con tilde) NO esta, a proposito. Es el titulo de la
+# pagina privada del CMS, pero tambien es la ETIQUETA de la casilla del
+# formulario de edicion (`cms/templates/admin/page_form.html`), asi que
+# aparecia al abrir CUALQUIER pagina, publica o no. El vector acertaba
+# igual —la privada trae ademas API_KEY, DB_PASSWORD y admin-notes—,
+# pero `exploit.idor_impact` cuenta los ids cuyo cuerpo trae algun
+# marcador, y contra el CMS reportaba «3 recursos privados» cuando solo
+# hay uno: las dos paginas publicas contaban por la etiqueta. Lo destapo
+# el control negativo del catalogo (`lab.control_validation`): con los
+# ids de las paginas PUBLICAS el criterio tambien disparaba.
+# Medido: ids_accesibles [1, 2, 3] -> [3]; la deteccion no cambia.
+# `test_control_validation.py` exige que ningun marcador sea texto
+# fijo de una plantilla de los objetivos.
 INDICATORS = ["admin-notes", "API_KEY", "DB_PASSWORD", "STRIPE_SECRET",
-              "Pagina Privada", "Página Privada", "Notas privadas",
+              "Pagina Privada", "Notas privadas",
               "Notas del Admin", "sk-kirby", "secret_kirby"]
 
 
