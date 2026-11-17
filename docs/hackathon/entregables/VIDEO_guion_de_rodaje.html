@@ -1,0 +1,232 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>VIDEO_guion_de_rodaje</title><style>
+@page { size: letter; margin: 18mm 16mm 16mm; }
+* { box-sizing: border-box; }
+:root {
+  --navy:#1F3864; --teal:#0E7C7B; --amber:#E09F3E;
+  --tinta:#1b2534; --suave:#5A6370; --linea:#C4CCD6; --fondo:#F4F6F8;
+}
+body {
+  font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+  font-size: 10.5pt; line-height: 1.5; color: var(--tinta);
+  margin: 0; padding: 0;
+}
+
+/* Portadilla: el titulo del documento y de que proyecto es. */
+h1 {
+  font-size: 23pt; line-height: 1.15; color: var(--navy);
+  margin: 0 0 2mm; letter-spacing: -.2pt;
+}
+h1 + p.sub {
+  font-size: 12pt; color: var(--teal); font-weight: 600;
+  margin: 0 0 1mm;
+}
+p.meta {
+  font-size: 9.5pt; color: var(--suave); margin: 0 0 6mm;
+  padding-bottom: 4mm; border-bottom: 2.4pt solid var(--amber);
+}
+
+h2 {
+  font-size: 13.5pt; color: var(--navy); margin: 8mm 0 2.5mm;
+  padding-bottom: 1.2mm; border-bottom: 1px solid var(--linea);
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 11pt; color: var(--teal); margin: 5mm 0 1.5mm;
+  page-break-after: avoid;
+}
+p, li { orphans: 3; widows: 3; margin: 0 0 2.6mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1.2mm; }
+strong { color: var(--navy); }
+
+/* Un bloque gris claro, nunca oscuro: el mismo criterio de contraste que
+   exige el checklist del triptico. */
+blockquote {
+  margin: 3mm 0; padding: 3mm 4mm; background: var(--fondo);
+  border-left: 2.4pt solid var(--teal); page-break-inside: avoid;
+  font-size: 10pt;
+}
+blockquote p:last-child { margin-bottom: 0; }
+
+table {
+  border-collapse: collapse; width: 100%; margin: 3mm 0 5mm;
+  font-size: 9.5pt; page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid var(--linea); padding: 1.6mm 2.2mm;
+  text-align: left; vertical-align: top;
+}
+th { background: var(--navy); color: #fff; font-weight: 600; }
+tbody tr:nth-child(even) { background: var(--fondo); }
+
+hr { border: none; border-top: 1px solid var(--linea); margin: 7mm 0; }
+code { font-family: Consolas, monospace; font-size: 9.5pt;
+       background: var(--fondo); padding: .2mm 1mm; }
+
+/* Ficha de entrada de bitacora: lo que se copia a mano en el cuaderno. */
+.entrada {
+  border: 1px solid var(--linea); border-left: 3pt solid var(--teal);
+  padding: 3mm 4mm 2mm; margin: 0 0 4mm; page-break-inside: avoid;
+}
+.entrada h3 { margin-top: 0; }
+
+.pb { page-break-before: always; }
+.nota { font-size: 9pt; color: var(--suave); }
+</style></head><body>
+<h1>Video demostrativo — guion de rodaje</h1>
+<p class="sub">IACYBERSECURITY · 4 minutos · se publica en YouTube<br /></p>
+<p class="meta">Hackathon Jalisco Internacional 2026 · Reto 03, Industria 4.0 · Entregable <strong>VIDEO</strong><br /></p>
+<blockquote>
+<p><strong>Esto no es el video: es lo que hay que grabar.</strong> El kit pide «demostración<br />
+de tu software funcionando», publicada en YouTube. Nadie puede grabarlo por<br />
+ustedes — hace falta una persona hablando mientras el sistema corre. Lo que<br />
+sigue deja el trabajo en mecánico: qué se ve, qué se dice y cuánto dura cada<br />
+parte.</p>
+</blockquote>
+<h2>Antes de grabar</h2>
+<h3>La máquina</h3>
+<ul>
+<li>[ ] Resolución de pantalla en <strong>1920 × 1080</strong>. No grabar en 4K reescalado.</li>
+<li>[ ] Navegador en pantalla completa, <strong>sin pestañas personales a la vista</strong>,<br />
+      sin marcadores, sin notificaciones.</li>
+<li>[ ] Cerrar todo lo demás: correo, mensajería, actualizaciones.</li>
+<li>[ ] <code>python start.py --clean</code> y después <code>python start.py</code>. Arrancar <strong>en<br />
+      limpio</strong>: si quedan datos de una corrida anterior, el paso 6 reporta una<br />
+      vulnerabilidad abierta que en realidad está cerrada.</li>
+<li>[ ] Comprobar que la clave de Groq está puesta, o decidir grabar sin ella y<br />
+      decirlo en el video.</li>
+<li>[ ] Hacer <strong>una pasada completa en seco</strong>, sin grabar. Mide el tiempo real de<br />
+      su máquina y evita sorpresas.</li>
+</ul>
+<h3>Lo que se graba</h3>
+<ul>
+<li>Grabación de pantalla con audio de micrófono. OBS Studio sirve y es gratuito.</li>
+<li><strong>No</strong> hace falta cámara ni cara.</li>
+<li>Voz en vivo o narración después. En vivo es más natural; si se traba, grabe la<br />
+  pantalla primero y la voz encima.</li>
+</ul>
+<h3>Dos cosas que no se deben hacer</h3>
+<ol>
+<li><strong>No acelerar el video</strong> en los momentos en que el sistema trabaja. Si tarda<br />
+   40 segundos, se dice «esto tarda unos cuarenta segundos» y se corta. Acelerar<br />
+   sin avisar parece que se oculta algo.</li>
+<li><strong>No apuntar a un sitio real.</strong> Ni como ejemplo, ni «de pasada». Los<br />
+   objetivos de prueba son nuestros y eso se dice en voz alta.</li>
+</ol>
+<h2>El guion</h2>
+<p>Tiempos aproximados. Ajústenlos a su ritmo; lo que importa es el orden.</p>
+<h3>0:00 – 0:25 · Qué problema hay</h3>
+<p><strong>Se ve:</strong> la tienda de prueba, <code>127.0.0.1:8000</code>, funcionando. Navegar un poco:<br />
+el catálogo, el formulario de registro.</p>
+<p><strong>Se dice:</strong></p>
+<blockquote>
+<p>«Esto es una tienda en línea. Guarda los correos, las contraseñas y los<br />
+pedidos de sus clientes. Es nuestra: la escribimos para esta demostración, y<br />
+todos sus datos son inventados.</p>
+<p>En Jalisco hay 106 816 negocios que ya usan internet para su operación, según<br />
+los Censos Económicos de 2024. El 94 % son microempresas. Ninguno tiene cómo<br />
+comprobar que esa conexión no es una puerta abierta.»</p>
+</blockquote>
+<h3>0:25 – 0:50 · Enseñar la puerta abierta</h3>
+<p><strong>Se ve:</strong> el tablero, <strong>Operación → Ataques</strong>. Pulsar «Ejecutar todos».<br />
+Mientras corre, mostrar la lista de las doce pruebas.</p>
+<p><strong>Se dice:</strong></p>
+<blockquote>
+<p>«El sistema lanza doce ataques reales del OWASP Top 10. No son simulados: son<br />
+peticiones HTTP de verdad contra nuestra tienda.»</p>
+</blockquote>
+<p><strong>Se ve:</strong> al terminar, abrir el hallazgo de inyección SQL y mostrar los correos<br />
+y contraseñas que salieron.</p>
+<p><strong>Se dice:</strong></p>
+<blockquote>
+<p>«Aquí están los correos y las contraseñas de los clientes. Así de fácil se<br />
+pueden salir.»</p>
+</blockquote>
+<h3>0:50 – 1:30 · Lo que nos distingue</h3>
+<p><strong>Se ve:</strong> la pestaña de hallazgos, señalando uno marcado como <strong>refutado</strong>.</p>
+<p><strong>Se dice:</strong></p>
+<blockquote>
+<p>«Esta es la parte que no hace ninguna otra herramienta.</p>
+<p>Cada hallazgo se repite con un valor inofensivo en el mismo campo. Si el<br />
+criterio también se activa sin ataque, el hallazgo se descarta: no medía lo<br />
+que decía medir. Es el control de un experimento, aplicado a un criterio de<br />
+software.</p>
+<p>Gracias a eso corregimos 255 falsos positivos de nuestra propia herramienta<br />
+durante el desarrollo. El buscador de rutas daba 94; ahora da cero.»</p>
+</blockquote>
+<h3>1:30 – 2:10 · La IA explica y propone</h3>
+<p><strong>Se ve:</strong> <strong>Operación → Análisis IA</strong>, pulsar «Analizar». Abrir el dossier de<br />
+una vulnerabilidad: la explicación en español, la categoría OWASP, el CVSS, el<br />
+código vulnerable y el corregido lado a lado.</p>
+<p><strong>Se dice:</strong></p>
+<blockquote>
+<p>«La inteligencia artificial explica en español qué pasó y propone el parche.<br />
+Pero no decide: nunca cambia un veredicto. Verificar es observar el efecto en<br />
+el objetivo, y el modelo no toca el objetivo.</p>
+<p>Si su parche no pasa las validaciones, entra el del catálogo local, y el<br />
+informe dice cuál de los dos se aplicó.»</p>
+</blockquote>
+<h3>2:10 – 2:40 · Aplicar</h3>
+<p><strong>Se ve:</strong> <strong>Operación → Parches</strong>, «Aplicar». Señalar el aviso del respaldo.</p>
+<p><strong>Se dice:</strong></p>
+<blockquote>
+<p>«Antes de escribir nada, guarda una copia del archivo original. Y no aplica un<br />
+parche que no compile, que pierda una función o cuyo respaldo no coincida.»</p>
+</blockquote>
+<h3>2:40 – 3:20 · Volver a atacar, que es el punto</h3>
+<p><strong>Se ve:</strong> <strong>«Verificar»</strong>. Se limpian los datos, se repiten los doce ataques.<br />
+Mostrar el resultado: 0 de 12 siguen explotables, los cinco puntos funcionales<br />
+responden.</p>
+<p><strong>Se dice:</strong></p>
+<blockquote>
+<p>«Y aquí está lo que ninguna herramienta hace: volver a atacar.</p>
+<p>Las doce quedaron cerradas. Y los cinco puntos de la prueba funcional siguen<br />
+respondiendo: cerrar la falla no costó el servicio. Eso también se mide,<br />
+porque mitigar rompiendo la aplicación no es mitigar.»</p>
+</blockquote>
+<p><strong>Se ve:</strong> volver a la tienda en el navegador y recargarla. Sigue funcionando.<br />
+Repetir el ataque de inyección SQL: ya no salen los correos.</p>
+<h3>3:20 – 3:50 · Las cifras</h3>
+<p><strong>Se ve:</strong> <strong>Análisis → Validación</strong>, con la matriz de confusión a la vista.</p>
+<p><strong>Se dice:</strong></p>
+<blockquote>
+<p>«Sobre 72 escenarios —dos objetivos, doce vectores, tres repeticiones—:<br />
+detección 100 %, mitigación verificada 100 %, funcionalidad preservada 100 %<br />
+y <strong>cero falsos positivos</strong>.</p>
+<p>Un criterio no se cumplió: el análisis con inteligencia artificial tarda de<br />
+24.7 a 40.7 segundos frente a un umbral de 20. La causa está medida: es el<br />
+límite de la cuenta gratuita, no el cómputo. La detección, que no llama al<br />
+modelo, tarda 0.67 segundos. Lo decimos porque el umbral lo fijamos antes de<br />
+medir.»</p>
+</blockquote>
+<h3>3:50 – 4:00 · Cierre</h3>
+<p><strong>Se ve:</strong> el tablero completo, o la pantalla de inicio.</p>
+<p><strong>Se dice:</strong></p>
+<blockquote>
+<p>«Todo esto corre en una computadora común, sin servidor, sin cuenta, sin<br />
+privilegios de administrador y con costo cero. Para los negocios de Tonalá que<br />
+ya están conectados y no pueden pagar una auditoría.»</p>
+</blockquote>
+<h2>Al subirlo a YouTube</h2>
+<ul>
+<li><strong>Visibilidad:</strong> «No listado» o «Público». <strong>Nunca privado</strong> — el jurado tiene<br />
+  que poder abrirlo con el enlace.</li>
+<li><strong>Título:</strong> <code>IACYBERSECURITY — Hackathon Jalisco 2026 — Reto 03 Industria 4.0</code></li>
+<li><strong>Descripción:</strong> una línea de qué es, el folio del equipo, y la nota de que<br />
+  los objetivos atacados son propios y sus datos ficticios.</li>
+<li>Pegar el enlace en la carpeta <strong>VIDEO</strong> de la entrega.</li>
+</ul>
+<h2>Lo que el video tiene que dejar probado</h2>
+<p>Es la lista con la que conviene revisarlo antes de subirlo:</p>
+<ul>
+<li>[ ] Se ve el software <strong>funcionando</strong>, no diapositivas.</li>
+<li>[ ] Se ve un ataque real y su efecto.</li>
+<li>[ ] Se ve el <strong>control negativo</strong> descartando un hallazgo.</li>
+<li>[ ] Se ve la corrección aplicarse <strong>y el respaldo</strong>.</li>
+<li>[ ] Se ve el <strong>reataque</strong> y que la aplicación sigue viva.</li>
+<li>[ ] Se dice <strong>en voz alta</strong> que los objetivos son propios.</li>
+<li>[ ] Se dice el criterio que <strong>no</strong> se cumplió.</li>
+<li>[ ] Dura 4 minutos o menos.</li>
+</ul>
+</body></html>

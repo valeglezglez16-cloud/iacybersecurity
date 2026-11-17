@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>IACIBERSECURITY</title><style>
+@page { size: letter; margin: 2.5cm; }
+* { box-sizing: border-box; }
+body {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 11pt; line-height: 1.55; color: #111;
+  max-width: 17cm; margin: 0 auto; padding: 1.5cm 1cm;
+}
+h1 { font-size: 19pt; line-height: 1.25; margin: 0 0 .3em; }
+h2 { font-size: 14pt; margin: 1.6em 0 .5em; padding-bottom: .25em;
+     border-bottom: 1px solid #ccc; page-break-after: avoid; }
+h3 { font-size: 12pt; margin: 1.2em 0 .4em; page-break-after: avoid; }
+p, li { orphans: 3; widows: 3; }
+blockquote {
+  margin: 1em 0; padding: .6em 1em; border-left: 3px solid #999;
+  background: #f6f6f6; page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse; width: 100%; margin: 1em 0;
+  font-size: 9.5pt; page-break-inside: avoid;
+}
+th, td { border: 1px solid #bbb; padding: .4em .6em; text-align: left;
+         vertical-align: top; }
+th { background: #eee; font-weight: bold; }
+code { font-family: Consolas, 'Courier New', monospace; font-size: 9.5pt;
+       background: #f0f0f0; padding: .1em .3em; }
+pre { background: #f6f6f6; border: 1px solid #ddd; padding: .8em;
+      overflow-x: auto; page-break-inside: avoid; font-size: 9pt; }
+pre code { background: none; padding: 0; }
+hr { border: none; border-top: 1px solid #ccc; margin: 2em 0; }
+a { color: #000; text-decoration: none; }
+@media print { body { padding: 0; } a { text-decoration: none; } }
+</style></head>
+<body><h1>IACIBERSECURITY</h1>
+<h2>Sistema de auditoría y remediación automatizada de vulnerabilidades web con verificación de hallazgos</h2>
+<p><strong>Ficha técnica — SOLACYT / Infomatrix</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Categoría</strong></td>
+<td>Desarrollo de Software / Ciberseguridad</td>
+</tr>
+<tr>
+<td><strong>Nivel</strong></td>
+<td>Media Superior</td>
+</tr>
+<tr>
+<td><strong>Integrantes</strong></td>
+<td>Haziel González Casas · Israel Valeriano González</td>
+</tr>
+<tr>
+<td><strong>Institución</strong></td>
+<td>Centro de Enseñanza Técnica Industrial (CETI)</td>
+</tr>
+<tr>
+<td><strong>Carrera</strong></td>
+<td>Desarrollo de Software</td>
+</tr>
+<tr>
+<td><strong>Asesor técnico</strong></td>
+<td>Pedro Ulises Martínez Rangel</td>
+</tr>
+<tr>
+<td><strong>Asesor metodológico</strong></td>
+<td>Pedro Rodríguez Álvarez</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>1. Resumen ejecutivo</h2>
+<p>Las herramientas de auditoría de seguridad web automatizada producen falsos
+positivos en cantidad suficiente para inutilizar sus informes, y no verifican
+que las correcciones aplicadas cierren realmente las vulnerabilidades.
+IACIBERSECURITY es un sistema que cierra ese ciclo: detecta la vulnerabilidad,
+corrobora el hallazgo mediante un control negativo antes de reportarlo, genera
+la corrección con un modelo de lenguaje, la aplica mediante parcheo quirúrgico
+—sustituyendo únicamente el bloque afectado— y vuelve a atacar para verificar
+el cierre. Para medir su propio desempeño incorpora objetivos de verdad
+conocida, lo que permite calcular su matriz de confusión. Sobre 72 escenarios
+medidos alcanza 100 % de detección, 100 % de mitigación y <strong>cero falsos
+positivos</strong>, con el 98.6 % de las correcciones generadas automáticamente por
+el modelo.</p>
+<p><em>(148 palabras)</em></p>
+<hr />
+<h2>2. Planteamiento del problema y justificación</h2>
+<h3>El problema</h3>
+<p>Una auditoría de seguridad manual requiere personal especializado y varios
+días de trabajo, un costo que deja fuera a las organizaciones pequeñas. Las
+herramientas automatizadas existentes reducen ese costo, pero arrastran tres
+limitaciones:</p>
+<p><strong>Falsos positivos.</strong> Reportan como vulnerabilidad aquello que no lo es, en
+cantidad suficiente para que el informe resulte inutilizable sin un experto
+que haga el triaje. Que el problema sea real no es una suposición: está
+escrito en las propias herramientas líderes, en forma de funciones creadas
+para contenerlo —ffuf incorpora calibración automática, feroxbuster filtrado
+por similitud de contenido, Nuclei matchers compuestos—.</p>
+<p><strong>No verifican el cierre.</strong> La herramienta reporta y termina. Que la
+corrección efectivamente cierre la vulnerabilidad queda fuera de su alcance y,
+en la práctica, exige repetir la auditoría a mano.</p>
+<p><strong>No publican su tasa de error.</strong> Entre otras razones porque medirla requiere
+un objetivo del que se conozca la verdad, y los sistemas reales no la ofrecen.</p>
+<h3>Justificación</h3>
+<p><strong>Pertinencia técnica.</strong> La aportación no es un escáner más, sino un método:
+someter cada hallazgo a un control negativo antes de afirmarlo, y medir el
+desempeño del detector contra verdad conocida. Ese método es independiente de
+las vulnerabilidades concretas que se busquen.</p>
+<p><strong>Pertinencia formativa.</strong> Los estudiantes de desarrollo de software egresan
+con conocimiento limitado sobre riesgos de seguridad web. El sistema incluye
+un entorno vulnerable controlado que permite practicar el ciclo completo
+—atacar, detectar, corregir, verificar— sin tocar sistemas ajenos.</p>
+<p><strong>Pertinencia social.</strong> Una herramienta cuyo informe sea directamente
+accionable, sin necesidad de descartar falsos positivos a mano, reduce la
+barrera de entrada a una práctica hoy inaccesible para organizaciones sin
+personal de seguridad.</p>
+<hr />
+<h2>3. Objetivos</h2>
+<h3>Objetivo general</h3>
+<p>Desarrollar y validar un sistema de auditoría de seguridad web que reporte
+únicamente hallazgos corroborados, genere y aplique la corrección
+correspondiente, verifique que la vulnerabilidad quedó cerrada, y demuestre su
+propio desempeño mediante matrices de confusión calculadas contra objetivos de
+verdad conocida.</p>
+<h3>Objetivos específicos</h3>
+<ol>
+<li>Construir objetivos web con un conjunto conocido y documentado de
+   vulnerabilidades del OWASP Top 10, que sirvan como banco de pruebas de
+   verdad conocida.</li>
+<li>Implementar un motor de detección con un vector por vulnerabilidad,
+   trazable a los marcos CWE, CAPEC y MITRE ATT&amp;CK.</li>
+<li>Diseñar un procedimiento de corroboración basado en control negativo y
+   reproducibilidad, aplicable a cada tipo de hallazgo.</li>
+<li>Integrar un modelo de lenguaje que analice el bloque vulnerable y genere la
+   corrección, con categoría OWASP, puntuación CVSS y explicación en español.</li>
+<li>Implementar parcheo quirúrgico con respaldo previo, validación sintáctica y
+   reversión automática ante cualquier anomalía.</li>
+<li>Verificar el cierre reatacando el objetivo con el mismo conjunto de
+   vectores.</li>
+<li>Generar reglas de detección en formato Sigma para el lado defensivo.</li>
+<li>Construir arneses de medición que calculen la matriz de confusión del
+   sistema y la dispersión de sus indicadores entre corridas.</li>
+</ol>
+<hr />
+<h2>4. Arquitectura técnica y metodología</h2>
+<h3>4.1 Pila tecnológica</h3>
+<table>
+<thead>
+<tr>
+<th>Capa</th>
+<th>Tecnología</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lenguaje</td>
+<td>Python</td>
+</tr>
+<tr>
+<td>Objetivos vulnerables</td>
+<td>Flask + SQLite</td>
+</tr>
+<tr>
+<td>Motor de ataque y reconocimiento</td>
+<td>Python, Requests, dnspython, cryptography</td>
+</tr>
+<tr>
+<td>Modelo de lenguaje</td>
+<td>Llama 3.3 / GPT-OSS, servidos por la <strong>API de Groq</strong></td>
+</tr>
+<tr>
+<td>Interfaz</td>
+<td>Streamlit</td>
+</tr>
+<tr>
+<td>Persistencia</td>
+<td>SQLite</td>
+</tr>
+<tr>
+<td>Pruebas</td>
+<td>pytest — 757 pruebas automatizadas</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Nota sobre el modelo.</strong> El sistema consume el modelo a través de la API de
+Groq, no en ejecución local: requiere conexión a internet y una clave de API.
+La ejecución local mediante servidores de inferencia propios está identificada
+como trabajo futuro en el apartado 7, junto con la razón que la motiva.</p>
+<h3>4.2 Flujo del sistema</h3>
+<pre><code>   OBJETIVO
+      │
+      ▼
+ ┌──────────────┐   12 vectores + reconocimiento externo
+ │   DETECTAR   │   (rutas, cabeceras, TLS, DNS, correo)
+ └──────┬───────┘
+        ▼
+ ┌──────────────┐   Control negativo → ¿el criterio se activa
+ │  CORROBORAR  │   también con un valor inofensivo?
+ └──────┬───────┘   Reproducibilidad → N repeticiones
+        │           Línea base → ¿ya estaba el marcador?
+        │
+        ├── REFUTADO / NO CONCLUYENTE ──► no entra al informe
+        │
+        ▼ CONFIRMADO / PROBABLE
+ ┌──────────────┐   El modelo recibe el BLOQUE vulnerable,
+ │   ANALIZAR   │   no el archivo completo
+ └──────┬───────┘   Devuelve: CVSS, OWASP, explicación, parche
+        ▼
+ ┌──────────────┐   Respaldo previo · validación sintáctica
+ │   PARCHEAR   │   Sustituye el bloque, no el archivo
+ └──────┬───────┘   Revierte ante cualquier anomalía
+        ▼
+ ┌──────────────┐   Se relanza el MISMO vector
+ │  VERIFICAR   │   ¿sigue explotable? → mitigación
+ └──────┬───────┘
+        ▼
+ ┌──────────────┐   Regla Sigma por vector, declarando
+ │   DETECTAR   │   de qué registro sale su señal
+ │  (defensa)   │
+ └──────────────┘
+</code></pre>
+<h3>4.3 Diferenciadores técnicos</h3>
+<p><strong>Parcheo quirúrgico.</strong> El sistema no reescribe el archivo: sustituye
+únicamente el bloque afectado. Esto no es solo una decisión de elegancia, es
+lo que hace viable el uso del modelo. Enviar el archivo completo del objetivo
+costaba unos 6 200 tokens por petición —el límite por minuto completo de una
+cuenta gratuita— y empujaba al modelo a devolver el archivo entero, que no
+cabía en la respuesta: el resultado se truncaba y el análisis fallaba sin
+explicación. Enviando solo el bloque: <strong>365 tokens, una reducción del 95 %</strong>.</p>
+<p><strong>Corroboración por control negativo.</strong> Antes de reportar, el sistema repite
+la misma prueba sustituyendo el valor sospechoso por uno inofensivo. Si el
+criterio también se activa, el criterio no mide lo que afirma medir y el
+hallazgo se descarta. El orden importa: el control se evalúa <strong>antes</strong> que la
+reproducibilidad, porque un hallazgo que se repite tres de tres veces pero
+cuyo control también se activa tres de tres no es reproducible, es un criterio
+defectuoso.</p>
+<p><strong>Medición del propio desempeño.</strong> El sistema construye tres escenarios de
+verdad conocida y calcula su matriz de confusión contra ellos. Los escenarios
+de control están diseñados como el caso más desfavorable: ruta catch-all que
+responde 200 a todo, cabecera <code>Allow</code> que anuncia métodos que luego rechaza,
+banner con CVE conocidos, comodín DNS que hace resolver cualquier nombre.</p>
+<p><strong>Resguardos del parcheo.</strong> El sistema no escribe si la ruta sale del
+proyecto, si la corrección no compila, si el parche elimina una firma de
+función del bloque que sustituye, si el respaldo releído no coincide con el
+original, o si el archivo resultante no compila. Ante cualquiera de estas
+condiciones, elimina el respaldo y deja el archivo intacto.</p>
+<h3>4.4 Metodología</h3>
+<p>Desarrollo iterativo con medición obligatoria. Cada criterio de detección debe
+superar una medición contra objetivos de verdad conocida antes de considerarse
+válido, y un criterio que incremente los falsos positivos se descarta o se
+corrige, con independencia de su origen.</p>
+<p>Los criterios no se inventan: se toman de herramientas reconocidas del sector
+(ffuf, feroxbuster, Nuclei, SSLyze, testssl.sh), se miden contra el laboratorio
+propio y se adoptan o descartan según el resultado. Un ejemplo de cada caso:</p>
+<ul>
+<li><strong>Adoptado.</strong> La calibración con rutas aleatorias de ffuf. Antes: 94 falsos
+  positivos contra el objetivo de control. Después: 0.</li>
+<li><strong>Descartado.</strong> El umbral de similitud de feroxbuster (distancia de Hamming
+  ≤ 3 sobre 64 bits con simhash). Medido, dos páginas de error idénticas salvo
+  por la ruta daban distancia 8, porque simhash asume documentos grandes. Se
+  sustituyó por normalización previa y similitud de Jaccard.</li>
+</ul>
+<hr />
+<h2>5. Resultados y validación</h2>
+<p>Todas las cifras provienen de informes generados por los arneses de medición
+del sistema, con marca de tiempo y reproducibles por línea de órdenes.</p>
+<h3>5.1 Ciclo completo — 72 escenarios</h3>
+<p>Dos objetivos × doce vectores × tres repeticiones.</p>
+<table>
+<thead>
+<tr>
+<th>Indicador</th>
+<th>Meta</th>
+<th>Resultado</th>
+<th style="text-align: center;">¿Cumple?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tasa de detección</td>
+<td>≥ 80 %</td>
+<td><strong>100 %</strong> (72/72)</td>
+<td style="text-align: center;">Sí</td>
+</tr>
+<tr>
+<td>Tasa de mitigación tras el parche</td>
+<td>≥ 80 %</td>
+<td><strong>100 %</strong> (72/72)</td>
+<td style="text-align: center;">Sí</td>
+</tr>
+<tr>
+<td>Preservación funcional del objetivo</td>
+<td>100 %</td>
+<td><strong>100 %</strong></td>
+<td style="text-align: center;">Sí</td>
+</tr>
+<tr>
+<td>Falsos positivos sobre objetivo corregido</td>
+<td>0</td>
+<td><strong>0</strong></td>
+<td style="text-align: center;">Sí</td>
+</tr>
+<tr>
+<td>Tiempo medio de detección</td>
+<td>&lt; 5 s</td>
+<td><strong>0.65 s</strong></td>
+<td style="text-align: center;">Sí</td>
+</tr>
+<tr>
+<td>Tiempo medio de análisis y parcheo</td>
+<td>&lt; 20 s</td>
+<td>24.74 s</td>
+<td style="text-align: center;"><strong>No</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Sobre el criterio no cumplido.</strong> El tiempo de análisis supera el umbral. La
+causa es identificable: el modelo se consume por una cuenta gratuita con
+límite de tokens por minuto, y el sistema espera deliberadamente antes de cada
+petición para no excederlo. Esa espera —no el cómputo— domina el tiempo
+medido. Se reporta como no cumplido porque lo es.</p>
+<h3>5.2 Origen de las correcciones</h3>
+<table>
+<thead>
+<tr>
+<th>Origen</th>
+<th style="text-align: right;">Proporción</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Generada por el modelo de lenguaje</td>
+<td style="text-align: right;"><strong>98.6 %</strong> (71 de 72)</td>
+</tr>
+<tr>
+<td>Catálogo local de respaldo</td>
+<td style="text-align: right;">1.4 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Es el resultado más relevante.</strong> No mide que el modelo participe, sino que
+sus correcciones funcionan: con el 98.6 % de los parches generados
+automáticamente, la tasa de mitigación se mantuvo en 100 %. El 1.4 % restante
+son respuestas que no pudieron interpretarse y que el catálogo de respaldo
+resolvió sin interrumpir el ciclo, que es su función.</p>
+<h3>5.3 Matrices de confusión</h3>
+<table>
+<thead>
+<tr>
+<th>Escenario</th>
+<th style="text-align: right;">VP</th>
+<th style="text-align: right;">FP</th>
+<th style="text-align: right;">FN</th>
+<th style="text-align: right;">VN</th>
+<th style="text-align: right;">Precisión</th>
+<th style="text-align: right;">Sensibilidad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ciclo completo (laboratorio)</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">1.000</td>
+</tr>
+<tr>
+<td>Reconocimiento de rutas y afirmaciones</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">120</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">1.000</td>
+</tr>
+<tr>
+<td>Análisis de dominio</td>
+<td style="text-align: right;">48</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">506</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">1.000</td>
+</tr>
+</tbody>
+</table>
+<h3>5.4 Reproducibilidad</h3>
+<table>
+<thead>
+<tr>
+<th>Indicador</th>
+<th style="text-align: right;">n</th>
+<th style="text-align: right;">Media</th>
+<th style="text-align: right;">Desv. típica</th>
+<th style="text-align: right;">CV</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tasa de detección</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">100.00 %</td>
+<td style="text-align: right;">0.00 %</td>
+<td style="text-align: right;"><strong>0.00 %</strong></td>
+</tr>
+<tr>
+<td>Tasa de mitigación</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">100.00 %</td>
+<td style="text-align: right;">0.00 %</td>
+<td style="text-align: right;"><strong>0.00 %</strong></td>
+</tr>
+<tr>
+<td>Preservación funcional</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">100.00 %</td>
+<td style="text-align: right;">0.00 %</td>
+<td style="text-align: right;"><strong>0.00 %</strong></td>
+</tr>
+<tr>
+<td>Tiempo de ataque</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">649 ms</td>
+<td style="text-align: right;">46 ms</td>
+<td style="text-align: right;">7.07 %</td>
+</tr>
+</tbody>
+</table>
+<p>Las tasas se repitieron de forma idéntica en las seis corridas.</p>
+<h3>5.5 Falsos positivos corregidos durante el desarrollo</h3>
+<table>
+<thead>
+<tr>
+<th>Módulo</th>
+<th style="text-align: right;">Antes</th>
+<th style="text-align: right;">Después</th>
+<th style="text-align: right;">Eliminados</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Descubrimiento de rutas</td>
+<td style="text-align: right;">94</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">94</td>
+</tr>
+<tr>
+<td>Auditoría genérica</td>
+<td style="text-align: right;">81 hallazgos</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">75</td>
+</tr>
+<tr>
+<td>Subdominios (comodín DNS)</td>
+<td style="text-align: right;">82</td>
+<td style="text-align: right;">3 reales</td>
+<td style="text-align: right;">79</td>
+</tr>
+<tr>
+<td>Reconocimiento externo</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">7</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"><strong>Total</strong></td>
+<td style="text-align: right;"><strong>255</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Esta tabla documenta el proceso, no solo el resultado: son errores que el
+sistema cometía, detectados por medición propia y corregidos con la
+comprobación correspondiente.</p>
+<h3>5.6 Alcance y cobertura</h3>
+<ul>
+<li>12 vulnerabilidades del OWASP Top 10, trazadas a CWE, CAPEC, ATT&amp;CK y D3FEND</li>
+<li>12 reglas de detección Sigma; 6 operan sobre el registro de acceso y 6
+  declaran requerir instrumentación de la aplicación</li>
+<li>Cobertura de MITRE ATT&amp;CK: 9 de 11 técnicas aplicables (81.8 %), con
+  criterio estricto</li>
+<li>28 246 líneas de código, 166 módulos, 757 pruebas automatizadas</li>
+<li>42 revisiones registradas entre mayo y septiembre de 2026</li>
+</ul>
+<hr />
+<h2>6. Consideraciones éticas y de alcance</h2>
+<p>El sistema aplica la restricción de objetivo <strong>en el motor, no solo en la
+interfaz</strong>: los doce vectores operan únicamente contra un objetivo local, sin
+excepción, y los módulos de reconocimiento exigen autorización explícita del
+operador para cualquier host externo.</p>
+<p>Las reglas Sigma generadas son del lado defensivo: permiten a un administrador
+reconocer estos ataques en sus propios registros. La trazabilidad a MITRE
+ATT&amp;CK es cita del marco teórico, no emulación de actores.</p>
+<hr />
+<h2>7. Conclusiones y trabajo futuro</h2>
+<h3>Conclusiones</h3>
+<ol>
+<li>
+<p><strong>El ciclo cierra y es reproducible.</strong> Detectar, corregir y verificar el
+   cierre funcionó en las 72 combinaciones medidas, con desviación típica nula
+   entre corridas y sin degradar la funcionalidad del objetivo.</p>
+</li>
+<li>
+<p><strong>La remediación asistida produce correcciones que funcionan.</strong> El 98.6 %
+   de los parches los generó el modelo y la mitigación se mantuvo en 100 %:
+   las correcciones automáticas cerraron las vulnerabilidades con la misma
+   eficacia que las curadas manualmente.</p>
+</li>
+<li>
+<p><strong>El control negativo es el instrumento decisivo.</strong> Los 255 falsos
+   positivos corregidos comparten una causa: un criterio que se activaba con
+   algo distinto de lo que afirmaba medir. El control negativo los revela sin
+   necesidad de conocer la verdad del objetivo, lo que lo hace aplicable a
+   sistemas reales donde esa verdad no existe.</p>
+</li>
+<li>
+<p><strong>Un umbral publicado no se adopta por autoridad.</strong> El caso de simhash lo
+   ilustra: correcto en su contexto de origen, inaplicable al caso propio, y
+   solo la medición lo reveló.</p>
+</li>
+</ol>
+<h3>Limitaciones declaradas</h3>
+<p><strong>Los objetivos del laboratorio fueron construidos por el propio proyecto.</strong>
+Esto valida que el ciclo cierra, pero no demuestra que el detector generalice
+a código de terceros. La tasa de detección del 100 % no debe leerse como una
+medida de generalización.</p>
+<p><strong>El tiempo de análisis no alcanza el umbral fijado</strong>, por efecto del límite
+de tokens de la cuenta empleada.</p>
+<h3>Trabajo futuro</h3>
+<ol>
+<li><strong>Ejecución local del modelo.</strong> Enviar código de un cliente a una API de
+   terceros es un riesgo de confidencialidad real para un uso profesional.
+   Migrar la inferencia a un servidor local eliminaría esa exposición y la
+   dependencia de conectividad. Es la mejora de mayor valor pendiente.</li>
+<li><strong>Medición contra objetivos de autoría independiente</strong> (OWASP Juice Shop,
+   DVWA) para obtener una estimación de generalización del detector.</li>
+<li><strong>Soporte para más lenguajes y marcos</strong>, más allá de Python y Flask.</li>
+<li><strong>Integración con canalizaciones de integración continua</strong> (GitHub Actions,
+   GitLab CI), de modo que la auditoría se ejecute en cada cambio de código.</li>
+</ol>
+<hr />
+<h2>8. Referencias principales</h2>
+<p>OWASP Top 10 (2021) · OWASP Web Security Testing Guide v4.2 · MITRE CWE ·
+MITRE ATT&amp;CK Enterprise · MITRE CAPEC · MITRE D3FEND · CVSS v3.1 (FIRST.org) ·
+Sigma (SigmaHQ) · RFC 7208, 7505, 8446, 8460, 8461 (IETF) · ffuf (Hoikkala) ·
+feroxbuster (Risher) · Nuclei (ProjectDiscovery) · SSLyze (Diquet) ·
+testssl.sh (Wetter) · can-i-take-over-xyz (Overflow et al.) · Happe, A. y
+Cito, J. (2023)</p>
+<p><em>(Listado completo con indicación del criterio que cada fuente aporta en el
+documento de bibliografía del proyecto.)</em></p></body></html>

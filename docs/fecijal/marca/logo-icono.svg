@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="IACIBERSECURITY">
+  <title>IACIBERSECURITY</title>
+  <desc>Ciclo cerrado: el anillo representa atacar, detectar, parchear y verificar; la marca interior es la comprobacion del cierre.</desc>
+  <!-- Anillo abierto = el ciclo. Tres cuartos en gris (las etapas
+       que cualquier herramienta hace) y el ultimo tramo en azul: la
+       verificacion del cierre, que es lo que ninguna hace. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 32 8 A 24 24 0 1 1 8 32"
+          stroke="currentColor" stroke-opacity=".35" stroke-width="5"/>
+    <path d="M 8 32 A 24 24 0 0 1 20.6 10.9"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- Punta de flecha que cierra el ciclo sobre el inicio -->
+    <path d="M 20.6 10.9 L 21.5 18.2 M 20.6 10.9 L 27.9 11.8"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- La comprobacion: el cierre verificado -->
+    <path d="M 22.5 32.5 L 29 39 L 42 24"
+          stroke="currentColor" stroke-width="5.5"/>
+  </g>
+</svg>

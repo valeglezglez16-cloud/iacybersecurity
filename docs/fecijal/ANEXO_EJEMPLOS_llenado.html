@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Para qué sirven estas hojas</title><style>
+@page {
+  size: letter; margin: 2.54cm;
+  @bottom-center { content: "IACYBERSECURITY - " counter(page); font-size: 9pt; }
+}
+* { box-sizing: border-box; }
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12pt; line-height: 1.5; text-align: justify;
+  color: #000; max-width: 16cm; margin: 0 auto; padding: 2.54cm 0;
+}
+p { margin: 0 0 2pt; text-align: justify; }
+h1 { font-size: 14pt; margin: 1.4em 0 .5em; page-break-after: avoid; }
+h2 { font-size: 13pt; margin: 1.1em 0 .4em; page-break-after: avoid; }
+h3 { font-size: 12pt; margin: 1em 0 .3em; page-break-after: avoid; }
+ul, ol { margin: .3em 0 .6em 1.4em; }
+li { margin-bottom: 2pt; text-align: justify; }
+/* Las notas de "que pide el anexo" van en gris y NO se imprimen:
+   son andamiaje para escribir, no parte del documento entregable. */
+blockquote {
+  margin: .8em 0; padding: .5em .9em; border-left: 3px solid #bbb;
+  background: #f4f4f4; color: #444; font-size: 10.5pt;
+  line-height: 1.35; text-align: left;
+}
+table { border-collapse: collapse; width: 100%; margin: .8em 0;
+        font-size: 11pt; page-break-inside: avoid; }
+th, td { border: 1px solid #000; padding: 5pt 7pt; text-align: left;
+         vertical-align: top; line-height: 1.3; }
+th { background: #e8e8e8; }
+code { font-family: Consolas, monospace; font-size: 11pt;
+       background: #eee; padding: 0 2pt; }
+.portada { text-align: center; page-break-after: always; padding-top: 3cm; }
+.portada h1 { font-size: 22pt; margin: 1.2em 0; text-align: center; }
+.portada p { text-align: center; }
+/* Salto de pagina explicito antes de un apartado. El `page-break-after:
+   avoid` de los titulos evita que un encabezado quede huerfano al pie,
+   pero no hace que cada apartado empiece en hoja nueva, que es lo que
+   espera un documento academico. Se pide con <div class="pb"></div>. */
+.pb { page-break-before: always; height: 0; }
+/* Banner para las hojas de EJEMPLO. Una hoja de muestra con
+   calificaciones plausibles es indistinguible de una real en cuanto se
+   mezcla con las demas, y entonces un dato inventado entra al estudio.
+   Va con borde grueso y mayusculas para que se vea tambien impresa en
+   blanco y negro. */
+.ejemplo {
+  border: 3px solid #000; padding: 6pt 10pt; margin: 0 0 10pt;
+  font-weight: bold; text-transform: uppercase; text-align: center;
+  font-size: 12pt; letter-spacing: .4pt;
+}
+hr { border: none; border-top: 1px solid #999; margin: 1.5em 0; }
+@media print {
+  body { padding: 0; }
+  blockquote { display: none; }   /* el andamiaje no se imprime */
+}
+</style></head>
+<body><div class="portada">
+  <p>IACYBERSECURITY · FECIJAL 2026 · JAL-SI-2500</p>
+  <h1>Hojas de ejemplo</h1>
+  <p><strong>Cómo se llenan los instrumentos</strong></p>
+  <p>Centro de Enseñanza Técnica Industrial, Plantel Río Santiago<br>
+     Israel Valeriano González González · Haziel González Casas<br>
+     Asesor: Pedro Ulises Martínez Rangel</p>
+  <p><strong>Ninguna respuesta de este documento es real.</strong><br>
+     Sirve para enseñar qué clase de respuesta es útil.<br>
+     No imprimir junto con los formularios en blanco.</p>
+</div>
+
+<div class="pb"></div>
+
+<h1>Para qué sirven estas hojas</h1>
+<p>Son dos ejemplos resueltos: una hoja de calificación de especialista y una guía de observación. Se muestran al participante <strong>antes</strong> de empezar, para que vea el nivel de detalle que se espera, y luego se guardan aparte.</p>
+<p><strong>Por qué los ejemplos están llenos de críticas.</strong> Un ejemplo con puros cuatros y un 100 de calificación no enseñaría a responder: enseñaría a estar de acuerdo. La persona tiende a contestar parecido a lo que vio. Por eso en estos ejemplos hay un desacuerdo con un veredicto, un parche calificado con 2, un paso que el usuario no logró y una calificación de 72 y no de 95. Lo que buscamos son defectos; el ejemplo tiene que pedirlos.</p>
+<p><strong>Regla al usarlas.</strong> Estas dos hojas llevan el folio «EJEMPLO». Si alguna aparece en el montón de respuestas reales, se descarta: no se captura ni entra en la adenda.</p>
+<div class="pb"></div>
+
+<div class="ejemplo">Ejemplo · no es una respuesta real · no capturar</div>
+
+<h1>E1, hoja 3. Hallazgos 1 a 6</h1>
+<p>Folio: <code>EJEMPLO</code></p>
+<table>
+<thead>
+<tr>
+<th>N.º</th>
+<th>Hallazgo</th>
+<th>¿Coincide?</th>
+<th>Explicación</th>
+<th>Parche</th>
+<th>OWASP/CVSS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>SQL Injection — Login Bypass (crítica)</td>
+<td><strong>Sí ☒</strong> No ☐</td>
+<td>1☐ 2☐ 3☐ <strong>4☒</strong></td>
+<td>1☐ 2☐ 3☐ <strong>4☒</strong></td>
+<td>1☐ 2☐ 3☐ <strong>4☒</strong></td>
+</tr>
+<tr>
+<td>2</td>
+<td>XSS Almacenado (alta)</td>
+<td><strong>Sí ☒</strong> No ☐</td>
+<td>1☐ 2☐ <strong>3☒</strong> 4☐</td>
+<td>1☐ 2☐ <strong>3☒</strong> 4☐</td>
+<td>1☐ 2☐ 3☐ <strong>4☒</strong></td>
+</tr>
+<tr>
+<td>3</td>
+<td>XSS Reflejado (media)</td>
+<td><strong>Sí ☒</strong> No ☐</td>
+<td>1☐ 2☐ <strong>3☒</strong> 4☐</td>
+<td>1☐ 2☐ 3☐ <strong>4☒</strong></td>
+<td>1☐ 2☐ <strong>3☒</strong> 4☐</td>
+</tr>
+<tr>
+<td>4</td>
+<td>File Upload RCE (crítica)</td>
+<td><strong>Sí ☒</strong> No ☐</td>
+<td>1☐ 2☐ 3☐ <strong>4☒</strong></td>
+<td>1☐ 2☐ <strong>3☒</strong> 4☐</td>
+<td>1☐ 2☐ 3☐ <strong>4☒</strong></td>
+</tr>
+<tr>
+<td>5</td>
+<td>IDOR — Acceso no autorizado (alta)</td>
+<td>Sí ☐ <strong>No ☒</strong></td>
+<td>1☐ <strong>2☒</strong> 3☐ 4☐</td>
+<td>1☐ <strong>2☒</strong> 3☐ 4☐</td>
+<td>1☐ 2☐ <strong>3☒</strong> 4☐</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Path Traversal (alta)</td>
+<td><strong>Sí ☒</strong> No ☐</td>
+<td>1☐ 2☐ <strong>3☒</strong> 4☐</td>
+<td>1☐ <strong>2☒</strong> 3☐ 4☐</td>
+<td>1☐ 2☐ 3☐ <strong>4☒</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Observaciones de los hallazgos 1 a 6.</strong> Anote el número del hallazgo antes de cada comentario.</p>
+<p><code>1. El mejor de los doce: la evidencia muestra la consulta concatenada y el</code></p>
+<p><code>payload que entra, y el parche usa consulta parametrizada.</code></p>
+<p><code>2. El parche escapa la entrada, pero no dice nada de los comentarios ya</code></p>
+<p><code>guardados en crudo. En un sitio con datos previos la falla sigue viva para</code></p>
+<p><code>esos registros, y eso debería advertirse.</code></p>
+<p><code>5. No coincido con el veredicto. La evidencia muestra que el endpoint</code></p>
+<p><code>devuelve el registro de otro usuario, pero no que la sesión fuera de un</code></p>
+<p><code>usuario distinto. Falta la prueba de que el recurso era ajeno.</code></p>
+<p><code>6. El parche corrige, pero bloquea rutas legítimas con punto en el nombre:</code></p>
+<p><code>probé "reporte.final.pdf" y lo rechaza.</code></p>
+<div class="pb"></div>
+
+<div class="ejemplo">Ejemplo · no es una respuesta real · no capturar</div>
+
+<h1>E2, hoja 2. Guía de observación</h1>
+<p>Folio: <code>EJEMPLO</code>   Fecha: <code>12/11/2026</code>   Hora de inicio: <code>16:10</code></p>
+<table>
+<thead>
+<tr>
+<th>Paso de la tarea</th>
+<th>Sin ayuda</th>
+<th>Con ayuda</th>
+<th>No lo logró</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Ejecutar un ataque desde el panel</td>
+<td><strong>☒</strong></td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>2. Encontrar la explicación del hallazgo</td>
+<td>☐</td>
+<td><strong>☒</strong></td>
+<td>☐</td>
+</tr>
+<tr>
+<td>3. Aplicar el parche</td>
+<td><strong>☒</strong></td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>4. Repetir el ataque y leer el resultado</td>
+<td>☐</td>
+<td>☐</td>
+<td><strong>☒</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Qué dijo o dónde se atoró, por paso:</strong></p>
+<p><code>1. Encontró el botón solo. Dijo: "ah, es como darle escanear".</code></p>
+<p><code>2. Se tardó 1:40. Buscó la explicación en la pestaña Ataques y no en Análisis</code></p>
+<p><code>IA. Dijo: "pensé que salía donde mismo". Le señalé la pestaña.</code></p>
+<p><code>3. Lo hizo solo, pero preguntó dos veces si se iba a descomponer algo.</code></p>
+<p><code>4. Repitió el ataque, vio en pantalla la palabra "mitigado" y preguntó:</code></p>
+<p><code>"¿y eso es bueno o malo?". No supo interpretar el resultado.</code></p>
+<p><strong>Momentos en que dudó, aunque haya seguido:</strong></p>
+<p><code>Antes de aplicar el parche se quedó con el cursor encima del botón unos</code></p>
+<p><code>segundos. Dijo: "no sé si le puedo mover, no vaya a ser que lo rompa".</code></p>
+<p><code>Nada en la pantalla le dijo que había respaldo automático.</code></p>
+<p><strong>Palabras de la pantalla que no entendió:</strong></p>
+<p><code>"vector", "payload", "endpoint" y "mitigado". De "parche" dijo que se la</code></p>
+<p><code>imaginaba pero no estaba segura.</code></p>
+<p>Hora de término: <code>16:33</code>   Duración total: <code>23 minutos</code></p>
+<div class="pb"></div>
+
+<div class="ejemplo">Ejemplo · no es una respuesta real · no capturar</div>
+
+<h1>E2, hoja 3. La pregunta de la calificación</h1>
+<p>Folio: <code>EJEMPLO</code></p>
+<p>Esta es la última pregunta de la hoja 3 y es la que se va a reportar. Así se ve una respuesta que sirve.</p>
+<p><strong>Si tuviera que ponerle una calificación de 0 a 100 al sistema, ¿cuál sería y por qué?</strong></p>
+<p>Calificación: <code>72</code> de 100</p>
+<p>Por qué:</p>
+<p><code>Le pongo 72 porque sí hace lo que promete y eso se ve: le di a atacar, salió</code></p>
+<p><code>una lista de problemas, le di a arreglar y volvió a revisar solo. Esa parte</code></p>
+<p><code>me pareció clara y hasta me dio confianza.</code></p>
+<p><code>Lo que le baja puntos son dos cosas. Una, que no entendí varias palabras:</code></p>
+<p><code>"vector", "payload", "mitigado". Al final sí entendí qué había pasado, pero</code></p>
+<p><code>porque pregunté, no porque la pantalla me lo dijera.</code></p>
+<p><code>La otra es que al momento de darle a arreglar me dio miedo. No sabía si</code></p>
+<p><code>podía dejar la página peor. Si hubiera dicho en grande que guarda una copia</code></p>
+<p><code>antes, le habría puesto más.</code></p>
+<h2>Por qué esta respuesta sirve y un «90, está muy bien» no</h2>
+<p>Da un número <strong>y</strong> dice qué lo sube y qué lo baja, con hechos concretos: las palabras que no entendió y el momento exacto en que dudó. De ahí salen dos cambios al sistema. De un «90, está muy bien» no sale ninguno.</p>
+<p>Si la persona contesta con una sola frase, vale la pena repreguntar una vez: <strong>«¿y qué fue lo que le quitó los puntos que faltaron para 100?»</strong></p></body></html>

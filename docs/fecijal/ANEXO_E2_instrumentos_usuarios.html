@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Hoja 1. Consentimiento informado</title><style>
+@page {
+  size: letter; margin: 2.54cm;
+  @bottom-center { content: "IACYBERSECURITY - " counter(page); font-size: 9pt; }
+}
+* { box-sizing: border-box; }
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12pt; line-height: 1.5; text-align: justify;
+  color: #000; max-width: 16cm; margin: 0 auto; padding: 2.54cm 0;
+}
+p { margin: 0 0 2pt; text-align: justify; }
+h1 { font-size: 14pt; margin: 1.4em 0 .5em; page-break-after: avoid; }
+h2 { font-size: 13pt; margin: 1.1em 0 .4em; page-break-after: avoid; }
+h3 { font-size: 12pt; margin: 1em 0 .3em; page-break-after: avoid; }
+ul, ol { margin: .3em 0 .6em 1.4em; }
+li { margin-bottom: 2pt; text-align: justify; }
+/* Las notas de "que pide el anexo" van en gris y NO se imprimen:
+   son andamiaje para escribir, no parte del documento entregable. */
+blockquote {
+  margin: .8em 0; padding: .5em .9em; border-left: 3px solid #bbb;
+  background: #f4f4f4; color: #444; font-size: 10.5pt;
+  line-height: 1.35; text-align: left;
+}
+table { border-collapse: collapse; width: 100%; margin: .8em 0;
+        font-size: 11pt; page-break-inside: avoid; }
+th, td { border: 1px solid #000; padding: 5pt 7pt; text-align: left;
+         vertical-align: top; line-height: 1.3; }
+th { background: #e8e8e8; }
+code { font-family: Consolas, monospace; font-size: 11pt;
+       background: #eee; padding: 0 2pt; }
+.portada { text-align: center; page-break-after: always; padding-top: 3cm; }
+.portada h1 { font-size: 22pt; margin: 1.2em 0; text-align: center; }
+.portada p { text-align: center; }
+/* Salto de pagina explicito antes de un apartado. El `page-break-after:
+   avoid` de los titulos evita que un encabezado quede huerfano al pie,
+   pero no hace que cada apartado empiece en hoja nueva, que es lo que
+   espera un documento academico. Se pide con <div class="pb"></div>. */
+.pb { page-break-before: always; height: 0; }
+hr { border: none; border-top: 1px solid #999; margin: 1.5em 0; }
+@media print {
+  body { padding: 0; }
+  blockquote { display: none; }   /* el andamiaje no se imprime */
+}
+</style></head>
+<body><div class="portada">
+  <p>IACYBERSECURITY · FECIJAL 2026 · JAL-SI-2500</p>
+  <h1>Estudio E2</h1>
+  <p><strong>Personas sin formación técnica</strong></p>
+  <p>Instrumentos para imprimir</p>
+  <p>Centro de Enseñanza Técnica Industrial, Plantel Río Santiago<br>
+     Israel Valeriano González González · Haziel González Casas<br>
+     Asesor: Pedro Ulises Martínez Rangel</p>
+  <p><strong>Imprimir 5 juegos</strong>, uno por participante.<br>
+     La hoja 2 la llena quien aplica la prueba, no el participante.</p>
+</div>
+
+<div class="pb"></div>
+
+<h1>Hoja 1. Consentimiento informado</h1>
+<p><strong>Proyecto:</strong> IACYBERSECURITY. Un sistema que revisa si una página web tiene fallas de seguridad, las corrige y comprueba que el arreglo sirvió.</p>
+<p><strong>Responsables:</strong> Israel Valeriano González González y Haziel González Casas, estudiantes del Centro de Enseñanza Técnica Industrial, Plantel Río Santiago. Asesor: Pedro Ulises Martínez Rangel.</p>
+<p>Se le invita a participar en la evaluación de este sistema. Su participación consiste en hacer una tarea guiada de unos 20 minutos en una computadora y responder dos cuestionarios breves.</p>
+<p><strong>No se evalúa a usted, se evalúa el sistema.</strong> Si algo no se entiende o no encuentra dónde dar clic, eso es un defecto nuestro y es justo lo que necesitamos descubrir. No hay respuestas correctas ni incorrectas.</p>
+<p><strong>Qué datos se registran.</strong> Sus respuestas y lo que observemos durante la tarea, identificados con un folio. Su nombre aparece solo en esta hoja, que se guarda por separado y no se relaciona con sus respuestas.</p>
+<p><strong>No escribirá datos personales reales.</strong> Todas las cuentas del sistema usan datos inventados. Las páginas que se atacan son nuestras y corren en la misma computadora.</p>
+<p><strong>Para qué se usan.</strong> Para mejorar el sistema y reportar resultados en conjunto en la Feria Estatal de Ciencias e Ingenierías del Estado de Jalisco 2026. Ningún resultado permitirá identificarle. Las hojas con nombre se destruirán al terminar el proyecto.</p>
+<p><strong>Sus derechos.</strong> La participación es voluntaria. Puede retirarse en cualquier momento sin dar explicaciones y sin consecuencia alguna, y puede pedir que se eliminen sus respuestas. Si es menor de edad, esta hoja debe firmarla también su madre, padre o tutor.</p>
+<p>He leído la información anterior y acepto participar.</p>
+<p>Nombre: <code>______________________________________________</code></p>
+<p>Ocupación: <code>___________________________________________</code></p>
+<p>Firma: <code>______________________________________________</code></p>
+<p>Madre, padre o tutor, si aplica: <code>________________________________</code></p>
+<p>Fecha: <code>____________________</code>   Folio asignado: <code>__________</code></p>
+<div class="pb"></div>
+
+<h1>Hoja 2. Guía de observación</h1>
+<p><strong>AVISO. Esta hoja la llena quien aplica la prueba, no el participante.</strong></p>
+<p>Folio: <code>__________</code>   Fecha: <code>____________</code>   Hora de inicio: <code>________</code></p>
+<p><strong>Antes de empezar, leer en voz alta:</strong> «Vas a usar un programa que busca fallas de seguridad en una página de internet. La página es nuestra y los datos son inventados. No te estamos evaluando a ti: estamos evaluando el programa. Si algo no se entiende, dilo en voz alta, porque eso es lo que necesitamos saber. Si te atoras más de un minuto te ayudo, pero primero intenta solo.»</p>
+<p><strong>Regla para quien observa:</strong> no ayudar hasta que pase un minuto completo o la persona lo pida. Anotar lo que dice en voz alta, con sus palabras.</p>
+<table>
+<thead>
+<tr>
+<th>Paso de la tarea</th>
+<th>Sin ayuda</th>
+<th>Con ayuda</th>
+<th>No lo logró</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Ejecutar un ataque desde el panel</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>2. Encontrar la explicación del hallazgo</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>3. Aplicar el parche</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>4. Repetir el ataque y leer el resultado</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Qué dijo o dónde se atoró, por paso:</strong></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><strong>Momentos en que dudó, aunque haya seguido:</strong></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><strong>Palabras de la pantalla que no entendió:</strong></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p>Hora de término: <code>________</code>   Duración total: <code>________ minutos</code></p>
+<div class="pb"></div>
+
+<h1>Hoja 3. Cuestionario de usabilidad</h1>
+<p>Folio: <code>__________</code></p>
+<p>Marque qué tan de acuerdo está con cada frase. <strong>1 es «totalmente en desacuerdo» y 5 es «totalmente de acuerdo».</strong> No piense mucho cada respuesta: la primera impresión es la que sirve.</p>
+<table>
+<thead>
+<tr>
+<th>N.º</th>
+<th>Afirmación</th>
+<th>1</th>
+<th>2</th>
+<th>3</th>
+<th>4</th>
+<th>5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Creo que me gustaría usar este sistema con frecuencia.</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>2</td>
+<td>El sistema me pareció innecesariamente complejo.</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>3</td>
+<td>El sistema me pareció fácil de usar.</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Creo que necesitaría el apoyo de una persona técnica para usarlo.</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Las distintas funciones del sistema estaban bien integradas.</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Encontré demasiadas inconsistencias en el sistema.</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Creo que la mayoría de las personas aprendería a usarlo muy rápido.</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>8</td>
+<td>El sistema me pareció muy complicado de manejar.</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Me sentí con confianza al usar el sistema.</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Tuve que aprender muchas cosas antes de poder usarlo.</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+<td>☐</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Esta última pregunta es la que más importa y no se puede dejar en blanco:</strong> es la que vamos a reportar. Las respuestas de arriba, con cinco participantes, no se promedian.</p>
+<p><strong>Si tuviera que ponerle una calificación de 0 a 100 al sistema, ¿cuál sería y por qué?</strong></p>
+<p>Calificación: <code>________</code> de 100</p>
+<p>Por qué: <code>________________________________________________________________________</code></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><code>_________________________________________________________________________________</code></p>
+<div class="pb"></div>
+
+<h1>Hoja 4. Preguntas sobre lo que entendió</h1>
+<p>Folio: <code>__________</code></p>
+<p><strong>No es un examen y no se califica a la persona.</strong> Si una respuesta sale mal, significa que el sistema lo explicó mal y nosotros tenemos que arreglarlo. Conteste con sus propias palabras; «no sé» es una respuesta válida y útil.</p>
+<p><strong>1. Con sus palabras, ¿qué problema tenía la tienda antes del arreglo?</strong></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><strong>2. ¿Qué información de los clientes quedaba expuesta?</strong></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><strong>3. ¿Por qué el sistema repite el ataque después de aplicar el arreglo?</strong></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><strong>4. Si el sistema dice que encontró una falla, ¿cómo sabe que no es una falsa alarma?</strong></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><strong>5. ¿Se podría usar esta herramienta contra la página de otra persona sin su permiso? ¿Por qué?</strong></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><strong>¿Hubo alguna palabra o pantalla que no entendió? ¿Cuál?</strong></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><strong>¿Le recomendaría esto a alguien que tiene un negocio con página web? ¿Por qué sí o por qué no?</strong></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><code>_________________________________________________________________________________</code></p>
+<p><strong>Para quien aplica:</strong> no corrija al participante durante esta hoja ni le diga la respuesta esperada. Si pregunta, dígale que se la explica al terminar. Las respuestas esperadas son: (1) se podía entrar o leer datos con un truco en un formulario; (2) correos y contraseñas; (3) para comprobar que el arreglo funcionó; (4) porque prueba con un valor inofensivo y descarta el hallazgo si también se activa; (5) no, porque es delito y el sistema solo ataca el equipo propio.</p></body></html>

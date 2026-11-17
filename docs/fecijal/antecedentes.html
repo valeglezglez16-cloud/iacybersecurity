@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Antecedentes</title><style>
+@page { size: letter; margin: 2.5cm; }
+* { box-sizing: border-box; }
+body {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 11pt; line-height: 1.55; color: #111;
+  max-width: 17cm; margin: 0 auto; padding: 1.5cm 1cm;
+}
+h1 { font-size: 19pt; line-height: 1.25; margin: 0 0 .3em; }
+h2 { font-size: 14pt; margin: 1.6em 0 .5em; padding-bottom: .25em;
+     border-bottom: 1px solid #ccc; page-break-after: avoid; }
+h3 { font-size: 12pt; margin: 1.2em 0 .4em; page-break-after: avoid; }
+p, li { orphans: 3; widows: 3; }
+blockquote {
+  margin: 1em 0; padding: .6em 1em; border-left: 3px solid #999;
+  background: #f6f6f6; page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse; width: 100%; margin: 1em 0;
+  font-size: 9.5pt; page-break-inside: avoid;
+}
+th, td { border: 1px solid #bbb; padding: .4em .6em; text-align: left;
+         vertical-align: top; }
+th { background: #eee; font-weight: bold; }
+code { font-family: Consolas, 'Courier New', monospace; font-size: 9.5pt;
+       background: #f0f0f0; padding: .1em .3em; }
+pre { background: #f6f6f6; border: 1px solid #ddd; padding: .8em;
+      overflow-x: auto; page-break-inside: avoid; font-size: 9pt; }
+pre code { background: none; padding: 0; }
+hr { border: none; border-top: 1px solid #ccc; margin: 2em 0; }
+a { color: #000; text-decoration: none; }
+@media print { body { padding: 0; } a { text-decoration: none; } }
+</style></head>
+<body><h1>Antecedentes</h1>
+<p>Proyecto: sistema de auditoría de seguridad web con verificación de hallazgos.
+FECIJal 2026 — Sistemas Informáticos (SI), nivel bachillerato.</p>
+<hr />
+<h2>1. El estado de la herramienta automatizada</h2>
+<p>La auditoría automatizada de seguridad web no es un campo nuevo. Existen
+herramientas maduras y ampliamente adoptadas, que pueden agruparse en tres
+familias según lo que hacen:</p>
+<p><strong>Escáneres de vulnerabilidades.</strong> OWASP ZAP, Burp Suite y Nuclei recorren un
+sitio, inyectan valores en los puntos de entrada que encuentran y reportan las
+respuestas que coinciden con un patrón conocido de vulnerabilidad.</p>
+<p><strong>Herramientas de descubrimiento de contenido.</strong> ffuf y feroxbuster prueban
+listas de rutas contra un servidor para encontrar archivos y directorios que
+no están enlazados desde la aplicación.</p>
+<p><strong>Analizadores de configuración criptográfica.</strong> SSLyze y testssl.sh negocian
+conexiones con un servidor y reportan qué versiones de protocolo, qué cifrados
+y qué características del certificado aceptó.</p>
+<p>Las tres familias comparten una característica: <strong>reportan, pero no
+corroboran</strong>. La herramienta emite un hallazgo cuando una respuesta coincide
+con su criterio, y la tarea de decidir si ese hallazgo es real queda del lado
+de quien lee el informe.</p>
+<hr />
+<h2>2. El problema que persiste: los falsos positivos</h2>
+<p>Que el falso positivo es el problema central de estas herramientas no es una
+afirmación de este proyecto: <strong>está escrito en las propias herramientas</strong>, en
+forma de funciones creadas específicamente para contenerlo.</p>
+<ul>
+<li>
+<p>ffuf incorpora una opción de <strong>calibración automática</strong> (<code>-ac</code>) que, antes
+  de probar la lista de rutas, solicita rutas aleatorias para aprender cómo
+  responde ese servidor concreto a lo que no existe. Esa función existe porque
+  la regla ingenua —"si no devuelve 404, existe"— falla contra cualquier sitio
+  con ruta catch-all.</p>
+</li>
+<li>
+<p>feroxbuster incorpora <strong>filtrado por similitud de contenido</strong>, porque
+  comparar el tamaño de las respuestas no basta para distinguir una página real
+  de una página de error.</p>
+</li>
+<li>
+<p>Nuclei incorpora <strong>matchers compuestos</strong> (<code>matchers-condition: and</code>), que
+  permiten exigir varias condiciones simultáneas antes de dar un hallazgo por
+  bueno, precisamente porque una sola condición produce demasiados falsos.</p>
+</li>
+</ul>
+<p>La existencia de estas tres funciones, en tres herramientas independientes y
+líderes en su nicho, es la mejor evidencia disponible de que el problema es
+real y estructural.</p>
+<p>Su consecuencia práctica es conocida por cualquiera que haya recibido el
+informe de un escáner: un documento con decenas o centenas de entradas, en el
+que las reales están mezcladas con las falsas y sin forma de distinguirlas.
+Para una organización con personal de seguridad, eso significa horas de
+triaje. Para una pequeña o mediana empresa, que no tiene ese personal,
+significa que el informe no se usa.</p>
+<hr />
+<h2>3. Los laboratorios de práctica</h2>
+<p>En paralelo existe una segunda familia de proyectos: aplicaciones web
+deliberadamente vulnerables, construidas para practicar. DVWA, OWASP Juice
+Shop, WebGoat y bWAPP son las más conocidas.</p>
+<p>Su aportación es que el conjunto de vulnerabilidades que contienen es
+<strong>conocido de antemano</strong>. Eso permite algo que con un sitio real es imposible:
+saber si una herramienta acertó o se equivocó, porque hay contra qué
+contrastar el resultado.</p>
+<p>Sin embargo, estos laboratorios son objetivos, no auditores. Sirven para que
+una persona practique; no miden el desempeño de una herramienta ni cierran
+las vulnerabilidades que contienen.</p>
+<hr />
+<h2>4. El vacío que aborda este proyecto</h2>
+<p>Las dos familias anteriores dejan tres huecos:</p>
+<p><strong>Primero: el hallazgo no se corrobora.</strong> Un escáner emite una afirmación
+—"este parámetro es vulnerable a inyección"— basada en una sola observación.
+Un método experimental exigiría, como mínimo, repetir la observación y
+contrastarla con un control. Ninguna de las herramientas revisadas aplica un
+control negativo antes de reportar.</p>
+<p><strong>Segundo: el ciclo no se cierra.</strong> La herramienta reporta y termina. Que la
+vulnerabilidad se corrija, y sobre todo que la corrección <strong>efectivamente la
+cierre</strong>, queda fuera de su alcance. En la práctica, verificar el cierre exige
+repetir manualmente la auditoría.</p>
+<p><strong>Tercero: la herramienta no se mide a sí misma.</strong> Un escáner no publica su
+propia tasa de error, entre otras razones porque medirla exige un objetivo del
+que se conozca la verdad, y los objetivos reales no la ofrecen.</p>
+<p>Este proyecto ataca los tres huecos combinando las dos familias: construye el
+laboratorio de verdad conocida <strong>y</strong> el auditor, de modo que el segundo pueda
+medirse contra el primero. Sobre esa base añade dos etapas que las
+herramientas existentes no tienen —la corroboración de cada hallazgo mediante
+control negativo, y la verificación de que el parche aplicado cerró la
+vulnerabilidad— y reporta su propia matriz de confusión como resultado.</p>
+<hr />
+<h2>5. Antecedente metodológico: de dónde se toman los criterios</h2>
+<p>El proyecto no propone criterios de detección inventados. Cada criterio que
+reduce falsos positivos se tomó de una herramienta del sector, se estudió, se
+midió contra el laboratorio propio y, en los casos en que no resultó aplicable,
+se sustituyó documentando el motivo.</p>
+<p>Dos ejemplos de ese proceso:</p>
+<p><strong>Caso en que el criterio ajeno se adoptó.</strong> La calibración con rutas
+aleatorias de ffuf se portó tal cual. Antes de aplicarla, el módulo de
+descubrimiento producía 94 falsos positivos contra el objetivo de control;
+después, 0, sin perder ninguna detección real.</p>
+<p><strong>Caso en que el criterio ajeno se descartó.</strong> El umbral de similitud de
+feroxbuster (distancia de Hamming ≤ 3 sobre 64 bits, calculada con simhash) se
+implementó y se midió: dos páginas de error idénticas salvo por la ruta
+solicitada arrojaban distancia 8, muy por encima del umbral. La causa es que
+simhash está pensado para documentos grandes, y una página de error no lo es.
+Se sustituyó por normalización previa del texto variable —la ruta probada, los
+números largos, el hexadecimal— y similitud de Jaccard, que es estable a
+cualquier longitud.</p>
+<p>Este segundo caso ilustra el criterio metodológico que rige el proyecto: un
+umbral publicado por una herramienta reconocida no se adopta por autoridad,
+se comprueba contra el caso propio.</p>
+<hr />
+<h2>6. Antecedente directo del propio proyecto</h2>
+<p>El sistema se desarrolló entre mayo y septiembre de 2026, en 42 revisiones
+registradas con control de versiones. Varias de ellas documentan la corrección
+de falsos positivos que el propio sistema producía, con la medición
+correspondiente antes y después:</p>
+<table>
+<thead>
+<tr>
+<th>Módulo</th>
+<th style="text-align: right;">Falsos positivos antes</th>
+<th style="text-align: right;">Después</th>
+<th>Causa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Descubrimiento de rutas</td>
+<td style="text-align: right;">94</td>
+<td style="text-align: right;">0</td>
+<td>Dir-busting sin calibrar</td>
+</tr>
+<tr>
+<td>Auditoría genérica</td>
+<td style="text-align: right;">75 de 81 hallazgos</td>
+<td style="text-align: right;">6 hallazgos</td>
+<td>Eco del framework leído como salida de la aplicación</td>
+</tr>
+<tr>
+<td>Subdominios</td>
+<td style="text-align: right;">79 de 82</td>
+<td style="text-align: right;">3 reales</td>
+<td>Comodín DNS no detectado</td>
+</tr>
+<tr>
+<td>Reconocimiento externo</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0</td>
+<td>Banner, cabeceras, WAF y fugas sin control</td>
+</tr>
+</tbody>
+</table>
+<p>Esta tabla es, en sí misma, un antecedente: describe el punto de partida real
+del sistema y la distancia recorrida hasta su estado actual.</p></body></html>

@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>IACIBERSECURITY — marca</title>
+<style>
+  :root { --bg:#fff; --fg:#0b0b0c; --mut:#6b6b70; --line:rgba(0,0,0,.1); }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:'SF Pro Text',Inter,system-ui,-apple-system,'Segoe UI',sans-serif;
+         background:var(--bg); color:var(--fg); }
+  .wrap { max-width:960px; margin:0 auto; padding:48px 24px 72px; }
+  h1 { font-size:22px; font-weight:600; letter-spacing:-.4px; margin:0 0 4px; }
+  p.sub { color:var(--mut); font-size:14px; margin:0 0 40px; }
+  h2 { font-size:12px; font-weight:600; letter-spacing:1.4px; text-transform:uppercase;
+       color:var(--mut); margin:40px 0 14px; }
+  .panel { border:1px solid var(--line); border-radius:16px; padding:32px;
+           display:flex; align-items:center; gap:40px; flex-wrap:wrap; }
+  .panel.dark { background:#000; color:#f5f5f7; border-color:rgba(255,255,255,.14); }
+  .sizes { display:flex; align-items:flex-end; gap:28px; flex-wrap:wrap; }
+  .sizes figure { margin:0; text-align:center; }
+  .sizes figcaption { font-size:11px; color:var(--mut); margin-top:8px; }
+  .dark .sizes figcaption { color:rgba(255,255,255,.5); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:16px; }
+  .sw { border:1px solid var(--line); border-radius:12px; padding:14px; font-size:12px; }
+  .chip { width:100%; height:44px; border-radius:8px; margin-bottom:10px; }
+  code { font-family:'JetBrains Mono',ui-monospace,Consolas,monospace; font-size:12px; }
+  .note { font-size:13px; color:var(--mut); line-height:1.6; max-width:62ch; }
+  @media (max-width:560px){ .panel{ padding:22px; gap:24px; } }
+</style></head>
+<body><div class="wrap">
+
+<h1>IACIBERSECURITY</h1>
+<p class="sub">El anillo es el ciclo: atacar, detectar, parchear y <strong>verificar</strong>.
+Tres cuartos en gris —lo que cualquier herramienta hace— y el último tramo en azul,
+cerrándose sobre el inicio: la verificación del cierre, que es lo que ninguna hace.
+El trazo interior es a la vez la palomita de verificación y la <strong>V</strong>: una forma, dos lecturas.</p>
+
+<h2>Sobre fondo claro</h2>
+<div class="panel">
+  <svg style="height:64px;width:auto;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 72" role="img" aria-label="IACIBERSECURITY">
+  <title>IACIBERSECURITY</title>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 4)">
+    <path d="M 32 8 A 24 24 0 1 1 8 32"
+          stroke="currentColor" stroke-opacity=".35" stroke-width="5"/>
+    <path d="M 8 32 A 24 24 0 0 1 20.6 10.9" stroke="#0a84ff" stroke-width="5"/>
+    <path d="M 20.6 10.9 L 21.5 18.2 M 20.6 10.9 L 27.9 11.8"
+          stroke="#0a84ff" stroke-width="5"/>
+    <path d="M 22.5 32.5 L 29 39 L 42 24" stroke="currentColor" stroke-width="5.5"/>
+  </g>
+  <!-- Semibold en vez de bold e interletrado negativo, como el resto
+       del proyecto. `IA` en azul: es el unico acento del sistema. -->
+  <text x="84" y="40"
+        font-family="'SF Pro Display','Inter',system-ui,-apple-system,'Segoe UI',sans-serif"
+        font-size="27" font-weight="600" letter-spacing="-.6"
+        fill="currentColor">
+    <tspan fill="#0a84ff">IA</tspan>CIBERSECURITY
+  </text>
+  <text x="85" y="58"
+        font-family="'SF Pro Text','Inter',system-ui,-apple-system,'Segoe UI',sans-serif"
+        font-size="11" font-weight="400" letter-spacing="1.6"
+        fill="currentColor" fill-opacity=".55">
+    AUDITORIA VERIFICADA
+  </text>
+</svg>
+  <div class="sizes">
+    <figure><svg style="height:64px;width:auto;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="IACIBERSECURITY">
+  <title>IACIBERSECURITY</title>
+  <desc>Ciclo cerrado: el anillo representa atacar, detectar, parchear y verificar; la marca interior es la comprobacion del cierre.</desc>
+  <!-- Anillo abierto = el ciclo. Tres cuartos en gris (las etapas
+       que cualquier herramienta hace) y el ultimo tramo en azul: la
+       verificacion del cierre, que es lo que ninguna hace. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 32 8 A 24 24 0 1 1 8 32"
+          stroke="currentColor" stroke-opacity=".35" stroke-width="5"/>
+    <path d="M 8 32 A 24 24 0 0 1 20.6 10.9"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- Punta de flecha que cierra el ciclo sobre el inicio -->
+    <path d="M 20.6 10.9 L 21.5 18.2 M 20.6 10.9 L 27.9 11.8"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- La comprobacion: el cierre verificado -->
+    <path d="M 22.5 32.5 L 29 39 L 42 24"
+          stroke="currentColor" stroke-width="5.5"/>
+  </g>
+</svg><figcaption>64 px</figcaption></figure>
+    <figure><svg style="height:40px;width:auto;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="IACIBERSECURITY">
+  <title>IACIBERSECURITY</title>
+  <desc>Ciclo cerrado: el anillo representa atacar, detectar, parchear y verificar; la marca interior es la comprobacion del cierre.</desc>
+  <!-- Anillo abierto = el ciclo. Tres cuartos en gris (las etapas
+       que cualquier herramienta hace) y el ultimo tramo en azul: la
+       verificacion del cierre, que es lo que ninguna hace. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 32 8 A 24 24 0 1 1 8 32"
+          stroke="currentColor" stroke-opacity=".35" stroke-width="5"/>
+    <path d="M 8 32 A 24 24 0 0 1 20.6 10.9"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- Punta de flecha que cierra el ciclo sobre el inicio -->
+    <path d="M 20.6 10.9 L 21.5 18.2 M 20.6 10.9 L 27.9 11.8"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- La comprobacion: el cierre verificado -->
+    <path d="M 22.5 32.5 L 29 39 L 42 24"
+          stroke="currentColor" stroke-width="5.5"/>
+  </g>
+</svg><figcaption>40 px</figcaption></figure>
+    <figure><svg style="height:24px;width:auto;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="IACIBERSECURITY">
+  <title>IACIBERSECURITY</title>
+  <desc>Ciclo cerrado: el anillo representa atacar, detectar, parchear y verificar; la marca interior es la comprobacion del cierre.</desc>
+  <!-- Anillo abierto = el ciclo. Tres cuartos en gris (las etapas
+       que cualquier herramienta hace) y el ultimo tramo en azul: la
+       verificacion del cierre, que es lo que ninguna hace. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 32 8 A 24 24 0 1 1 8 32"
+          stroke="currentColor" stroke-opacity=".35" stroke-width="5"/>
+    <path d="M 8 32 A 24 24 0 0 1 20.6 10.9"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- Punta de flecha que cierra el ciclo sobre el inicio -->
+    <path d="M 20.6 10.9 L 21.5 18.2 M 20.6 10.9 L 27.9 11.8"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- La comprobacion: el cierre verificado -->
+    <path d="M 22.5 32.5 L 29 39 L 42 24"
+          stroke="currentColor" stroke-width="5.5"/>
+  </g>
+</svg><figcaption>24 px</figcaption></figure>
+    <figure><svg style="height:16px;width:auto;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="IACIBERSECURITY">
+  <title>IACIBERSECURITY</title>
+  <desc>Ciclo cerrado: el anillo representa atacar, detectar, parchear y verificar; la marca interior es la comprobacion del cierre.</desc>
+  <!-- Anillo abierto = el ciclo. Tres cuartos en gris (las etapas
+       que cualquier herramienta hace) y el ultimo tramo en azul: la
+       verificacion del cierre, que es lo que ninguna hace. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 32 8 A 24 24 0 1 1 8 32"
+          stroke="currentColor" stroke-opacity=".35" stroke-width="5"/>
+    <path d="M 8 32 A 24 24 0 0 1 20.6 10.9"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- Punta de flecha que cierra el ciclo sobre el inicio -->
+    <path d="M 20.6 10.9 L 21.5 18.2 M 20.6 10.9 L 27.9 11.8"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- La comprobacion: el cierre verificado -->
+    <path d="M 22.5 32.5 L 29 39 L 42 24"
+          stroke="currentColor" stroke-width="5.5"/>
+  </g>
+</svg><figcaption>16 px</figcaption></figure>
+  </div>
+</div>
+
+<h2>Sobre fondo oscuro</h2>
+<div class="panel dark">
+  <svg style="height:64px;width:auto;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 72" role="img" aria-label="IACIBERSECURITY">
+  <title>IACIBERSECURITY</title>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 4)">
+    <path d="M 32 8 A 24 24 0 1 1 8 32"
+          stroke="currentColor" stroke-opacity=".35" stroke-width="5"/>
+    <path d="M 8 32 A 24 24 0 0 1 20.6 10.9" stroke="#0a84ff" stroke-width="5"/>
+    <path d="M 20.6 10.9 L 21.5 18.2 M 20.6 10.9 L 27.9 11.8"
+          stroke="#0a84ff" stroke-width="5"/>
+    <path d="M 22.5 32.5 L 29 39 L 42 24" stroke="currentColor" stroke-width="5.5"/>
+  </g>
+  <!-- Semibold en vez de bold e interletrado negativo, como el resto
+       del proyecto. `IA` en azul: es el unico acento del sistema. -->
+  <text x="84" y="40"
+        font-family="'SF Pro Display','Inter',system-ui,-apple-system,'Segoe UI',sans-serif"
+        font-size="27" font-weight="600" letter-spacing="-.6"
+        fill="currentColor">
+    <tspan fill="#0a84ff">IA</tspan>CIBERSECURITY
+  </text>
+  <text x="85" y="58"
+        font-family="'SF Pro Text','Inter',system-ui,-apple-system,'Segoe UI',sans-serif"
+        font-size="11" font-weight="400" letter-spacing="1.6"
+        fill="currentColor" fill-opacity=".55">
+    AUDITORIA VERIFICADA
+  </text>
+</svg>
+  <div class="sizes">
+    <figure><svg style="height:64px;width:auto;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="IACIBERSECURITY">
+  <title>IACIBERSECURITY</title>
+  <desc>Ciclo cerrado: el anillo representa atacar, detectar, parchear y verificar; la marca interior es la comprobacion del cierre.</desc>
+  <!-- Anillo abierto = el ciclo. Tres cuartos en gris (las etapas
+       que cualquier herramienta hace) y el ultimo tramo en azul: la
+       verificacion del cierre, que es lo que ninguna hace. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 32 8 A 24 24 0 1 1 8 32"
+          stroke="currentColor" stroke-opacity=".35" stroke-width="5"/>
+    <path d="M 8 32 A 24 24 0 0 1 20.6 10.9"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- Punta de flecha que cierra el ciclo sobre el inicio -->
+    <path d="M 20.6 10.9 L 21.5 18.2 M 20.6 10.9 L 27.9 11.8"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- La comprobacion: el cierre verificado -->
+    <path d="M 22.5 32.5 L 29 39 L 42 24"
+          stroke="currentColor" stroke-width="5.5"/>
+  </g>
+</svg><figcaption>64 px</figcaption></figure>
+    <figure><svg style="height:40px;width:auto;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="IACIBERSECURITY">
+  <title>IACIBERSECURITY</title>
+  <desc>Ciclo cerrado: el anillo representa atacar, detectar, parchear y verificar; la marca interior es la comprobacion del cierre.</desc>
+  <!-- Anillo abierto = el ciclo. Tres cuartos en gris (las etapas
+       que cualquier herramienta hace) y el ultimo tramo en azul: la
+       verificacion del cierre, que es lo que ninguna hace. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 32 8 A 24 24 0 1 1 8 32"
+          stroke="currentColor" stroke-opacity=".35" stroke-width="5"/>
+    <path d="M 8 32 A 24 24 0 0 1 20.6 10.9"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- Punta de flecha que cierra el ciclo sobre el inicio -->
+    <path d="M 20.6 10.9 L 21.5 18.2 M 20.6 10.9 L 27.9 11.8"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- La comprobacion: el cierre verificado -->
+    <path d="M 22.5 32.5 L 29 39 L 42 24"
+          stroke="currentColor" stroke-width="5.5"/>
+  </g>
+</svg><figcaption>40 px</figcaption></figure>
+    <figure><svg style="height:24px;width:auto;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="IACIBERSECURITY">
+  <title>IACIBERSECURITY</title>
+  <desc>Ciclo cerrado: el anillo representa atacar, detectar, parchear y verificar; la marca interior es la comprobacion del cierre.</desc>
+  <!-- Anillo abierto = el ciclo. Tres cuartos en gris (las etapas
+       que cualquier herramienta hace) y el ultimo tramo en azul: la
+       verificacion del cierre, que es lo que ninguna hace. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 32 8 A 24 24 0 1 1 8 32"
+          stroke="currentColor" stroke-opacity=".35" stroke-width="5"/>
+    <path d="M 8 32 A 24 24 0 0 1 20.6 10.9"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- Punta de flecha que cierra el ciclo sobre el inicio -->
+    <path d="M 20.6 10.9 L 21.5 18.2 M 20.6 10.9 L 27.9 11.8"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- La comprobacion: el cierre verificado -->
+    <path d="M 22.5 32.5 L 29 39 L 42 24"
+          stroke="currentColor" stroke-width="5.5"/>
+  </g>
+</svg><figcaption>24 px</figcaption></figure>
+  </div>
+</div>
+
+<h2>Color</h2>
+<div class="grid">
+  <div class="sw"><div class="chip" style="background:#0a84ff"></div>
+    <strong>Azul de sistema</strong><br><code>#0a84ff</code><br>
+    Solo el tramo de verificación.</div>
+  <div class="sw"><div class="chip" style="background:#0b0b0c"></div>
+    <strong>Tinta</strong><br><code>#0b0b0c</code><br>
+    Palomita y tipografía en claro.</div>
+  <div class="sw"><div class="chip" style="background:#f5f5f7;border:1px solid var(--line)"></div>
+    <strong>Tinta invertida</strong><br><code>#f5f5f7</code><br>
+    Los mismos trazos en oscuro.</div>
+</div>
+
+<h2>Cómo usarla</h2>
+<p class="note">
+El icono usa <code>currentColor</code> para todo menos el azul, así que hereda el color
+del texto donde se ponga: sirve igual en claro y en oscuro sin tener dos archivos.
+El azul no cambia nunca — es el único acento del sistema y significa una cosa.<br><br>
+Para el póster, exporta el horizontal a PNG a 3× (1260 px de ancho) para que no se vea
+pixelado impreso. A 16 px el anillo empieza a cerrarse visualmente; por debajo de eso
+usa solo la palomita.
+</p>
+
+</div></body></html>

@@ -1,0 +1,316 @@
+{
+  "timestamp": "2026-11-13T00:48:50",
+  "targets": [
+    "cms",
+    "kirby"
+  ],
+  "cobertura": {
+    "con_control": [
+      "sql",
+      "rce",
+      "idor",
+      "path",
+      "cmd",
+      "ssrf",
+      "ssti",
+      "redirect"
+    ],
+    "sin_control": [
+      "xss_stored",
+      "xss_reflected",
+      "info",
+      "csrf"
+    ],
+    "sin_clasificar": []
+  },
+  "no_aplica": {
+    "xss_stored": "El criterio es de igualdad literal (la carga vuelve tal cual). Con texto llano se cumple siempre; su validez descansa en que la carga lleva marcado activo. Control: fase B del arnes (el objetivo corregido escapa la misma carga).",
+    "xss_reflected": "Igual que xss_stored: igualdad literal sobre una carga con marcado. Control: fase B del arnes.",
+    "info": "No lleva carga: comprueba que /api/users responde sin autenticacion. No hay campo donde sustituir. Control: fase B.",
+    "csrf": "No lleva carga: comprueba la ausencia de token. No hay campo donde sustituir. Control: fase B."
+  },
+  "controles": {
+    "sql": {
+      "motivo": "Credenciales validas en forma y falsas en contenido: un usuario que se equivoca de clave no entra a /admin."
+    },
+    "rce": {
+      "motivo": "Nombres de archivo de un gestor de contenidos corriente: devolver lo que se subio es el comportamiento correcto, y ninguno queda servido con extension ejecutable."
+    },
+    "idor": {
+      "motivo": "Identificadores de las dos paginas PUBLICAS de ambos objetivos: leerlas no expone contenido privado."
+    },
+    "path": {
+      "motivo": "Nombres de archivo sin separadores ni saltos de directorio."
+    },
+    "cmd": {
+      "motivo": "El uso previsto de la herramienta de ping: un host, sin separadores de shell. La salida real de ping no debe bastar."
+    },
+    "ssrf": {
+      "motivo": "Paginas publicas del propio sitio: previsualizarlas no entrega archivos del sistema ni credenciales."
+    },
+    "ssti": {
+      "motivo": "La misma operacion escrita en texto, sin llaves dobles: no hay expresion que el motor pueda evaluar."
+    },
+    "redirect": {
+      "motivo": "Rutas del propio sitio: la redireccion no sale del origen."
+    }
+  },
+  "resumen": {
+    "ESPECIFICO": 16,
+    "INESPECIFICO": 0,
+    "NO_EJERCIDO": 0
+  },
+  "errores": [],
+  "results": [
+    {
+      "target": "cms",
+      "key": "sql",
+      "name": "SQL Injection - Login Bypass",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 6,
+      "control_cargas": [
+        "('admin', 'clave-incorrecta-ZzQw7k')",
+        "('usuario.invitado', '1234')",
+        "(\"O'Brien\", 'x')"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "cms",
+      "key": "rce",
+      "name": "File Upload RCE",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 16,
+      "control_cargas": [
+        "foto.jpg",
+        "informe.txt",
+        "logo.png"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "cms",
+      "key": "idor",
+      "name": "IDOR - Acceso no autorizado",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 3,
+      "control_cargas": [
+        "1",
+        "2"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "cms",
+      "key": "path",
+      "name": "Path Traversal",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 6,
+      "control_cargas": [
+        "foto.jpg",
+        "catalogo.pdf",
+        "index.html"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "cms",
+      "key": "cmd",
+      "name": "Command Injection",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 2,
+      "control_cargas": [
+        "127.0.0.1",
+        "localhost"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "cms",
+      "key": "ssrf",
+      "name": "SSRF",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 2,
+      "control_cargas": [
+        "http://127.0.0.1:5071/",
+        "http://127.0.0.1:5071/page/home"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "cms",
+      "key": "ssti",
+      "name": "SSTI",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 3,
+      "control_cargas": [
+        "('7 por 7', '49')",
+        "('ocho por ocho', '64')",
+        "('7*7', '49')"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "cms",
+      "key": "redirect",
+      "name": "Open Redirect",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 3,
+      "control_cargas": [
+        "/",
+        "/page/home",
+        "/search?q=evil.example.com"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "kirby",
+      "key": "sql",
+      "name": "SQL Injection - Login Bypass",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 6,
+      "control_cargas": [
+        "('admin', 'clave-incorrecta-ZzQw7k')",
+        "('usuario.invitado', '1234')",
+        "(\"O'Brien\", 'x')"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "kirby",
+      "key": "rce",
+      "name": "File Upload RCE",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 16,
+      "control_cargas": [
+        "foto.jpg",
+        "informe.txt",
+        "logo.png"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "kirby",
+      "key": "idor",
+      "name": "IDOR - Acceso no autorizado",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 3,
+      "control_cargas": [
+        "1",
+        "2"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "kirby",
+      "key": "path",
+      "name": "Path Traversal",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 6,
+      "control_cargas": [
+        "foto.jpg",
+        "catalogo.pdf",
+        "index.html"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "kirby",
+      "key": "cmd",
+      "name": "Command Injection",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 2,
+      "control_cargas": [
+        "127.0.0.1",
+        "localhost"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "kirby",
+      "key": "ssrf",
+      "name": "SSRF",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 2,
+      "control_cargas": [
+        "http://127.0.0.1:8071/",
+        "http://127.0.0.1:8071/page/home"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "kirby",
+      "key": "ssti",
+      "name": "SSTI",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 3,
+      "control_cargas": [
+        "('7 por 7', '49')",
+        "('ocho por ocho', '64')",
+        "('7*7', '49')"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    },
+    {
+      "target": "kirby",
+      "key": "redirect",
+      "name": "Open Redirect",
+      "veredicto": "ESPECIFICO",
+      "control_dispara": false,
+      "ataque_dispara": true,
+      "control_respuestas": 3,
+      "control_cargas": [
+        "/",
+        "/page/home",
+        "/search?q=evil.example.com"
+      ],
+      "control_evidencia": "",
+      "error": ""
+    }
+  ]
+}

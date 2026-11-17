@@ -1,0 +1,69 @@
+IACYBERSECURITY - Entregable técnico (ET)
+Hackathon Jalisco Internacional 2026 - Reto 03: Industria 4.0
+Israel Valeriano González González y Haziel González Casas
+Asesor: Pedro Ulises Martínez Rangel - CETI, plantel Río Santiago
+
+QUÉ HAY EN ESTA CARPETA
+  IACYBERSECURITY_codigo_fuente.zip   Código completo del prototipo.
+  LEEME_como_probar.txt               Este archivo.
+
+Dentro del ZIP:
+  cybersec_cms_lab/   El sistema: motor de ataque (attacks), análisis y
+                      parches (ai_patcher), panel (dashboard), medición
+                      (lab), el CMS de práctica (cms) y las pruebas (tests).
+  tienda_kirby/       La tienda en línea de práctica (segundo objetivo).
+  README.md           Documentación técnica. Conserva el nombre con el que
+                      nació el proyecto: CyberSec CMS Lab.
+
+CÓMO PROBARLO (unos 10 minutos)
+  Requisitos: Python 3.11 o posterior. No hacen falta privilegios de
+  administrador.
+
+  1. Descomprimir el ZIP y abrir una terminal en la carpeta
+     cybersec_cms_lab que contiene start.py.
+  2. python -m venv .venv
+     .venv\Scripts\activate            (Windows)
+     source .venv/bin/activate         (Linux y macOS)
+  3. pip install -r requirements.txt
+  4. python start.py --check
+  5. python start.py
+     Abre el panel en http://localhost:8501, el CMS en el puerto 5000 y la
+     tienda en el 8000.
+  6. En el panel: Operación > Pipeline > Ejecutar pipeline.
+
+  Análisis con IA (opcional): copiar .env.example como .env y escribir una
+  clave gratuita de Groq (console.groq.com/keys) en GROQ_API_KEY. El ZIP no
+  incluye ninguna clave. Sin clave el sistema funciona con las explicaciones
+  y los parches de su catálogo local.
+
+CÓMO REPRODUCIR LOS RESULTADOS DEL REPORTE
+  python -m lab.validation --reps 3     72 escenarios: 2 objetivos por 12
+                                        vectores por 3 repeticiones.
+  python -m lab.recon_validation        Rutas y archivos expuestos.
+  pytest                                Pruebas unitarias.
+  pytest -m slow                        Prueba de extremo a extremo.
+  Los informes quedan en la carpeta reports. No ejecutar la validación y
+  pytest al mismo tiempo: ambos modifican y restauran el código del objetivo.
+
+QUÉ ES DE PRUEBA Y QUÉ FALTA
+  - Las dos aplicaciones de práctica y todos sus datos son ficticios. Son un
+    banco de pruebas con doce vulnerabilidades sembradas a propósito. No
+    cuentan como datasets del reto.
+  - Los doce vectores y el parche automático solo corren contra esas dos
+    aplicaciones locales. Contra un sitio externo se usan los módulos de
+    reconocimiento y auditoría genérica, con la opción --authorized, y el
+    resultado es un informe con guía de corrección, sin parche automático.
+  - Falta generalizar el parcheador a código ajeno, ejecutar JavaScript e
+    iniciar sesión durante el recorrido, y probar el sistema en negocios
+    reales de Tonalá.
+
+USO RESPONSABLE
+  Usar estas herramientas solo contra sistemas propios o con autorización
+  por escrito. El acceso no autorizado a sistemas es delito (Código Penal
+  Federal, artículos 211 bis 1 y siguientes).
+
+USO DE INTELIGENCIA ARTIFICIAL
+  El prototipo usa un modelo de lenguaje abierto servido por Groq
+  (gpt-oss-120b como primera preferencia) para explicar hallazgos y proponer
+  parches; el modelo no decide veredictos. Durante el desarrollo usamos
+  Claude (Anthropic) como asistente de programación y documentación.

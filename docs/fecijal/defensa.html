@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Guía de defensa</title><style>
+@page { size: letter; margin: 2.5cm; }
+* { box-sizing: border-box; }
+body {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 11pt; line-height: 1.55; color: #111;
+  max-width: 17cm; margin: 0 auto; padding: 1.5cm 1cm;
+}
+h1 { font-size: 19pt; line-height: 1.25; margin: 0 0 .3em; }
+h2 { font-size: 14pt; margin: 1.6em 0 .5em; padding-bottom: .25em;
+     border-bottom: 1px solid #ccc; page-break-after: avoid; }
+h3 { font-size: 12pt; margin: 1.2em 0 .4em; page-break-after: avoid; }
+p, li { orphans: 3; widows: 3; }
+blockquote {
+  margin: 1em 0; padding: .6em 1em; border-left: 3px solid #999;
+  background: #f6f6f6; page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse; width: 100%; margin: 1em 0;
+  font-size: 9.5pt; page-break-inside: avoid;
+}
+th, td { border: 1px solid #bbb; padding: .4em .6em; text-align: left;
+         vertical-align: top; }
+th { background: #eee; font-weight: bold; }
+code { font-family: Consolas, 'Courier New', monospace; font-size: 9.5pt;
+       background: #f0f0f0; padding: .1em .3em; }
+pre { background: #f6f6f6; border: 1px solid #ddd; padding: .8em;
+      overflow-x: auto; page-break-inside: avoid; font-size: 9pt; }
+pre code { background: none; padding: 0; }
+hr { border: none; border-top: 1px solid #ccc; margin: 2em 0; }
+a { color: #000; text-decoration: none; }
+@media print { body { padding: 0; } a { text-decoration: none; } }
+</style></head>
+<body><h1>Guía de defensa</h1>
+<p>Para la fase presencial: 18 de noviembre de 2026, UNIVA Zapopan.
+<strong>Tres evaluadores especialistas</strong> por proyecto (punto 7.3 de la convocatoria).</p>
+<p>Este documento no es para leerse en voz alta. Es para estudiar hasta poder
+contestar sin él.</p>
+<hr />
+<h2>Parte 1 — Las cinco preguntas técnicas</h2>
+<p>Son las decisiones difíciles del proyecto. Si las contestas sin notas, la
+autoría del proyecto queda establecida sin discusión. Cada respuesta incluye
+la cifra, porque una respuesta con medición vale el doble.</p>
+<h3>1. ¿Por qué se descartó simhash para comparar páginas de error?</h3>
+<p><strong>Respuesta.</strong> Necesitaba decidir si dos respuestas del servidor eran la misma
+página de error o páginas distintas. feroxbuster resuelve eso con simhash y un
+umbral de distancia de Hamming de 3 sobre 64 bits. Lo implementé y lo medí: dos
+páginas de error idénticas salvo por la ruta solicitada me daban distancia 8,
+casi el triple del umbral.</p>
+<p>La causa es que simhash está diseñado para documentos grandes, donde un cambio
+pequeño mueve pocos bits del resumen. Una página de error no es un documento
+grande: la ruta es una fracción significativa de su contenido, así que cambiarla
+mueve muchos bits.</p>
+<p>Lo sustituí por dos pasos: primero normalizo el texto variable —la ruta probada,
+los números largos, el hexadecimal—, y después comparo con similitud de Jaccard,
+que es estable a cualquier longitud de documento.</p>
+<p><strong>La lección.</strong> Un umbral publicado por una herramienta reconocida es válido
+para su contexto, no para todos. Hay que medirlo contra el caso propio.</p>
+<hr />
+<h3>2. ¿Por qué hay que calibrar con nombres aleatorios antes de contar subdominios?</h3>
+<p><strong>Respuesta.</strong> Porque un dominio puede tener configurado un comodín DNS
+(<code>*.dominio</code>), y entonces <strong>cualquier</strong> nombre resuelve. Si pruebo una lista de
+70 subdominios contra una zona con comodín, los 70 "existen" y ninguno es real.</p>
+<p>Medido contra la zona de control: <strong>82 subdominios reportados contra 3 que
+existen de verdad.</strong> 79 falsos positivos.</p>
+<p>La solución es pedir primero nombres aleatorios —que por definición no deberían
+existir— y aprender qué responde esa zona a lo inexistente. Después, solo cuento
+como real el nombre que se distingue de esa respuesta: IP propia o CNAME propio.</p>
+<p><strong>La conexión.</strong> Es exactamente el mismo problema del dir-busting contra un sitio
+con ruta catch-all, trasladado al DNS. Ahí me costó 94 falsos positivos. El
+patrón es el mismo: <strong>nunca concluir de una respuesta sin saber primero qué
+responde el servidor cuando no hay nada.</strong></p>
+<hr />
+<h3>3. ¿Por qué un 429 "por minuto" y un 429 "por día" no se tratan igual?</h3>
+<p><strong>Respuesta.</strong> Los dos llegan como el mismo código de error HTTP 429, pero
+significan cosas opuestas.</p>
+<ul>
+<li><em>Por minuto</em> (límite de tokens por minuto): fui demasiado rápido. El remedio
+  es esperar unos segundos y reintentar <strong>con el mismo modelo</strong>.</li>
+<li><em>Por día</em> (cuota diaria del modelo): ese modelo ya no responde hoy. El remedio
+  es <strong>cambiar de modelo</strong>.</li>
+</ul>
+<p>La diferencia está en el mensaje: uno dice <code>try again in 5.3s</code>, el otro dice
+<code>per day</code>.</p>
+<p><strong>Por qué importa.</strong> Tratar un límite por minuto como cuota agotada descartó un
+modelo que habría respondido seis segundos después, y sirvió el resto de la
+corrida desde un modelo peor. Al revés también es malo: insistir contra un modelo
+sin cuota diaria consume toda la corrida sin obtener nada.</p>
+<p>El criterio que apliqué: un 429 sin detalle se lee como transitorio. Reintentar
+cuesta una espera; degradar cuesta toda la medición.</p>
+<hr />
+<h3>4. ¿Por qué una regla de detección que lee el registro de acceso no puede detectar una inyección enviada por POST?</h3>
+<p><strong>Respuesta.</strong> Porque el registro de acceso del servidor web solo guarda la
+línea de petición: método, ruta y versión. <strong>No guarda el cuerpo.</strong></p>
+<p>Si el ataque va en el cuerpo de un POST, lo único que queda escrito es
+<code>POST /tools/ping</code>, que es idéntico a lo que escribe un uso legítimo de esa
+misma herramienta. La regla no tendría con qué distinguirlos.</p>
+<p>Yo tenía una regla que declaraba detectar inyección de comandos en el registro
+de acceso. <strong>Nunca habría funcionado en producción</strong>, y mis pruebas no lo veían
+porque le pasaba un GET que el atacante real no envía.</p>
+<p>Lo corregí de dos formas: cada regla declara ahora de qué registro sale su
+señal, y <strong>6 de las 12 requieren instrumentar la aplicación</strong>. Además, una regla
+que dice salir del registro de la aplicación tiene que apoyarse en un campo que
+el servidor web no escribe —el cuerpo, o algo que solo la aplicación sabe, como
+si el recurso pedido era de otro usuario o si faltaba el token CSRF—.</p>
+<p><strong>La lección.</strong> Una regla que no se prueba contra el registro que va a leer no
+está probada. Es el mismo error de concluir a partir de datos que uno fabricó.</p>
+<hr />
+<h3>5. ¿Por qué el control negativo se evalúa antes que la reproducibilidad?</h3>
+<p><strong>Respuesta.</strong> Porque miden cosas distintas y una invalida a la otra.</p>
+<p>La reproducibilidad dice si la observación se repite. El control negativo dice
+si el criterio mide lo que afirma medir: repito la misma prueba con un valor
+inofensivo y observo si el criterio también se activa.</p>
+<p>Si evalúo primero la reproducibilidad, un hallazgo que se repite 3 de 3 veces
+pasa como sólido. Pero si su control también se activa 3 de 3, ese hallazgo no
+es reproducible: es un criterio defectuoso que se activa con cualquier cosa.
+La repetición de un criterio roto es tan estable como la de uno bueno.</p>
+<p>Por eso el orden es: control negativo primero, y solo si lo supera tiene sentido
+preguntar si se repite.</p>
+<p><strong>Y una distinción relacionada.</strong> Los veredictos son cuatro: confirmado,
+probable, refutado y no concluyente. Refutado y no concluyente no son lo mismo:
+<strong>no haber podido medir no es haber descartado.</strong> Un hallazgo que no pude
+comprobar no entra al informe, pero tampoco se declara falso.</p>
+<hr />
+<h2>Parte 2 — Las preguntas incómodas</h2>
+<p>Estas no son técnicas. Son las que ponen a prueba si el proyecto es tuyo y si
+entiendes sus límites. <strong>Contestarlas bien vale más que las cinco anteriores.</strong></p>
+<h3>«Tú construiste los objetivos y el detector. ¿No es circular que los encuentre todos?»</h3>
+<p><strong>No lo niegues. Tiene razón, y en parte.</strong> La respuesta honesta separa dos cosas:</p>
+<blockquote>
+<p>Es una observación correcta, y la declaro como limitación en el plan. Lo que
+el diseño demuestra es que el ciclo cierra: la vulnerabilidad está, se
+detecta, se corrige, y el reataque confirma que ya no funciona, con el
+objetivo aún operativo. Eso es una transición de estado y es válida
+independientemente de quién escribió el objetivo.</p>
+<p>Lo que no demuestra es que el detector generalice a código ajeno. La tasa de
+detección del 100 % no debe leerse como generalización, y así está escrito.</p>
+<p>Donde la medición sí es exigente es en los falsos positivos. El objetivo de
+control está construido para engañar a un escáner: responde 200 a cualquier
+ruta, anuncia métodos que luego rechaza, publica un banner con CVE, tiene un
+formulario de acceso en todas las páginas y cita un traceback en su
+contenido. Versiones anteriores de mi propio sistema sacaron 94 y 81 falsos
+positivos ahí. Que hoy saque cero es un resultado, no una comodidad.</p>
+<p>El siguiente paso que tengo identificado es medir contra Juice Shop y DVWA,
+que no escribí yo.</p>
+</blockquote>
+<h3>«¿Qué hiciste tú y qué hizo la inteligencia artificial?»</h3>
+<p>Está declarado en el Anexo 3 y en el historial del repositorio: 40 de las 42
+revisiones registran la asistencia. No lo ocultes — está a la vista con
+<code>git log</code>, y que lo declares primero es lo que lo vuelve un no-problema.</p>
+<p>La respuesta se sostiene sola si puedes contestar las cinco preguntas de la
+Parte 1. <strong>No argumentes tu autoría: demuéstrala contestando.</strong></p>
+<h3>«¿En qué eres distinto de ZAP, Burp o Nuclei?»</h3>
+<blockquote>
+<p>Esas herramientas detectan. Ninguna somete el hallazgo a un control negativo
+antes de reportarlo, ninguna verifica que la corrección cerró la
+vulnerabilidad, y ninguna publica su propia tasa de error. Mi aportación no
+es el escáner, es el método: corroborar antes de afirmar, y medirse contra
+verdad conocida.</p>
+</blockquote>
+<h3>«¿Esto no sirve para atacar sistemas ajenos?»</h3>
+<blockquote>
+<p>El motor aplica la restricción, no solo la interfaz: los doce vectores
+funcionan únicamente contra un objetivo local, sin excepción. Los módulos de
+reconocimiento exigen autorización explícita del operador para un host
+externo. Y las 12 reglas de detección que genera son para el lado defensivo:
+permiten a un administrador reconocer estos ataques en sus propios registros.</p>
+</blockquote>
+<hr />
+<h2>Parte 3 — Estructura de la exposición</h2>
+<p>Los evaluadores ven decenas de proyectos. La primera frase decide si te
+escuchan.</p>
+<p><strong>No abras con «hice un sistema de ciberseguridad».</strong> Abre con el problema:</p>
+<blockquote>
+<p>Un escáner de seguridad gratuito le entrega a una empresa pequeña un informe
+con ochenta hallazgos. Seis son reales. Nadie en esa empresa puede saber
+cuáles. Mi proyecto atacó ese problema y lo midió.</p>
+</blockquote>
+<p>Después, en orden:</p>
+<table>
+<thead>
+<tr>
+<th>Momento</th>
+<th>Qué mostrar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>El problema</td>
+<td>El informe inutilizable. Por qué los falsos positivos lo causan</td>
+</tr>
+<tr>
+<td>Que el problema es real</td>
+<td>ffuf, feroxbuster y Nuclei tienen funciones dedicadas a contenerlo</td>
+</tr>
+<tr>
+<td>Tu método</td>
+<td>Control negativo: repetir con un valor inofensivo. Explícalo con un ejemplo concreto</td>
+</tr>
+<tr>
+<td>Cómo lo mediste</td>
+<td>Verdad conocida y matriz de confusión. Aquí van las tablas</td>
+</tr>
+<tr>
+<td><strong>La demo</strong></td>
+<td>12 → 0 → 12 en vivo</td>
+</tr>
+<tr>
+<td>Tus errores</td>
+<td>Los 255 falsos positivos corregidos. Esta parte es la que te distingue</td>
+</tr>
+<tr>
+<td>Límites</td>
+<td>La circularidad y el benchmark pendiente. Dilo tú primero</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Sobre la demo.</strong> El ciclo completo corre en unos 80 segundos sin IA. Es
+verificable frente a ellos y casi ningún proyecto de feria puede decir eso.
+Ensáyalo con el equipo desconectado de internet, porque el aula puede no tener
+red.</p>
+<p><strong>Sobre los errores.</strong> Contra la intuición, la sección más fuerte de tu
+exposición es la de tus propios fallos. Un proyecto que presenta solo lo que
+funcionó parece un producto; uno que presenta lo que falló, cómo lo detectó y
+cuánto bajó el error, parece ciencia. La rúbrica del punto 7.5 califica
+«pensamiento crítico» y esto es exactamente eso.</p>
+<hr />
+<h2>Parte 4 — Antes de subir</h2>
+<ul>
+<li>[ ] Contesto las cinco preguntas de la Parte 1 sin notas</li>
+<li>[ ] Tengo la respuesta a la circularidad preparada y la digo yo primero</li>
+<li>[ ] La demo corre sin internet</li>
+<li>[ ] El tríptico está hecho (taller el 30 de octubre)</li>
+<li>[ ] Llevo los informes de <code>reports/</code> impresos, por si piden ver el respaldo</li>
+<li>[ ] Llevo la bitácora y el historial de revisiones</li>
+<li>[ ] Las cifras que digo coinciden con las del plan entregado</li>
+</ul></body></html>

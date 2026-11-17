@@ -1,0 +1,211 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>VIDEO_narracion</title><style>
+@page { size: letter; margin: 18mm 16mm 16mm; }
+* { box-sizing: border-box; }
+:root {
+  --navy:#1F3864; --teal:#0E7C7B; --amber:#E09F3E;
+  --tinta:#1b2534; --suave:#5A6370; --linea:#C4CCD6; --fondo:#F4F6F8;
+}
+body {
+  font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+  font-size: 10.5pt; line-height: 1.5; color: var(--tinta);
+  margin: 0; padding: 0;
+}
+
+/* Portadilla: el titulo del documento y de que proyecto es. */
+h1 {
+  font-size: 23pt; line-height: 1.15; color: var(--navy);
+  margin: 0 0 2mm; letter-spacing: -.2pt;
+}
+h1 + p.sub {
+  font-size: 12pt; color: var(--teal); font-weight: 600;
+  margin: 0 0 1mm;
+}
+p.meta {
+  font-size: 9.5pt; color: var(--suave); margin: 0 0 6mm;
+  padding-bottom: 4mm; border-bottom: 2.4pt solid var(--amber);
+}
+
+h2 {
+  font-size: 13.5pt; color: var(--navy); margin: 8mm 0 2.5mm;
+  padding-bottom: 1.2mm; border-bottom: 1px solid var(--linea);
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 11pt; color: var(--teal); margin: 5mm 0 1.5mm;
+  page-break-after: avoid;
+}
+p, li { orphans: 3; widows: 3; margin: 0 0 2.6mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1.2mm; }
+strong { color: var(--navy); }
+
+/* Un bloque gris claro, nunca oscuro: el mismo criterio de contraste que
+   exige el checklist del triptico. */
+blockquote {
+  margin: 3mm 0; padding: 3mm 4mm; background: var(--fondo);
+  border-left: 2.4pt solid var(--teal); page-break-inside: avoid;
+  font-size: 10pt;
+}
+blockquote p:last-child { margin-bottom: 0; }
+
+table {
+  border-collapse: collapse; width: 100%; margin: 3mm 0 5mm;
+  font-size: 9.5pt; page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid var(--linea); padding: 1.6mm 2.2mm;
+  text-align: left; vertical-align: top;
+}
+th { background: var(--navy); color: #fff; font-weight: 600; }
+tbody tr:nth-child(even) { background: var(--fondo); }
+
+hr { border: none; border-top: 1px solid var(--linea); margin: 7mm 0; }
+code { font-family: Consolas, monospace; font-size: 9.5pt;
+       background: var(--fondo); padding: .2mm 1mm; }
+
+/* Ficha de entrada de bitacora: lo que se copia a mano en el cuaderno. */
+.entrada {
+  border: 1px solid var(--linea); border-left: 3pt solid var(--teal);
+  padding: 3mm 4mm 2mm; margin: 0 0 4mm; page-break-inside: avoid;
+}
+.entrada h3 { margin-top: 0; }
+
+.pb { page-break-before: always; }
+.nota { font-size: 9pt; color: var(--suave); }
+</style></head><body>
+<h1>Narración del video, toma por toma</h1>
+<p class="sub">Para pegar en el generador de voz<br /></p>
+<p class="meta">IACYBERSECURITY · Hackathon Jalisco 2026 · Entregable <strong>VIDEO</strong><br /></p>
+<h2>Cómo usar esto</h2>
+<p>Cada toma trae <strong>la captura que le corresponde</strong>, <strong>cuánto dura</strong> y <strong>el texto<br />
+exacto</strong> que hay que convertir a voz. Los textos están escritos para ser<br />
+leídos en voz alta: frases cortas, sin paréntesis, sin siglas sin explicar.</p>
+<p>Genera cada bloque por separado, no todo de corrido: así puedes ajustar la<br />
+duración de una toma sin rehacer el resto.</p>
+<p><strong>Ajustes recomendados para la voz:</strong> español de México, velocidad normal o<br />
+ligeramente lenta. Si el generador lo permite, pausa larga entre tomas.</p>
+<p><strong>Duración total: 3 minutos 50 segundos.</strong> El margen hasta los 4 minutos es<br />
+para las transiciones.</p>
+<hr />
+<h2>Toma 1 — El problema · 25 s</h2>
+<p><strong>Imagen:</strong> <code>01_tienda_funcionando.png</code>, y a los 12 segundos<br />
+<code>02_tienda_registro.png</code></p>
+<blockquote>
+<p>Esta es una tienda en línea. Guarda los correos, las contraseñas y los<br />
+pedidos de sus clientes.</p>
+<p>Es nuestra. La escribimos para esta demostración y todos sus datos son<br />
+inventados.</p>
+<p>En Jalisco hay ciento seis mil ochocientos dieciséis negocios que ya usan<br />
+internet para su operación, según los Censos Económicos de dos mil<br />
+veinticuatro. El noventa y cuatro por ciento son microempresas. Ninguno<br />
+tiene cómo comprobar que esa conexión no es una puerta abierta.</p>
+</blockquote>
+<hr />
+<h2>Toma 2 — El tablero · 15 s</h2>
+<p><strong>Imagen:</strong> <code>03_tablero_inicio.png</code></p>
+<blockquote>
+<p>Este es el panel de control. Todo corre en la computadora de quien lo usa.<br />
+No hay servidor, no hay cuenta y los datos no salen del equipo.</p>
+</blockquote>
+<hr />
+<h2>Toma 3 — Atacar · 25 s</h2>
+<p><strong>Imagen:</strong> <code>04_ataques_antes.png</code>, y a los 10 segundos<br />
+<code>05_ataques_resultado.png</code></p>
+<blockquote>
+<p>El sistema lanza doce ataques del OWASP Top Diez. No son simulados: son<br />
+peticiones reales contra nuestra tienda.</p>
+<p>Inyección SQL, scripting entre sitios, ejecución remota por carga de<br />
+archivos, recorrido de rutas y ocho más.</p>
+</blockquote>
+<hr />
+<h2>Toma 4 — Lo que se sale · 20 s</h2>
+<p><strong>Imagen:</strong> <code>05_ataques_resultado.png</code>, ampliada sobre el hallazgo de<br />
+inyección SQL</p>
+<blockquote>
+<p>Aquí están los correos y las contraseñas de los clientes.</p>
+<p>Así de fácil se pueden salir.</p>
+</blockquote>
+<hr />
+<h2>Toma 5 — El control negativo · 35 s</h2>
+<p><strong>Imagen:</strong> <code>05_ataques_resultado.png</code>, señalando un hallazgo descartado</p>
+<blockquote>
+<p>Esta es la parte que nos distingue.</p>
+<p>Cada hallazgo se repite con un valor inofensivo en el mismo campo. Si el<br />
+criterio también se activa sin ataque, el hallazgo se descarta: no medía lo<br />
+que decía medir.</p>
+<p>Es el control de un experimento, aplicado a un criterio de software.</p>
+<p>Gracias a eso corregimos doscientos cincuenta y cinco falsos positivos de<br />
+nuestra propia herramienta durante el desarrollo. El buscador de rutas daba<br />
+noventa y cuatro. Ahora da cero.</p>
+</blockquote>
+<hr />
+<h2>Toma 6 — La inteligencia artificial explica · 35 s</h2>
+<p><strong>Imagen:</strong> <code>07_analisis_dossiers.png</code></p>
+<blockquote>
+<p>La inteligencia artificial explica en español qué pasó y propone la<br />
+corrección.</p>
+<p>Pero no decide. Nunca cambia un veredicto.</p>
+<p>Verificar es observar el efecto en el objetivo, y el modelo no toca el<br />
+objetivo. Si su corrección no pasa las validaciones, entra la del catálogo<br />
+local, y el informe dice cuál de las dos se aplicó.</p>
+</blockquote>
+<hr />
+<h2>Toma 7 — Aplicar · 20 s</h2>
+<p><strong>Imagen:</strong> <code>09_parches_aplicados.png</code></p>
+<blockquote>
+<p>Antes de escribir nada, guarda una copia del archivo original.</p>
+<p>Y no aplica una corrección que no compile, que pierda una función o cuyo<br />
+respaldo no coincida.</p>
+</blockquote>
+<hr />
+<h2>Toma 8 — Volver a atacar · 40 s</h2>
+<p><strong>Imagen:</strong> <code>10_verificacion.png</code>, y a los 25 segundos<br />
+<code>13_tienda_despues.png</code></p>
+<blockquote>
+<p>Y aquí está lo que ninguna herramienta hace: volver a atacar.</p>
+<p>Las doce quedaron cerradas.</p>
+<p>Y los cinco puntos de la prueba funcional siguen respondiendo. Cerrar la<br />
+falla no costó el servicio. Eso también se mide, porque mitigar rompiendo la<br />
+aplicación no es mitigar.</p>
+<p>La tienda sigue funcionando.</p>
+</blockquote>
+<hr />
+<h2>Toma 9 — Las cifras · 30 s</h2>
+<p><strong>Imagen:</strong> <code>11_postura.png</code> o <code>12_reporte.png</code></p>
+<blockquote>
+<p>Sobre setenta y dos escenarios: dos objetivos, doce vectores, tres<br />
+repeticiones.</p>
+<p>Detección cien por ciento. Mitigación verificada cien por ciento.<br />
+Funcionalidad preservada cien por ciento. Y cero falsos positivos.</p>
+</blockquote>
+<hr />
+<h2>Toma 10 — Lo que no se cumplió · 25 s</h2>
+<p><strong>Imagen:</strong> <code>12_reporte.png</code></p>
+<blockquote>
+<p>Un criterio no se cumplió. El análisis con inteligencia artificial tarda<br />
+entre veinticinco y cuarenta segundos, frente a un umbral de veinte.</p>
+<p>La causa está medida: es el límite de la cuenta gratuita, no el cómputo. La<br />
+detección, que no llama al modelo, tarda menos de un segundo.</p>
+<p>Lo decimos porque el umbral lo fijamos antes de medir.</p>
+</blockquote>
+<hr />
+<h2>Toma 11 — Cierre · 15 s</h2>
+<p><strong>Imagen:</strong> <code>03_tablero_inicio.png</code></p>
+<blockquote>
+<p>Todo esto corre en una computadora común. Sin servidor, sin cuenta, sin<br />
+permisos de administrador y con costo cero.</p>
+<p>Para los negocios de Tonalá que ya están conectados y no pueden pagar una<br />
+auditoría.</p>
+</blockquote>
+<hr />
+<h2>Antes de subirlo</h2>
+<ul>
+<li>[ ] Las cifras habladas coinciden con las que se ven en pantalla.</li>
+<li>[ ] En ningún momento se ve una dirección que no sea <code>127.0.0.1</code>.</li>
+<li>[ ] Se dice en voz alta que los objetivos son propios.</li>
+<li>[ ] Se dice el criterio que no se cumplió.</li>
+<li>[ ] Dura cuatro minutos o menos.</li>
+<li>[ ] En YouTube queda <strong>no listado</strong> o <strong>público</strong>, nunca privado.</li>
+</ul>
+</body></html>

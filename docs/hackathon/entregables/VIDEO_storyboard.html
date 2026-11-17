@@ -1,0 +1,210 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>VIDEO_storyboard</title><style>
+@page { size: letter; margin: 18mm 16mm 16mm; }
+* { box-sizing: border-box; }
+:root {
+  --navy:#1F3864; --teal:#0E7C7B; --amber:#E09F3E;
+  --tinta:#1b2534; --suave:#5A6370; --linea:#C4CCD6; --fondo:#F4F6F8;
+}
+body {
+  font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+  font-size: 10.5pt; line-height: 1.5; color: var(--tinta);
+  margin: 0; padding: 0;
+}
+
+/* Portadilla: el titulo del documento y de que proyecto es. */
+h1 {
+  font-size: 23pt; line-height: 1.15; color: var(--navy);
+  margin: 0 0 2mm; letter-spacing: -.2pt;
+}
+h1 + p.sub {
+  font-size: 12pt; color: var(--teal); font-weight: 600;
+  margin: 0 0 1mm;
+}
+p.meta {
+  font-size: 9.5pt; color: var(--suave); margin: 0 0 6mm;
+  padding-bottom: 4mm; border-bottom: 2.4pt solid var(--amber);
+}
+
+h2 {
+  font-size: 13.5pt; color: var(--navy); margin: 8mm 0 2.5mm;
+  padding-bottom: 1.2mm; border-bottom: 1px solid var(--linea);
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 11pt; color: var(--teal); margin: 5mm 0 1.5mm;
+  page-break-after: avoid;
+}
+p, li { orphans: 3; widows: 3; margin: 0 0 2.6mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1.2mm; }
+strong { color: var(--navy); }
+
+/* Un bloque gris claro, nunca oscuro: el mismo criterio de contraste que
+   exige el checklist del triptico. */
+blockquote {
+  margin: 3mm 0; padding: 3mm 4mm; background: var(--fondo);
+  border-left: 2.4pt solid var(--teal); page-break-inside: avoid;
+  font-size: 10pt;
+}
+blockquote p:last-child { margin-bottom: 0; }
+
+table {
+  border-collapse: collapse; width: 100%; margin: 3mm 0 5mm;
+  font-size: 9.5pt; page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid var(--linea); padding: 1.6mm 2.2mm;
+  text-align: left; vertical-align: top;
+}
+th { background: var(--navy); color: #fff; font-weight: 600; }
+tbody tr:nth-child(even) { background: var(--fondo); }
+
+hr { border: none; border-top: 1px solid var(--linea); margin: 7mm 0; }
+code { font-family: Consolas, monospace; font-size: 9.5pt;
+       background: var(--fondo); padding: .2mm 1mm; }
+
+/* Ficha de entrada de bitacora: lo que se copia a mano en el cuaderno. */
+.entrada {
+  border: 1px solid var(--linea); border-left: 3pt solid var(--teal);
+  padding: 3mm 4mm 2mm; margin: 0 0 4mm; page-break-inside: avoid;
+}
+.entrada h3 { margin-top: 0; }
+
+.pb { page-break-before: always; }
+.nota { font-size: 9pt; color: var(--suave); }
+</style></head><body>
+<h1>Storyboard del video</h1>
+<p class="sub">Qué imagen, qué se oye y cuántos segundos<br /></p>
+<p class="meta">IACYBERSECURITY · Hackathon Jalisco 2026 · Entregable <strong>VIDEO</strong> · 3 min 50 s<br /></p>
+<h2>Cómo montarlo</h2>
+<p>Sirve cualquier editor gratuito: <strong>Canva</strong>, <strong>CapCut</strong> o <strong>Clipchamp</strong>. El<br />
+procedimiento es el mismo en los tres:</p>
+<ol>
+<li>Crear un proyecto en <strong>1920 × 1080</strong>.</li>
+<li>Arrastrar las imágenes de <code>capturas_video/</code> en el orden de la tabla.</li>
+<li>Poner a cada una la duración de la columna «segundos».</li>
+<li>Generar la voz de cada toma con el texto de <code>VIDEO_narracion.md</code> y<br />
+   colocarla debajo de su imagen.</li>
+<li>Ajustar: si la voz dura más que la imagen, alargar la imagen — <strong>nunca<br />
+   acelerar la voz</strong>.</li>
+</ol>
+<p><strong>Transiciones:</strong> un fundido de medio segundo entre tomas. Nada más. Las<br />
+transiciones llamativas distraen de lo que se está demostrando.</p>
+<h2>La tabla</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Segundos</th>
+<th>Imagen</th>
+<th>Qué se oye (resumen)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>0:00 – 0:12</td>
+<td><code>01_tienda_funcionando.png</code></td>
+<td>Una tienda que guarda datos de clientes. Es nuestra</td>
+</tr>
+<tr>
+<td>2</td>
+<td>0:12 – 0:25</td>
+<td><code>02_tienda_registro.png</code></td>
+<td>106 816 negocios conectados en Jalisco, 94 % micro</td>
+</tr>
+<tr>
+<td>3</td>
+<td>0:25 – 0:40</td>
+<td><code>03_tablero_inicio.png</code></td>
+<td>El panel. Todo corre en el equipo del usuario</td>
+</tr>
+<tr>
+<td>4</td>
+<td>0:40 – 0:50</td>
+<td><code>04_ataques_antes.png</code></td>
+<td>Doce ataques del OWASP Top 10, reales</td>
+</tr>
+<tr>
+<td>5</td>
+<td>0:50 – 1:05</td>
+<td><code>05_ataques_resultado.png</code></td>
+<td>Lo que encontró</td>
+</tr>
+<tr>
+<td>6</td>
+<td>1:05 – 1:25</td>
+<td><code>05_ataques_resultado.png</code> <em>(ampliada en el hallazgo SQL)</em></td>
+<td>Aquí están los correos y las contraseñas</td>
+</tr>
+<tr>
+<td>7</td>
+<td>1:25 – 2:00</td>
+<td><code>05_ataques_resultado.png</code> <em>(ampliada en un descartado)</em></td>
+<td><strong>El control negativo.</strong> 255 falsos positivos propios corregidos</td>
+</tr>
+<tr>
+<td>8</td>
+<td>2:00 – 2:35</td>
+<td><code>07_analisis_dossiers.png</code></td>
+<td>La IA explica y propone, pero no decide</td>
+</tr>
+<tr>
+<td>9</td>
+<td>2:35 – 2:55</td>
+<td><code>09_parches_aplicados.png</code></td>
+<td>Guarda respaldo y valida antes de aplicar</td>
+</tr>
+<tr>
+<td>10</td>
+<td>2:55 – 3:20</td>
+<td><code>10_verificacion.png</code></td>
+<td><strong>Vuelve a atacar.</strong> Las doce cerradas, 5 de 5 puntos vivos</td>
+</tr>
+<tr>
+<td>11</td>
+<td>3:20 – 3:35</td>
+<td><code>13_tienda_despues.png</code></td>
+<td>La tienda sigue funcionando</td>
+</tr>
+<tr>
+<td>12</td>
+<td>3:35 – 3:50</td>
+<td><code>11_postura.png</code></td>
+<td>Las cifras, y el criterio que no se cumplió</td>
+</tr>
+</tbody>
+</table>
+<h2>Los dos momentos que hay que ampliar</h2>
+<p>Las tomas <strong>6</strong> y <strong>7</strong> usan la misma captura, ampliada sobre dos zonas<br />
+distintas. En el editor se hace con <em>zoom</em> o recortando la imagen:</p>
+<ul>
+<li><strong>Toma 6:</strong> el hallazgo de <strong>inyección SQL</strong>, donde se ven los correos y las<br />
+  contraseñas que salieron. Es la imagen que convence.</li>
+<li><strong>Toma 7:</strong> un hallazgo marcado como <strong>descartado por el control negativo</strong>.<br />
+  Es la idea que distingue al proyecto, y hay que verla, no solo oírla.</li>
+</ul>
+<p>Si en la captura no se distingue bien alguno de los dos, pídeme la captura<br />
+ampliada de esa zona: se vuelve a tomar enfocada.</p>
+<h2>Lo que este video tiene que dejar probado</h2>
+<p>El kit pide «demostración de tu software funcionando» y «resultados<br />
+observables». Estos son los seis momentos que lo demuestran:</p>
+<ol>
+<li>El software corriendo, no diapositivas de él — tomas 3 a 5.</li>
+<li>Un ataque real <strong>y su efecto</strong> — toma 6.</li>
+<li>El control negativo <strong>descartando</strong> algo — toma 7.</li>
+<li>La corrección aplicándose, con respaldo — toma 9.</li>
+<li>El <strong>reataque</strong> — toma 10.</li>
+<li>La aplicación <strong>sigue viva</strong> después — toma 11.</li>
+</ol>
+<p>Si al montarlo alguno de los seis no se ve con claridad, el video no cumple,<br />
+por bien que suene la voz.</p>
+<h2>Dos avisos</h2>
+<p><strong>Las capturas son de una corrida real</strong>, tomada el día que se generaron. Las<br />
+cifras que se vean en pantalla son las de esa corrida. Si la narración dice un<br />
+número y la pantalla dice otro, manda la pantalla: hay que corregir la voz.</p>
+<p><strong>Con imágenes fijas se cumple, pero una grabación de pantalla demuestra<br />
+mejor.</strong> Si antes de la entrega hay media hora, graben la pasada completa con<br />
+el guion de rodaje: lo que se ve moverse convence más que lo que se ve quieto.</p>
+</body></html>

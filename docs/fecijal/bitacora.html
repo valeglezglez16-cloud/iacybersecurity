@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Bitácora de desarrollo</title><style>
+@page { size: letter; margin: 2.5cm; }
+* { box-sizing: border-box; }
+body {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 11pt; line-height: 1.55; color: #111;
+  max-width: 17cm; margin: 0 auto; padding: 1.5cm 1cm;
+}
+h1 { font-size: 19pt; line-height: 1.25; margin: 0 0 .3em; }
+h2 { font-size: 14pt; margin: 1.6em 0 .5em; padding-bottom: .25em;
+     border-bottom: 1px solid #ccc; page-break-after: avoid; }
+h3 { font-size: 12pt; margin: 1.2em 0 .4em; page-break-after: avoid; }
+p, li { orphans: 3; widows: 3; }
+blockquote {
+  margin: 1em 0; padding: .6em 1em; border-left: 3px solid #999;
+  background: #f6f6f6; page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse; width: 100%; margin: 1em 0;
+  font-size: 9.5pt; page-break-inside: avoid;
+}
+th, td { border: 1px solid #bbb; padding: .4em .6em; text-align: left;
+         vertical-align: top; }
+th { background: #eee; font-weight: bold; }
+code { font-family: Consolas, 'Courier New', monospace; font-size: 9.5pt;
+       background: #f0f0f0; padding: .1em .3em; }
+pre { background: #f6f6f6; border: 1px solid #ddd; padding: .8em;
+      overflow-x: auto; page-break-inside: avoid; font-size: 9pt; }
+pre code { background: none; padding: 0; }
+hr { border: none; border-top: 1px solid #ccc; margin: 2em 0; }
+a { color: #000; text-decoration: none; }
+@media print { body { padding: 0; } a { text-decoration: none; } }
+</style></head>
+<body><h1>Bitácora de desarrollo</h1>
+<p>Proyecto: sistema de auditoría de seguridad web con verificación de hallazgos.
+FECIJal 2026 — Sistemas Informáticos (SI), nivel bachillerato.</p>
+<p>Periodo: <strong>29 de mayo — 22 de septiembre de 2026</strong> (117 días).
+Registro: <strong>42 revisiones</strong> con control de versiones (Git), cada una fechada,
+con su motivo documentado y su cambio de código asociado.</p>
+<p>Nota metodológica: esta bitácora no se redactó al final. Se deriva del
+historial de control de versiones del proyecto, que registra cada cambio en el
+momento en que se hizo. Las fechas, los mensajes y el contenido de cada
+revisión son verificables en el repositorio con <code>git log</code>.</p>
+<hr />
+<h2>Fase 1 — Construcción del laboratorio (29 de mayo de 2026)</h2>
+<p>Revisiones 1 a 12.</p>
+<p>Se construye la base del sistema: los dos objetivos web deliberadamente
+vulnerables, el catálogo de 12 vulnerabilidades como fuente única de verdad, el
+motor de ataque, el módulo de parcheo y el panel de control.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Revisión</th>
+<th>Qué aporta</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Bootstrap del repositorio</td>
+<td>Estructura, documentación y herramientas</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Score de confianza por hallazgo</td>
+<td>Primer intento de acotar falsos positivos</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>verify_patch_closes</code></td>
+<td><strong>Se cierra el ciclo: atacar → parchear → reverificar</strong></td>
+</tr>
+<tr>
+<td>4</td>
+<td>Moderación de peticiones del fuzzer</td>
+<td>Respeto a <code>robots.txt</code> y limitación de ritmo</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Mapeo de versión de software a CVE</td>
+<td>Reconocimiento por banner</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Exportador de informe en PDF</td>
+<td>Entregable para el auditado</td>
+</tr>
+<tr>
+<td>7-10</td>
+<td>Panel de control</td>
+<td>Agrupación de pestañas, verificación automática del parche</td>
+</tr>
+<tr>
+<td>11-12</td>
+<td>Documentación y limpieza</td>
+<td>Changelog y análisis estático</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Resultado de la fase.</strong> El sistema completo funciona de extremo a extremo.
+La revisión 3 establece la característica que define al proyecto: no basta con
+detectar y parchear, hay que volver a atacar para comprobar que el parche
+cerró la vulnerabilidad.</p>
+<hr />
+<h2>Fase 2 — Medición reproducible (31 de agosto de 2026)</h2>
+<p>Revisión 13.</p>
+<p>Se detecta que el ciclo de parcheo tenía defectos y que el proyecto carecía de
+una medición formal. Se construye el arnés de validación: levanta cada objetivo
+en estado vulnerable, lo ataca, aplica los 12 parches, lo vuelve a atacar y
+mide detección, mitigación, preservación funcional, tiempos y matriz de
+confusión.</p>
+<p><strong>Resultado de la fase.</strong> El proyecto pasa de "funciona" a "está medido". A
+partir de aquí, cualquier cambio en los criterios de detección debe
+comprobarse volviendo a correr el arnés.</p>
+<hr />
+<h2>Fase 3 — El problema de los falsos positivos (18 de septiembre de 2026)</h2>
+<p>Revisiones 14 a 19. <strong>La fase más importante del proyecto.</strong></p>
+<p>Al correr el sistema contra objetivos reales —no contra el laboratorio
+propio— aparecen falsos positivos en cantidad. La fase se dedica íntegramente
+a encontrar su causa y a corregirla, midiendo antes y después en cada caso.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Revisión</th>
+<th>Medición</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>14</td>
+<td>Blindaje de criterios y dispersión entre corridas</td>
+<td>Se añade la desviación típica: la media dice cuánto, la dispersión dice si se repite</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Corroboración contra hosts desplegados</td>
+<td><strong>81 hallazgos → 6.</strong> 75 eran falsos</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Dir-busting calibrado</td>
+<td><strong>94 falsos positivos → 0</strong></td>
+</tr>
+<tr>
+<td>19</td>
+<td>Corroboración de cada exposición, con evidencia</td>
+<td>Se exige reproducibilidad y control negativo antes de afirmar</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Las tres causas encontradas.</strong> Las tres nacen del mismo error de fondo: leer
+como salida de la aplicación algo que no lo era.</p>
+<ol>
+<li>
+<p><strong>Dir-busting sin calibrar.</strong> El criterio "si no devuelve 404, existe"
+   falla contra un sitio con ruta catch-all: la lista entera de rutas
+   "existía". Se adopta la calibración con rutas aleatorias de ffuf.</p>
+</li>
+<li>
+<p><strong>Eco del framework.</strong> Flask responde con un redireccionamiento cuyo cuerpo
+   contiene la URL solicitada, con el payload dentro. El sistema leía ese eco
+   como prueba de ejecución de comandos: 37 hallazgos falsos en un endpoint
+   que solo redirige.</p>
+</li>
+<li>
+<p><strong>Marcador en respuesta no-HTML.</strong> Un endpoint que devuelve JSON contenía
+   el marcador de XSS porque una petición anterior había registrado un usuario
+   con ese nombre. Ni era reflexión del parámetro, ni un carácter <code>&lt;</code> dentro de
+   una cadena JSON abre una etiqueta: 37 hallazgos falsos más.</p>
+</li>
+</ol>
+<p><strong>Resultado de la fase.</strong> Se establece la regla metodológica que rige el resto
+del proyecto: <strong>al añadir un criterio de detección, preguntarse siempre quién
+escribió ese byte.</strong></p>
+<hr />
+<h2>Fase 4 — Reconocimiento externo y trazabilidad (20 y 21 de septiembre de 2026)</h2>
+<p>Revisiones 20 a 39.</p>
+<p>Se extiende el alcance del reconocimiento al nivel de dominio (DNS,
+subdominios, correo, certificado, puertos) y se conecta el proyecto con los
+marcos de referencia del sector.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Revisión</th>
+<th>Qué aporta</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>20</td>
+<td>Análisis de dominio con control negativo por hallazgo</td>
+<td>Cada tipo de hallazgo con su propio control</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Nada entra al informe sin corroborar</td>
+<td><strong>7 falsos positivos → 0</strong></td>
+</tr>
+<tr>
+<td>24</td>
+<td>La API se conecta sola y su estado se comprueba</td>
+<td>Se deja de suponer el estado y se mide</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Elegir el modelo que la cuenta tiene</td>
+<td>Degradación entre modelos</td>
+</tr>
+<tr>
+<td>27, 30, 31</td>
+<td>Trazabilidad a MITRE ATT&amp;CK, CAPEC y D3FEND</td>
+<td>Cada vector mapeado a técnica y táctica adversaria</td>
+</tr>
+<tr>
+<td>28, 37</td>
+<td>Reglas de detección (Sigma)</td>
+<td><strong>Se añade el eslabón que faltaba: atacar → detectar → parchear → verificar</strong></td>
+</tr>
+<tr>
+<td>29</td>
+<td>RDAP</td>
+<td>Estado de registro del dominio</td>
+</tr>
+<tr>
+<td>32, 35, 38</td>
+<td>Límites de la API del modelo</td>
+<td>Tres límites distintos, cada uno con su remedio</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Los cuatro falsos positivos del reconocimiento externo.</strong> El objetivo de
+control resultó ser demasiado amable: no reproducía las trampas de un sitio
+real. Al añadírselas aparecieron 7 hallazgos en un objetivo que no tiene
+ninguno.</p>
+<ul>
+<li><strong>CVE inferido del banner.</strong> <code>Server: Apache/2.4.49</code> no implica
+  vulnerabilidad: las distribuciones aplican el parche y conservan el número de
+  versión. Los CVE pasan a ser hipótesis etiquetadas, fuera del informe.</li>
+<li><strong>Método peligroso leído de la cabecera <code>Allow</code>.</strong> El <code>Allow</code> de una
+  respuesta 405 enumera justamente lo que el servidor rechaza. Se pasa a
+  lanzar el método, como indica la guía WSTG de OWASP.</li>
+<li><strong>Fuga que era contenido del sitio.</strong> Una página de ayuda que cita un
+  traceback hace que el patrón aparezca en toda respuesta. Control: la página
+  base.</li>
+<li><strong>"Posible WAF" por un 403.</strong> Hay filtros que rechazan cualquier petición
+  con parámetros, lleve payload o no. Control: la misma URL con un valor
+  inofensivo.</li>
+</ul>
+<p><strong>La lección de la revisión 37.</strong> Las reglas de detección se habían probado
+contra registros escritos a mano. Al probarlas contra el registro real del
+sistema bajo ataque se descubrió que una regla declaraba detectar inyección de
+comandos en el registro de acceso, cuando la herramienta se invoca por POST y
+lo único que queda escrito es la línea de petición: <strong>la regla no habría
+disparado nunca en producción</strong>. Otras dos disparaban 16 y 2 veces contra
+tráfico legítimo. Es el mismo error de la fase 3, en versión de detección:
+concluir a partir de datos que uno mismo fabricó.</p>
+<hr />
+<h2>Fase 5 — Criptografía y transporte de correo (22 de septiembre de 2026)</h2>
+<p>Revisiones 40 a 42.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Revisión</th>
+<th>Qué aporta</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>40</td>
+<td>No hay hallazgo sin respuesta del objetivo</td>
+<td>Invariante estructural: si no volvió ni una respuesta, no se emite hallazgo</td>
+</tr>
+<tr>
+<td>41</td>
+<td>Criptografía TLS</td>
+<td>Criterios portados de SSLyze y testssl.sh</td>
+</tr>
+<tr>
+<td>42</td>
+<td>Transporte de correo (MTA-STS, TLS-RPT)</td>
+<td>RFC 8461 y RFC 8460</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dos falsos positivos evitados, ambos contra servidores bien configurados</strong>,
+que es el error más caro de todos:</p>
+<ul>
+<li><strong>TLS 1.3 renombró las suites.</strong> <code>TLS_AES_256_GCM_SHA384</code> no lleva el
+  intercambio de claves en el nombre porque en TLS 1.3 la confidencialidad
+  persistente es obligatoria (RFC 8446). Buscar <code>ECDHE</code> en el nombre marcaría
+  como inseguros justamente a los servidores mejor configurados.</li>
+<li><strong>Una clave EC de 256 bits no es una clave de 256 bits.</strong> Equivale a RSA de
+  unos 3072. Aplicarle el umbral de RSA marcaría casi todos los certificados
+  modernos. El umbral se aplica por tipo de clave.</li>
+</ul>
+<hr />
+<h2>Resumen del recorrido</h2>
+<table>
+<thead>
+<tr>
+<th>Indicador</th>
+<th>Al inicio</th>
+<th>Al cierre</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vulnerabilidades del catálogo</td>
+<td>12</td>
+<td>12</td>
+</tr>
+<tr>
+<td>Objetivos auditables</td>
+<td>1 (laboratorio)</td>
+<td>Cualquier objetivo autorizado</td>
+</tr>
+<tr>
+<td>Etapas del ciclo</td>
+<td>Atacar → parchear</td>
+<td>Atacar → <strong>detectar</strong> → parchear → <strong>verificar</strong></td>
+</tr>
+<tr>
+<td>Corroboración de hallazgos</td>
+<td>Ninguna</td>
+<td>Control negativo + reproducibilidad</td>
+</tr>
+<tr>
+<td>Medición propia</td>
+<td>Ninguna</td>
+<td>3 matrices de confusión con verdad conocida</td>
+</tr>
+<tr>
+<td>Falsos positivos corregidos</td>
+<td>—</td>
+<td><strong>255 medidos y eliminados</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Desglose de los 255, cada cifra medida en su propio escenario y no
+intercambiable con las demás (son módulos, objetivos y corridas distintos):</p>
+<table>
+<thead>
+<tr>
+<th>Módulo</th>
+<th style="text-align: right;">Antes</th>
+<th style="text-align: right;">Después</th>
+<th style="text-align: right;">Falsos eliminados</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Descubrimiento de rutas</td>
+<td style="text-align: right;">94</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>94</strong></td>
+</tr>
+<tr>
+<td>Auditoría genérica (fuzzer)</td>
+<td style="text-align: right;">81 hallazgos</td>
+<td style="text-align: right;">6 hallazgos</td>
+<td style="text-align: right;"><strong>75</strong></td>
+</tr>
+<tr>
+<td>Análisis de dominio (subdominios)</td>
+<td style="text-align: right;">82</td>
+<td style="text-align: right;">3 reales</td>
+<td style="text-align: right;"><strong>79</strong></td>
+</tr>
+<tr>
+<td>Reconocimiento externo</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>7</strong></td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"><strong>Total</strong></td>
+<td style="text-align: right;"><strong>255</strong></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Evidencia complementaria disponible</h2>
+<ul>
+<li><strong>Historial completo de control de versiones</strong>: 42 revisiones fechadas,
+  consultable con <code>git log --reverse --date=short</code>.</li>
+<li><strong>Informes generados por el propio sistema</strong> en la carpeta <code>reports/</code>:
+  validación (tablas 9, 10 y 11 con matriz de confusión), reconocimiento,
+  análisis de dominio, anexo de trazabilidad y reglas de detección, con marca
+  de tiempo cada uno.</li>
+<li><strong>757 pruebas automatizadas</strong> (en 44 archivos) que fijan los criterios endurecidos,
+  de modo que un cambio futuro no pueda relajarlos en silencio.</li>
+<li><strong>Tres arneses de medición</strong> ejecutables por línea de órdenes, que
+  reproducen las matrices de confusión reportadas.</li>
+</ul></body></html>

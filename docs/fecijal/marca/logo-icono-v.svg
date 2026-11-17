@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="IACIBERSECURITY">
+  <title>IACIBERSECURITY</title>
+  <desc>Ciclo cerrado: el anillo es atacar, detectar, parchear y verificar. El trazo interior es a la vez la palomita de verificacion y la V de Vale.</desc>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Tres cuartos del ciclo: lo que cualquier herramienta hace. -->
+    <path d="M 32 8 A 24 24 0 1 1 8 32"
+          stroke="currentColor" stroke-opacity=".32" stroke-width="5"/>
+    <!-- El ultimo tramo, en azul: verificar el cierre. -->
+    <path d="M 8 32 A 24 24 0 0 1 20.6 10.9" stroke="#0a84ff" stroke-width="5"/>
+    <path d="M 20.6 10.9 L 21.7 18.4 M 20.6 10.9 L 28.1 12"
+          stroke="#0a84ff" stroke-width="5"/>
+    <!-- El brazo izquierdo se alarga y se levanta hasta que el trazo
+         lee como V; el derecho sigue mas alto, que es lo que lo
+         mantiene legible como palomita. Una forma, dos lecturas. -->
+    <path d="M 21.5 24.5 L 30 40 L 44 21.5"
+          stroke="currentColor" stroke-width="5.5"/>
+  </g>
+</svg>

@@ -1,0 +1,41 @@
+IACYBERSECURITY - Video demostrativo
+Hackathon Jalisco Internacional 2026 - Reto 03: Industria 4.0
+
+ARCHIVO
+  VIDEO_IACYBERSECURITY_demostracion.mp4   1920 x 1080, 3 min 30 s, con voz y subtítulos.
+
+PARA SUBIRLO A YOUTUBE
+  Título:       IACYBERSECURITY - Hackathon Jalisco 2026 - Reto 03 Industria 4.0
+  Visibilidad:  No listado o Público. Nunca privado.
+  Descripción:  Demostración de IACYBERSECURITY, un sistema que ataca, corrobora,
+                corrige y verifica la seguridad de una aplicación web. Los
+                objetivos atacados son propios, corren en 127.0.0.1 y sus datos
+                son ficticios. La narración es una voz sintética generada con
+                inteligencia artificial. Equipo: (número de equipo).
+  Después, pegar el enlace en VIDEO_enlace_YouTube.txt.
+
+DE DÓNDE SALE CADA IMAGEN
+  Tomas 1 a 3    Capturas del 10 de noviembre: el sitio de práctica y el panel.
+  Toma 4         Salida real del motor de ataques, ejecutado para el video contra
+                 el sitio de práctica: 12 de 12 vectores.
+  Toma 5         Salida real del auditor con verificación: 9 hallazgos, 5
+                 confirmados y 4 descartados. La gráfica usa las cifras medidas
+                 por el equipo (255 falsos positivos corregidos).
+  Toma 6         Captura del panel con el modelo en línea (expedientes de la IA).
+  Toma 7         Captura de la pestaña Parches.
+  Tomas 8 y 9    Captura de Análisis > Validación, medición del 2 de noviembre.
+  Toma 10        Tabla con los criterios y resultados del reporte científico.
+
+CAMBIOS EN LA NARRACIÓN RESPECTO A VIDEO_narracion.md
+  Toma 1: "En el estado, el noventa y cuatro por ciento de los negocios son
+          microempresas, y una microempresa no tiene con qué comprobar...".
+          El 94 % es de todos los negocios del estado, no de los conectados.
+  Toma 8: "el paso que no encontramos en las herramientas que revisamos",
+          en lugar de "lo que ninguna herramienta hace".
+  Toma 4: los correos y contraseñas salen por el vector de divulgación de
+          información (GET /api/users). La inyección SQL da acceso al panel de
+          administración sin contraseña. En pantalla se ven los dos.
+
+VOZ
+  Kokoro (modelo abierto), voz em_alex, español latinoamericano. Los audios por
+  toma están en la carpeta audio, por si quieren cambiar la voz de una toma.

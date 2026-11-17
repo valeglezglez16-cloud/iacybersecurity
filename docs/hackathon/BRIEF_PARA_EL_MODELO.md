@@ -156,7 +156,17 @@ https://www.inegi.org.mx/contenidos/saladeprensa/boletines/2025/ce/CE_2024_Def_J
 > ya están conectados, la inmensa mayoría son microempresas, y ninguno tiene con
 > qué comprobar que esa conexión no es una puerta abierta.
 
-**Segundo dataset — falta elegir entre dos, según lo que se consiga:**
+**Dataset #20 del catálogo — Censo Económico (INEGI).** «Producción, valor
+agregado, empleo y establecimientos **por sector y municipio** en Jalisco».
+Es la fuente de la tabla de Tonalá de la sección 4.2. **Con #27 y #20 ya están
+los dos obligatorios**, y los dos son entradas distintas del catálogo del
+anexo A.
+
+⚠ **Riesgo a tener en cuenta:** #20 y #27 salen los dos de los Censos
+Económicos 2024. Son entradas separadas del catálogo, así que cumplen la letra
+de la indicación 2, pero un jurado estricto podría leerlos como una sola fuente.
+**Recomendación: sumar un tercero de otro instrumento** para que no haya
+discusión:
 
 - **#09 DENUE (INEGI)** — registro georreferenciado de empresas por giro, tamaño
   y ubicación. Es el mejor para **delimitar el municipio** y contar el universo
@@ -166,15 +176,54 @@ https://www.inegi.org.mx/contenidos/saladeprensa/boletines/2025/ce/CE_2024_Def_J
   socioeconómicos y de servicios. Accesible sin token. Alternativa si el DENUE
   no se consigue.
 - **#23 ENAPROCE (INEGI, 2018)** — nivel de tecnificación, adopción digital y
-  **capacitación** en MIPYMES. Útil como tercero: justifica que la herramienta
-  explique en español y corra sin especialista.
+  **capacitación** en MIPYMES. Es otro instrumento (encuesta, no censo) y
+  justifica una decisión de diseño: si las MIPYMES tienen poca capacitación, la
+  herramienta tiene que explicar en español y correr sin especialista. **Es el
+  tercero más fácil de conseguir y el que mejor cierra el argumento.**
 
 ⚠ **Una cifra que NO se debe usar:** un buscador atribuyó a Jalisco «6.1 % de
 unidades económicas con ventas por internet». Se fue al comunicado oficial y
 **no está ahí** — venía de un análisis del ITESO, no del censo. No citarla como
 dato del INEGI.
 
-### 4.2 Resultados medidos del sistema
+### 4.2 El municipio: Tonalá — y por qué
+
+**Tonalá está elegido.** No por cercanía: por lo que dicen los datos.
+
+Fuente: INEGI, *Censos Económicos 2024 — Minimonografía Jalisco*, tabla 2,
+«Los 10 municipios con mayor participación según variables seleccionadas, 2023».
+https://www.inegi.org.mx/contenidos/programas/ce/2024/doc/mjal_ce24.pdf
+
+| Municipio | Unidades económicas | Personal ocupado | Remuneraciones | Valor agregado |
+|---|---|---|---|---|
+| Guadalajara | 24.5 % | 30.2 % | 29.9 % | 28.8 % |
+| Zapopan | 13.3 % | 19.9 % | 24.7 % | 24.0 % |
+| San Pedro Tlaquepaque | 6.7 % | 7.4 % | 8.4 % | 9.5 % |
+| Tlajomulco de Zúñiga | 4.9 % | 6.6 % | 9.0 % | 8.3 % |
+| **Tonalá** | **4.9 %** | **2.9 %** | **1.6 %** | **1.7 %** |
+
+**El argumento sale solo de esa fila.** Tonalá concentra el **4.9 % de las
+unidades económicas** del estado y solo el **1.7 % del valor agregado**: es el
+municipio del área metropolitana con más negocios por unidad de valor
+producido. Muchísimos establecimientos muy pequeños.
+
+Compáralo: Guadalajara produce 1.18 veces más valor que unidades aporta;
+Zapopan, 1.80. **Tonalá, 0.35.** Es el perfil exacto de la MIPYME que el reto
+describe como la que *«tiene acceso limitado a soluciones tecnológicas
+adaptadas a su escala y presupuesto»*.
+
+**Cifra derivada, decláralo así:** 4.9 % de las 365 421 unidades económicas del
+estado son **unas 17 900 unidades económicas en Tonalá**. Es una estimación
+hecha a partir del porcentaje publicado, no un absoluto que el INEGI publique en
+esa tabla. Si consigues el absoluto en los tabulados del CE 2024 (Tonalá es el
+municipio 097 de Jalisco), úsalo y cita el tabulado.
+
+⚠ **Lo que falta y conviene conseguir:** el desglose de Tonalá **por tamaño de
+unidad** y **por uso de internet**. El dato estatal de internet (106 816) no
+está desglosado por municipio en el comunicado. Si no se consigue, dilo: se
+aplica la proporción estatal y se declara como estimación.
+
+### 4.3 Resultados medidos del sistema
 
 Medición del 2 y 5 de noviembre de 2026. **72 escenarios** = 2 objetivos × 12
 vectores × 3 repeticiones.
@@ -218,7 +267,7 @@ por módulo:
 automatizadas**, 73 registros de control de versiones en 16 días de trabajo
 entre el 29 de mayo y el 6 de noviembre de 2026.
 
-### 4.3 Las doce vulnerabilidades del catálogo (todas del OWASP Top 10)
+### 4.4 Las doce vulnerabilidades del catálogo (todas del OWASP Top 10)
 
 Inyección SQL · XSS reflejado · XSS almacenado · Ejecución remota por carga de
 archivos · Referencia directa insegura a objetos · Recorrido de rutas ·
@@ -226,7 +275,7 @@ Inyección de comandos · Divulgación de información · Falsificación de peti
 del lado del servidor · Inyección de plantillas · Redirección abierta ·
 Falsificación de petición entre sitios.
 
-### 4.4 La aportación metodológica (es lo distintivo, úsalo)
+### 4.5 La aportación metodológica (es lo distintivo, úsalo)
 
 **El control negativo.** Cada hallazgo se repite con un valor inofensivo en el
 mismo campo. Si el criterio también se activa sin ataque, el hallazgo se
@@ -267,8 +316,8 @@ productivo**, para el perfil de la MIPYME objetivo con los Censos Económicos.
 
 ### Decisiones abiertas
 
-1. **El municipio.** Hay que elegir uno de Jalisco y justificarlo con datos. Sin
-   esto no se cumple la indicación 1 ni el criterio 1.
+1. ~~El municipio~~ — **resuelto: Tonalá.** La justificación con datos está en
+   la sección 4.2.
 2. **El indicador de mejora.** Debe ser medible. Candidatos: vulnerabilidades
    del OWASP Top 10 abiertas y verificadas como cerradas por empresa; costo de
    una auditoría (de $N a $0); días entre detección y cierre verificado.

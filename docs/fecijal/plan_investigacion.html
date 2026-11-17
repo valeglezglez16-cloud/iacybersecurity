@@ -1,0 +1,961 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Plan de investigación — Modalidad Ingenierías (Anexo 2)</title><style>
+@page { size: letter; margin: 2.5cm; }
+* { box-sizing: border-box; }
+body {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 11pt; line-height: 1.55; color: #111;
+  max-width: 17cm; margin: 0 auto; padding: 1.5cm 1cm;
+}
+h1 { font-size: 19pt; line-height: 1.25; margin: 0 0 .3em; }
+h2 { font-size: 14pt; margin: 1.6em 0 .5em; padding-bottom: .25em;
+     border-bottom: 1px solid #ccc; page-break-after: avoid; }
+h3 { font-size: 12pt; margin: 1.2em 0 .4em; page-break-after: avoid; }
+p, li { orphans: 3; widows: 3; }
+blockquote {
+  margin: 1em 0; padding: .6em 1em; border-left: 3px solid #999;
+  background: #f6f6f6; page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse; width: 100%; margin: 1em 0;
+  font-size: 9.5pt; page-break-inside: avoid;
+}
+th, td { border: 1px solid #bbb; padding: .4em .6em; text-align: left;
+         vertical-align: top; }
+th { background: #eee; font-weight: bold; }
+code { font-family: Consolas, 'Courier New', monospace; font-size: 9.5pt;
+       background: #f0f0f0; padding: .1em .3em; }
+pre { background: #f6f6f6; border: 1px solid #ddd; padding: .8em;
+      overflow-x: auto; page-break-inside: avoid; font-size: 9pt; }
+pre code { background: none; padding: 0; }
+hr { border: none; border-top: 1px solid #ccc; margin: 2em 0; }
+a { color: #000; text-decoration: none; }
+@media print { body { padding: 0; } a { text-decoration: none; } }
+</style></head>
+<body><h1>Plan de investigación — Modalidad Ingenierías (Anexo 2)</h1>
+<p><strong>BORRADOR DE TRABAJO</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Proyecto</strong></td>
+<td><code>[COMPLETAR — nombre definitivo]</code></td>
+</tr>
+<tr>
+<td><strong>Categoría</strong></td>
+<td>Sistemas Informáticos (SI)</td>
+</tr>
+<tr>
+<td><strong>Área</strong></td>
+<td>Sistemas de software — seguridad cibernética</td>
+</tr>
+<tr>
+<td><strong>Modalidad</strong></td>
+<td>Ingenierías (tecnológico)</td>
+</tr>
+<tr>
+<td><strong>Nivel</strong></td>
+<td>Bachillerato</td>
+</tr>
+<tr>
+<td><strong>Institución</strong></td>
+<td><code>[COMPLETAR]</code></td>
+</tr>
+<tr>
+<td><strong>Estudiante líder</strong></td>
+<td><code>[COMPLETAR]</code></td>
+</tr>
+<tr>
+<td><strong>Asesor</strong></td>
+<td><code>[COMPLETAR — docente de la institución]</code></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>Estructura conforme al punto 4.2 de la convocatoria FECIJal 2026. Para
+modalidad Ingenierías corresponde <strong>meta de ingeniería</strong> (no hipótesis) y
+<strong>ejecución y construcción</strong> (no experimento).</p>
+</blockquote>
+<hr />
+<h2>1. Introducción</h2>
+<p>Una auditoría de seguridad informática consiste en buscar, de forma
+sistemática, las fallas por las que un atacante podría comprometer un sistema.
+Cuando se realiza de forma manual requiere personal especializado y varios
+días de trabajo, lo que la sitúa fuera del alcance económico de la mayoría de
+las pequeñas y medianas empresas.</p>
+<p>Existen herramientas que automatizan parte de ese trabajo. Sin embargo,
+arrastran una limitación reconocida por la propia industria: producen un
+número elevado de <strong>falsos positivos</strong>, es decir, reportan como vulnerabilidad
+algo que no lo es. El resultado es un informe extenso en el que los hallazgos
+reales están mezclados con los falsos y sin forma inmediata de distinguirlos.
+Para una organización sin personal de seguridad, ese informe resulta
+inutilizable.</p>
+<p>Este proyecto desarrolla un sistema de auditoría de seguridad web que aborda
+esa limitación mediante tres decisiones de diseño: corroborar cada hallazgo
+con un control negativo antes de reportarlo, proponer y aplicar la corrección
+correspondiente, y volver a atacar para verificar que la vulnerabilidad quedó
+efectivamente cerrada. Para poder medir su propio desempeño, el sistema
+incluye además un laboratorio de objetivos cuyo conjunto de vulnerabilidades
+es conocido de antemano, lo que permite calcular la matriz de confusión del
+detector.</p>
+<hr />
+<h2>2. Antecedentes</h2>
+<p><em>(Desarrollado en extenso en el documento <code>antecedentes.md</code>; se resume aquí.)</em></p>
+<p>Las herramientas de auditoría web actuales se agrupan en tres familias:
+escáneres de vulnerabilidades (OWASP ZAP, Burp Suite, Nuclei), herramientas de
+descubrimiento de contenido (ffuf, feroxbuster) y analizadores de
+configuración criptográfica (SSLyze, testssl.sh). Varias asignan al hallazgo
+un nivel de confianza, pero ninguna somete el criterio a un control negativo
+antes de reportarlo: la carga de decidir si un hallazgo es real recae sobre
+quien lee el informe.</p>
+<p>Que el falso positivo sea el problema central de estas herramientas no es una
+suposición de este proyecto: está escrito en las herramientas mismas, en forma
+de funciones creadas para contenerlo. ffuf incorpora calibración automática
+(<code>-ac</code>) porque la regla "si no devuelve 404, existe" falla contra sitios con
+ruta catch-all; feroxbuster incorpora filtrado por similitud de contenido
+porque comparar tamaños no basta; Nuclei incorpora matchers compuestos porque
+una sola condición produce demasiados falsos. La existencia de estas tres
+funciones, en tres herramientas independientes y líderes en su nicho, es la
+mejor evidencia disponible de que el problema es real y estructural.</p>
+<p>En paralelo existen laboratorios de práctica deliberadamente vulnerables
+(DVWA, OWASP Juice Shop, WebGoat). Su aportación es que su conjunto de
+vulnerabilidades es conocido, lo que permite saber si una herramienta acertó.
+Pero son objetivos, no auditores: no miden el desempeño de nada ni corrigen
+las fallas que contienen.</p>
+<p>El vacío que este proyecto aborda es la unión de ambas líneas: construir el
+objetivo de verdad conocida <strong>y</strong> el auditor, de modo que el segundo pueda
+medirse contra el primero, y añadir dos etapas que las herramientas revisadas
+no integran en un solo ciclo automatizado: la corroboración de cada hallazgo
+por control negativo y la verificación de que el parche aplicado cerró la
+vulnerabilidad.</p>
+<hr />
+<h2>3. Definición del problema y meta de ingeniería</h2>
+<h3>3.1 Problema</h3>
+<p>Las herramientas de auditoría de seguridad web automatizada producen falsos
+positivos en cantidad suficiente para comprometer la utilidad de sus informes,
+no verifican que las correcciones aplicadas cierren efectivamente las
+vulnerabilidades reportadas, y no publican su propia tasa de error porque
+medirla requiere un objetivo de verdad conocida que los sistemas reales no
+ofrecen.</p>
+<h3>3.2 Meta de ingeniería</h3>
+<blockquote>
+<p>Desarrollar un sistema de auditoría de seguridad web automatizada que
+corrobore cada hallazgo mediante control negativo antes de reportarlo,
+aplique y verifique la corrección correspondiente, y demuestre su propio
+desempeño mediante una matriz de confusión calculada contra objetivos de
+verdad conocida, alcanzando una tasa de falsos positivos nula sin pérdida de
+detecciones reales.</p>
+</blockquote>
+<h3>3.3 Criterios de éxito</h3>
+<p>El sistema se considera exitoso si cumple simultáneamente:</p>
+<table>
+<thead>
+<tr>
+<th>Criterio</th>
+<th>Umbral</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tasa de detección sobre objetivos vulnerables</td>
+<td>≥ 80 %</td>
+</tr>
+<tr>
+<td>Tasa de mitigación tras aplicar la corrección</td>
+<td>≥ 80 %</td>
+</tr>
+<tr>
+<td>Falsos positivos contra objetivos corregidos</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Preservación funcional del objetivo tras el parche</td>
+<td>100 %</td>
+</tr>
+<tr>
+<td>Tiempo medio de detección por vector</td>
+<td>&lt; 5 s</td>
+</tr>
+<tr>
+<td>Tiempo medio de análisis y propuesta de corrección</td>
+<td>&lt; 20 s</td>
+</tr>
+<tr>
+<td>Reproducibilidad de las tasas entre corridas</td>
+<td>Coeficiente de variación &lt; 5 %</td>
+</tr>
+</tbody>
+</table>
+<p>La exigencia de falsos positivos nulos <strong>junto con</strong> un umbral de detección
+mínimo es deliberada: medir solamente la primera premiaría a un detector
+ciego, que no reportando nada obtendría cero falsos positivos.</p>
+<hr />
+<h2>4. Justificación</h2>
+<p><strong>Pertinencia social.</strong> Contratar una auditoría de seguridad manual requiere
+personal especializado y varios días de trabajo, un costo que deja fuera a las
+organizaciones pequeñas. Estas, además, rara vez cuentan con personal propio
+capaz de hacer el triaje de un informe automatizado. Una herramienta cuyo
+informe sea directamente accionable —sin necesidad de descartar los falsos
+positivos a mano— reduce la barrera de entrada a una práctica que hoy les
+resulta inaccesible.</p>
+<p><code>[MEJORA OPCIONAL: esta sección gana fuerza con una cifra de fuente oficial</code>
+<code>sobre el peso de las MIPYMES en México. La fuente es INEGI, Censos</code>
+<code>Económicos. Consultar el dato exacto y citarlo; no escribir una cifra</code>
+<code>aproximada de memoria.]</code></p>
+<p><strong>Pertinencia técnica.</strong> La contribución no es un escáner más. Es un método:
+someter cada hallazgo a un control negativo antes de afirmarlo, y medir el
+desempeño del detector contra verdad conocida. Ese método es independiente de
+las vulnerabilidades concretas que se busquen y puede aplicarse a otras
+herramientas del mismo tipo.</p>
+<p><strong>Pertinencia formativa.</strong> El proyecto aplica el razonamiento experimental a
+un dominio donde habitualmente no se aplica. Un hallazgo de seguridad es una
+afirmación empírica y, como tal, admite ser sometida a control, réplica y
+refutación. El sistema trata cada hallazgo en esos términos y conserva en el
+informe los que resultaron refutados, junto con el motivo.</p>
+<p><strong>Consideración ética.</strong> El sistema opera exclusivamente sobre objetivos
+locales de laboratorio o sobre objetivos externos con autorización explícita
+del operador, restricción aplicada en el propio motor y no solamente en la
+interfaz. Las reglas de detección generadas se orientan a la defensa: permiten
+a un administrador identificar en sus registros los ataques correspondientes.</p>
+<hr />
+<h2>5. Objetivos</h2>
+<h3>5.1 Objetivo general</h3>
+<p>Desarrollar y validar un sistema de auditoría de seguridad web que reporte
+únicamente hallazgos corroborados, verifique el cierre de las vulnerabilidades
+corregidas y demuestre su desempeño mediante matrices de confusión calculadas
+contra objetivos de verdad conocida.</p>
+<h3>5.2 Objetivos específicos</h3>
+<ol>
+<li>Construir un laboratorio con dos objetivos web que contengan un conjunto
+   conocido y documentado de vulnerabilidades representativas del OWASP Top 10.</li>
+<li>Implementar un motor de detección con un vector de ataque por
+   vulnerabilidad, trazable a los marcos CWE, CAPEC y MITRE ATT&amp;CK.</li>
+<li>Diseñar un procedimiento de corroboración basado en control negativo y
+   reproducibilidad, aplicable a cada tipo de hallazgo.</li>
+<li>Implementar un módulo de remediación que proponga la corrección, la aplique
+   con respaldo previo y validación sintáctica, y verifique su efecto
+   reatacando el objetivo.</li>
+<li>Extender la auditoría al reconocimiento externo: rutas, cabeceras,
+   configuración criptográfica, DNS, subdominios y transporte de correo.</li>
+<li>Generar reglas de detección en formato Sigma que permitan identificar cada
+   ataque en los registros del sistema auditado.</li>
+<li>Construir arneses de medición que calculen la matriz de confusión del
+   sistema y la dispersión de sus indicadores entre corridas.</li>
+</ol>
+<hr />
+<h2>6. Metodología</h2>
+<h3>6.1 Enfoque</h3>
+<p>Desarrollo iterativo con medición obligatoria. Cada criterio de detección
+incorporado al sistema debe superar una medición contra objetivos de verdad
+conocida antes de considerarse válido. Un criterio que incremente la tasa de
+falsos positivos se descarta o se corrige, con independencia de su origen.</p>
+<h3>6.2 Construcción de la verdad conocida</h3>
+<p>El obstáculo central para medir un detector de vulnerabilidades es que los
+sistemas reales no revelan cuáles tienen. El proyecto lo resuelve
+construyendo tres escenarios de verdad conocida, uno por cada dimensión que se
+audita:</p>
+<p><strong>a) Objetivos del laboratorio.</strong> Dos aplicaciones web con exactamente doce
+vulnerabilidades documentadas. Los positivos son los objetivos en estado
+vulnerable; los negativos, los mismos objetivos ya corregidos. Todo hallazgo
+sobre un objetivo corregido es, por construcción, un falso positivo.</p>
+<p><strong>b) Objetivo de control para el reconocimiento.</strong> Un servidor que se levanta
+en dos modos: limpio, en el que no expone nada y por tanto cualquier hallazgo
+es falso positivo; y expuesto, en el que sirve archivos sensibles reales y por
+tanto lo que no se detecte es un falso negativo. Los dos modos son necesarios:
+con solo el primero, un detector que no reportara nada obtendría una
+puntuación perfecta.</p>
+<p><strong>c) Zonas DNS inyectadas.</strong> No es posible registrar un dominio con comodín y
+transferencia de zona abierta solamente para medir. El proyecto inyecta al
+mismo código una zona completa simulada, en modo limpio y en modo expuesto,
+de modo que el criterio se mide sin tráfico de red.</p>
+<h3>6.3 Procedimiento de corroboración</h3>
+<p>Todo hallazgo atraviesa tres comprobaciones, en este orden:</p>
+<ol>
+<li><strong>Control negativo.</strong> Se repite la misma prueba sustituyendo el valor
+   sospechoso por uno inofensivo. Si el criterio también se activa con el
+   valor inofensivo, el criterio no está midiendo lo que afirma medir.</li>
+<li><strong>Reproducibilidad.</strong> La observación debe repetirse N veces (por omisión,
+   tres).</li>
+<li><strong>Estabilidad de la línea base.</strong> Se comprueba que la respuesta normal del
+   objetivo no contenga ya el marcador buscado.</li>
+</ol>
+<p>El orden importa y es una decisión de diseño: <strong>el control se evalúa primero</strong>,
+porque un hallazgo que se reproduce tres de tres veces pero cuyo control
+también se activa tres de tres no es reproducible, es un criterio defectuoso.</p>
+<p>Los hallazgos reciben uno de cuatro veredictos: confirmado, probable, refutado
+o no concluyente. Únicamente los dos primeros son reportables. La distinción
+entre <em>refutado</em> y <em>no concluyente</em> es deliberada: no haber podido medir no
+equivale a haber descartado.</p>
+<h3>6.4 Origen de los criterios de detección</h3>
+<p>Los criterios no se inventan. Se toman de herramientas reconocidas del sector,
+se estudian, se implementan y se miden contra el laboratorio propio. El
+resultado de esa medición decide si se adoptan:</p>
+<ul>
+<li><strong>Adoptado:</strong> la calibración con rutas aleatorias de ffuf. Antes de
+  aplicarla, el módulo producía 94 falsos positivos contra el objetivo de
+  control; después, 0.</li>
+<li><strong>Descartado:</strong> el umbral de similitud de feroxbuster (distancia de Hamming
+  ≤ 3 sobre 64 bits con simhash). Al medirlo, dos páginas de error idénticas
+  salvo por la ruta arrojaban distancia 8, porque simhash está diseñado para
+  documentos grandes. Se sustituyó por normalización previa del texto variable
+  y similitud de Jaccard, estable a cualquier longitud.</li>
+</ul>
+<h3>6.5 Alcance y límite del diseño de medición</h3>
+<p>Los tres escenarios fueron construidos por el propio proyecto. Esto impone un
+límite que conviene precisar, porque no afecta por igual a todo lo que se
+mide.</p>
+<p><strong>Lo que el diseño sí demuestra.</strong> Que el ciclo cierra: una vulnerabilidad
+presente se detecta, la corrección se aplica y el reataque confirma que ya no
+funciona, conservando el objetivo su funcionalidad. Esa cadena es verificable
+con independencia de quién escribió el objetivo, porque lo que se comprueba es
+una transición de estado —vulnerable a no vulnerable— y no la capacidad de
+reconocer código ajeno.</p>
+<p><strong>Lo que el diseño no demuestra.</strong> Que el detector generalice a aplicaciones
+escritas por terceros. Los doce vectores se miden contra objetivos cuyas
+vulnerabilidades son precisamente las que el catálogo describe, de modo que la
+tasa de detección del apartado 8.1 no debe leerse como una medida de
+generalización.</p>
+<p><strong>Por qué la medición de falsos positivos sí es exigente.</strong> Los escenarios de
+control (b) y (c) están construidos deliberadamente como el caso más
+desfavorable para un escáner, no como uno benigno: ruta catch-all que responde
+200 a todo, cabecera <code>Allow</code> que anuncia métodos que luego rechaza, banner con
+CVE conocidos, formulario de acceso en todas las páginas, traceback citado en
+el contenido, respuesta 403 ante cualquier parámetro, y comodín DNS que hace
+resolver los 70 nombres de la lista. Un detector laxo obtiene aquí decenas de
+falsos positivos: de hecho, las versiones previas de este sistema los
+obtuvieron, y esa es la medición que consta en el apartado 8.5. Que la cifra
+actual sea cero contra un objetivo diseñado para engañarlo es, por tanto, un
+resultado y no una consecuencia de haber elegido un objetivo cómodo.</p>
+<p><strong>Trabajo pendiente identificado.</strong> Medir contra objetivos vulnerables de
+autoría independiente (OWASP Juice Shop, DVWA) para obtener una estimación de
+generalización. Está declarado como limitación en el apartado 9.</p>
+<h3>6.6 Instrumentos de medición</h3>
+<p>Tres arneses ejecutables por línea de órdenes, que reproducen los resultados
+reportados:</p>
+<table>
+<thead>
+<tr>
+<th>Arnés</th>
+<th>Qué mide</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>python -m lab.validation --reps 3</code></td>
+<td>Ciclo completo sobre los objetivos del laboratorio</td>
+</tr>
+<tr>
+<td><code>python -m lab.recon_validation</code></td>
+<td>Reconocimiento de rutas y afirmaciones del informe</td>
+</tr>
+<tr>
+<td><code>python -m lab.domain_validation</code></td>
+<td>Reconocimiento de dominio, sin tráfico de red</td>
+</tr>
+</tbody>
+</table>
+<p>Además, 757 pruebas automatizadas fijan los criterios endurecidos, de
+modo que una modificación posterior no pueda relajarlos sin que una prueba
+falle.</p>
+<hr />
+<h2>7. Ejecución y construcción</h2>
+<h3>7.1 Arquitectura</h3>
+<table>
+<thead>
+<tr>
+<th>Componente</th>
+<th>Función</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Objetivos del laboratorio</td>
+<td>Dos aplicaciones web con 12 vulnerabilidades documentadas</td>
+</tr>
+<tr>
+<td>Catálogo</td>
+<td>Fuente única de verdad: nombre, severidad, CVSS, OWASP, CWE, corrección</td>
+</tr>
+<tr>
+<td>Motor de ataque</td>
+<td>Un vector por vulnerabilidad, con invariante estructural de evidencia</td>
+</tr>
+<tr>
+<td>Reconocimiento</td>
+<td>Rutas, cabeceras, métodos, criptografía, DNS, subdominios, correo</td>
+</tr>
+<tr>
+<td>Auditoría genérica</td>
+<td>Exploración y prueba automatizada sobre objetivos autorizados</td>
+</tr>
+<tr>
+<td>Verificación</td>
+<td>Control negativo, reproducibilidad y veredicto por hallazgo</td>
+</tr>
+<tr>
+<td>Remediación</td>
+<td>Propuesta de corrección, respaldo, validación sintáctica y aplicación</td>
+</tr>
+<tr>
+<td>Detección</td>
+<td>Doce reglas en formato Sigma, cada una declarando su fuente de registro</td>
+</tr>
+<tr>
+<td>Trazabilidad</td>
+<td>Correspondencia con CWE, CAPEC, MITRE ATT&amp;CK y D3FEND</td>
+</tr>
+<tr>
+<td>Arneses de medición</td>
+<td>Cálculo de las matrices de confusión</td>
+</tr>
+<tr>
+<td>Panel de control</td>
+<td>Interfaz de operación y consulta de informes</td>
+</tr>
+</tbody>
+</table>
+<p>Implementación en Python. 28 246 líneas de código, 166 módulos y 757 pruebas
+automatizadas. Desarrollado entre el 29 de mayo y el 22 de septiembre de 2026
+en 42 revisiones registradas con control de versiones.</p>
+<h3>7.2 Resguardos incorporados</h3>
+<p>El módulo de remediación no escribe sobre el archivo si la ruta de destino
+queda fuera del proyecto, si la corrección propuesta no compila, si el parche
+elimina una firma de función del bloque que sustituye, si el respaldo releído
+no coincide con el original, o si el archivo resultante completo no compila.
+Ante cualquiera de estas condiciones elimina el respaldo y deja el archivo
+intacto.</p>
+<p>El motor aplica una invariante estructural: si durante un ataque no se recibió
+ninguna respuesta del objetivo, no se emite hallazgo. Sin esta comprobación,
+un objetivo caído produciría hallazgos.</p>
+<h3>7.3 Decisiones de diseño derivadas de medición</h3>
+<p>Cada entrada describe un criterio que el sistema aplicaba de forma incorrecta,
+cómo se detectó el error y qué medición respalda su corrección. Se incluyen en
+el plan porque documentan el razonamiento técnico del desarrollo, no solo su
+resultado.</p>
+<ol>
+<li>
+<p><strong>Dir-busting sin calibrar.</strong> Contar como existente cualquier respuesta que
+   no sea 404 produce 94 falsos positivos contra un sitio con ruta catch-all.
+   Corregido con calibración previa contra rutas aleatorias.</p>
+</li>
+<li>
+<p><strong>Eco del framework leído como salida de la aplicación.</strong> El cuerpo de un
+   redireccionamiento lo escribe el framework e incluye la URL solicitada, con
+   el payload dentro. Producía 37 hallazgos de inyección de comandos en un
+   endpoint que solo redirige.</p>
+</li>
+<li>
+<p><strong>Marcador en respuesta no-HTML.</strong> Un endpoint que devuelve JSON contenía
+   el marcador de XSS por un registro previo en la base de datos. Producía 37
+   hallazgos falsos.</p>
+</li>
+<li>
+<p><strong>Comodín DNS.</strong> Con un comodín configurado, cualquier nombre resuelve y la
+   lista completa de subdominios "existe": 82 reportados contra 3 reales.</p>
+</li>
+<li>
+<p><strong>CVE inferido del número de versión.</strong> Las distribuciones aplican el
+   parche y conservan el número de versión, de modo que desde el exterior es
+   imposible determinarlo. Los CVE pasaron a ser hipótesis etiquetadas, fuera
+   del informe y fuera de la puntuación.</p>
+</li>
+<li>
+<p><strong>Regla de detección sobre un registro que no contiene la señal.</strong> Una
+   regla declaraba detectar inyección de comandos en el registro de acceso,
+   pero la herramienta se invoca por POST y el registro solo conserva la línea
+   de petición: la regla no habría funcionado nunca en producción. Cada regla
+   declara ahora su fuente de registro, y seis de las doce requieren
+   instrumentar la aplicación.</p>
+</li>
+<li>
+<p><strong>Criterio que penaliza al servidor bien configurado.</strong> En TLS 1.3 las
+   suites se renombraron sin incluir el intercambio de claves, porque la
+   confidencialidad persistente es obligatoria (RFC 8446). Buscar <code>ECDHE</code> en
+   el nombre marcaría como inseguros justamente a los servidores mejor
+   configurados.</p>
+</li>
+</ol>
+<hr />
+<h2>8. Resultados</h2>
+<p>Todos los valores de este apartado provienen de informes generados por los
+arneses de medición del proyecto, con marca de tiempo y reproducibles con las
+órdenes indicadas en 6.6. Informes de respaldo:</p>
+<table>
+<thead>
+<tr>
+<th>Apartado</th>
+<th>Informe</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8.1, 8.2 y 8.3</td>
+<td><code>reports/validacion_20260928_164126.md</code></td>
+</tr>
+<tr>
+<td>8.4 (reconocimiento)</td>
+<td><code>reports/recon_20260929_153946.md</code></td>
+</tr>
+<tr>
+<td>8.4 (dominio)</td>
+<td><code>reports/domain_20260929_170732.md</code></td>
+</tr>
+<tr>
+<td>8.5</td>
+<td><code>reports/cobertura_attack_20260921_184030.md</code></td>
+</tr>
+</tbody>
+</table>
+<h3>8.1 Ciclo completo sobre los objetivos del laboratorio</h3>
+<p>Dos objetivos × doce vectores × tres repeticiones = 72 escenarios.
+Corrida del 28 de septiembre de 2026, con el módulo de remediación asistida
+activo.</p>
+<table>
+<thead>
+<tr>
+<th>Indicador</th>
+<th>Meta</th>
+<th>Resultado</th>
+<th style="text-align: center;">¿Cumple?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tasa de detección</td>
+<td>≥ 80 %</td>
+<td><strong>100 %</strong> (72 de 72)</td>
+<td style="text-align: center;">Sí</td>
+</tr>
+<tr>
+<td>Tasa de mitigación tras el parche</td>
+<td>≥ 80 %</td>
+<td><strong>100 %</strong> (72 de 72)</td>
+<td style="text-align: center;">Sí</td>
+</tr>
+<tr>
+<td>Preservación funcional</td>
+<td>100 %</td>
+<td><strong>100 %</strong></td>
+<td style="text-align: center;">Sí</td>
+</tr>
+<tr>
+<td>Falsos positivos sobre objetivo corregido</td>
+<td>0</td>
+<td><strong>0</strong></td>
+<td style="text-align: center;">Sí</td>
+</tr>
+<tr>
+<td>Tiempo medio de detección</td>
+<td>&lt; 5 s</td>
+<td><strong>0.65 s</strong> (máx. 6.77 s)</td>
+<td style="text-align: center;">Sí</td>
+</tr>
+<tr>
+<td>Tiempo medio de análisis</td>
+<td>&lt; 20 s</td>
+<td><strong>24.74 s</strong> (máx. 74.75 s)</td>
+<td style="text-align: center;"><strong>No</strong></td>
+</tr>
+<tr>
+<td>Tiempo medio de verificación del cierre</td>
+<td>—</td>
+<td>0.09 s (máx. 0.38 s)</td>
+<td style="text-align: center;">—</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Sobre el criterio no cumplido.</strong> El tiempo medio de análisis supera el umbral
+fijado. La causa es identificable: el modelo se consume a través de una cuenta
+gratuita con límite de tokens por minuto, y el sistema espera deliberadamente
+antes de cada petición para no excederlo. Esa espera —no el cómputo— domina el
+tiempo medido. El criterio se reporta como no cumplido porque lo es; la
+alternativa sería suprimir la espera y provocar errores de cuota, lo que
+degradaría un indicador más importante.</p>
+<p>Matriz de confusión del detector:</p>
+<pre><code>                      | Realmente vuln | Realmente sano |
+  detecta             |   VP = 72      |   FP = 0       |
+  no detecta          |   FN = 0       |   VN = 72      |
+</code></pre>
+<p>Precisión 1.000 · Sensibilidad 1.000 · F1 1.000 · Exactitud 1.000</p>
+<h3>8.2 Origen de las correcciones aplicadas</h3>
+<p>El módulo de remediación propone la corrección mediante un modelo de lenguaje
+y recurre a un catálogo local de respaldo cuando la respuesta del modelo no es
+utilizable.</p>
+<table>
+<thead>
+<tr>
+<th>Origen de la corrección</th>
+<th style="text-align: right;">Proporción</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Propuesta por el modelo (Llama 3.3 / GPT-OSS vía Groq)</td>
+<td style="text-align: right;"><strong>98.6 %</strong></td>
+</tr>
+<tr>
+<td>Catálogo local de respaldo</td>
+<td style="text-align: right;">1.4 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Este es el resultado más relevante del apartado.</strong> No mide que el modelo
+participe, sino que sus correcciones <em>funcionan</em>: la tasa de mitigación se
+mantiene en 100 % con 71 de las 72 correcciones generadas por el modelo. Es
+decir, las correcciones propuestas automáticamente cerraron las
+vulnerabilidades con la misma eficacia que las curadas manualmente.</p>
+<p>El 1.4 % restante corresponde a respuestas del modelo que no pudieron
+interpretarse como JSON válido tras dos intentos. El sistema recurrió entonces
+al catálogo, que es precisamente la función del respaldo: una respuesta
+inservible no debe interrumpir el ciclo.</p>
+<p><strong>Comparación con la corrida previa.</strong> Una medición anterior (22 de septiembre)
+reportó 0 % de correcciones provenientes del modelo. La causa no era el diseño
+sino la configuración: el arnés se ejecutó sin que la clave de API estuviera
+disponible en el entorno, y el sistema resolvió las 72 correcciones desde el
+catálogo. Se documenta aquí porque ilustra un riesgo real de medición: <strong>un
+componente puede parecer inútil cuando lo que falla es su configuración.</strong></p>
+<h3>8.3 Dispersión entre corridas</h3>
+<p>La media indica cuánto; la dispersión indica si ese cuánto se repite.</p>
+<table>
+<thead>
+<tr>
+<th>Indicador</th>
+<th style="text-align: right;">n</th>
+<th style="text-align: right;">Media</th>
+<th style="text-align: right;">Desv. típica</th>
+<th style="text-align: right;">CV</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tasa de detección</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">100.00 %</td>
+<td style="text-align: right;">0.00 %</td>
+<td style="text-align: right;"><strong>0.00 %</strong></td>
+</tr>
+<tr>
+<td>Tasa de aplicación del parche</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">100.00 %</td>
+<td style="text-align: right;">0.00 %</td>
+<td style="text-align: right;"><strong>0.00 %</strong></td>
+</tr>
+<tr>
+<td>Tasa de mitigación</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">100.00 %</td>
+<td style="text-align: right;">0.00 %</td>
+<td style="text-align: right;"><strong>0.00 %</strong></td>
+</tr>
+<tr>
+<td>Preservación funcional</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">100.00 %</td>
+<td style="text-align: right;">0.00 %</td>
+<td style="text-align: right;"><strong>0.00 %</strong></td>
+</tr>
+<tr>
+<td>Tiempo de ataque</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">649.47 ms</td>
+<td style="text-align: right;">45.92 ms</td>
+<td style="text-align: right;">7.07 %</td>
+</tr>
+<tr>
+<td>Tiempo de verificación</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">90.60 ms</td>
+<td style="text-align: right;">23.22 ms</td>
+<td style="text-align: right;">25.63 %</td>
+</tr>
+</tbody>
+</table>
+<p>Las cuatro tasas presentan desviación típica nula: el resultado se repitió de
+forma idéntica en las seis corridas. La dispersión se concentra en los tiempos,
+que dependen de la carga del equipo y de la latencia de red.</p>
+<h3>8.4 Reconocimiento y análisis de dominio</h3>
+<p>Medición ejecutada el 28 de septiembre de 2026. Informes de respaldo:
+<code>reports/recon_20260929_153946.md</code> y <code>reports/domain_20260929_170732.md</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Arnés</th>
+<th style="text-align: right;">VP</th>
+<th style="text-align: right;">FP</th>
+<th style="text-align: right;">FN</th>
+<th style="text-align: right;">VN</th>
+<th style="text-align: right;">Precisión</th>
+<th style="text-align: right;">Sensibilidad</th>
+<th style="text-align: right;">Especificidad</th>
+<th style="text-align: right;">F1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reconocimiento de rutas y afirmaciones</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">120</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">1.000</td>
+</tr>
+<tr>
+<td>Análisis de dominio</td>
+<td style="text-align: right;">48</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">506</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">1.000</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Diseño de los escenarios de control.</strong> Ambos están construidos
+deliberadamente como el caso más desfavorable para un escáner:</p>
+<ul>
+<li><em>Reconocimiento</em>: aplicación de página única con ruta catch-all que responde
+  200 a cualquier ruta, repite en el cuerpo la ruta solicitada y menciona las
+  palabras «admin», «configuración» y «API_KEY». Además reúne las trampas que
+  producen falsos positivos contra un sitio real: anuncia PUT, DELETE y TRACE
+  en la cabecera <code>Allow</code> pero los responde con 405, publica un banner con CVE
+  conocidos, tiene un formulario de acceso en la cabecera, cita un traceback
+  en su página de ayuda y responde 403 a cualquier petición con parámetros.</li>
+<li><em>Dominio</em>: la zona limpia está bien configurada <strong>y tiene comodín DNS</strong>, de
+  modo que los 70 nombres de la lista resuelven. Es la configuración que
+  convierte a un escáner sin calibrar en una máquina de falsos positivos. La
+  zona expuesta carece de SPF y DMARC, tiene un CNAME huérfano, un bucket sin
+  reclamar, transferencia de zona abierta, Redis y MySQL visibles y un
+  certificado vencido emitido para otro nombre.</li>
+</ul>
+<p>Se miden dos dimensiones por separado: las <strong>rutas</strong> que el sistema reporta y
+las <strong>afirmaciones</strong> que hace sobre el objetivo (cabeceras, métodos, WAF,
+CORS, paneles, CVE). La segunda dimensión se incorporó porque el objetivo de
+control original resultaba demasiado benigno; al añadirle las trampas
+anteriores aparecieron siete falsos positivos que antes no se medían.</p>
+<h3>8.5 Cobertura de marcos de referencia</h3>
+<p>De las once técnicas de reconocimiento de MITRE ATT&amp;CK que un escáner web
+autorizado puede ejercer, el sistema cubre <strong>nueve por completo (81.8 %)</strong>, una
+parcialmente y una no. El criterio es estricto: cuenta únicamente lo que
+ejerce el módulo de reconocimiento, y las coberturas parciales no suman.</p>
+<h3>8.6 Medición contra código de autoría independiente</h3>
+<p>Los apartados anteriores miden el sistema contra objetivos construidos
+por el propio proyecto. Este lo mide contra <strong>OWASP PyGoat</strong>, una
+aplicación deliberadamente vulnerable desarrollada por terceros
+(Django), desplegada localmente para la prueba.</p>
+<table>
+<thead>
+<tr>
+<th>Indicador</th>
+<th>Resultado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Páginas recorridas</td>
+<td>60</td>
+</tr>
+<tr>
+<td>Parámetros probados</td>
+<td>2 760</td>
+</tr>
+<tr>
+<td>Peticiones</td>
+<td>11 125</td>
+</tr>
+<tr>
+<td>Hallazgos</td>
+<td>3</td>
+</tr>
+<tr>
+<td><strong>Confirmados por control negativo</strong></td>
+<td><strong>2</strong></td>
+</tr>
+<tr>
+<td>Refutados</td>
+<td>1</td>
+</tr>
+<tr>
+<td>No concluyentes</td>
+<td>0</td>
+</tr>
+<tr>
+<td><strong>Falsos positivos</strong></td>
+<td><strong>0</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Los dos hallazgos confirmados corresponden a los laboratorios de XSS
+que el propio PyGoat documenta como vulnerables: son verdaderos
+positivos sobre código que este proyecto no escribió.</p>
+<p><strong>Lo que esta medición no dice.</strong> No es una tasa de recall. PyGoat
+expone más laboratorios de los que se encontraron, y uno de los tres
+hallazgos fue refutado por el control negativo sin que se haya
+determinado si era un falso negativo. Reportar «2 de 2» sería contar
+únicamente los aciertos. Obtener una cifra de recall exige inventariar
+previamente qué expone el objetivo por HTTP, y está identificado como
+trabajo pendiente.</p>
+<p><strong>Valor metodológico de la prueba.</strong> Su aportación principal no fue el
+número, sino que <strong>reveló seis defectos del sistema que las tres
+matrices de confusión no detectaban</strong>, todos ellos invisibles contra
+los objetivos propios porque estos están construidos como el sistema
+espera:</p>
+<table>
+<thead>
+<tr>
+<th>Defecto</th>
+<th>Cómo se manifestaba</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sin soporte de autenticación</td>
+<td>11 001 peticiones para auditar una sola página</td>
+</tr>
+<tr>
+<td>Inyección solo por GET</td>
+<td>El objetivo recibe 43 entradas por POST y 3 por GET</td>
+</tr>
+<tr>
+<td>El recorrido solo sigue enlaces <code>&lt;a href&gt;</code></td>
+<td>51 páginas recorridas, cero formularios hallados</td>
+</tr>
+<tr>
+<td>El cuerpo POST sobrescribía el token anti-CSRF</td>
+<td>El servidor rechazaba toda petición; el informe salía limpio</td>
+</tr>
+<tr>
+<td>Los formularios se probaban tras la corroboración</td>
+<td>Hallazgos sin veredicto en el informe</td>
+</tr>
+<tr>
+<td>La corroboración usaba un transporte distinto al de la detección</td>
+<td>Hallazgos válidos quedaban sin reproducir</td>
+</tr>
+</tbody>
+</table>
+<p>Ninguno era sutil —el primero gastaba once mil peticiones en una
+página— y ninguno aparecía con precisión y sensibilidad de 1.000 en
+los tres arneses propios.</p>
+<h3>8.7 Falsos positivos corregidos durante el desarrollo</h3>
+<table>
+<thead>
+<tr>
+<th>Módulo</th>
+<th style="text-align: right;">Antes</th>
+<th style="text-align: right;">Después</th>
+<th style="text-align: right;">Eliminados</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Descubrimiento de rutas</td>
+<td style="text-align: right;">94</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">94</td>
+</tr>
+<tr>
+<td>Auditoría genérica</td>
+<td style="text-align: right;">81 hallazgos</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">75</td>
+</tr>
+<tr>
+<td>Subdominios</td>
+<td style="text-align: right;">82</td>
+<td style="text-align: right;">3 reales</td>
+<td style="text-align: right;">79</td>
+</tr>
+<tr>
+<td>Reconocimiento externo</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">7</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"><strong>Total</strong></td>
+<td style="text-align: right;"><strong>255</strong></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>9. Conclusiones</h2>
+<p><strong>1. La meta de ingeniería se cumplió sobre los escenarios medidos, con una
+excepción declarada.</strong> El sistema alcanza tasa de falsos positivos nula sin
+pérdida de detecciones reales en los tres arneses de medición, y las cuatro
+tasas se repitieron de forma idéntica en las seis corridas (desviación típica
+nula). El único criterio no alcanzado es el tiempo medio de análisis, que
+superó el umbral de 20 s por efecto de la espera deliberada que impone el
+límite de tokens de la cuenta gratuita empleada.</p>
+<p><strong>2. El control negativo es el instrumento decisivo.</strong> Los 255 falsos
+positivos corregidos durante el desarrollo comparten una causa: un criterio
+que se activaba con algo distinto de lo que afirmaba medir. El control
+negativo —repetir la prueba con un valor inofensivo— los revela sin necesidad
+de conocer la verdad del objetivo, lo que lo hace aplicable a sistemas reales
+donde esa verdad no existe.</p>
+<p><strong>3. Un umbral publicado por una herramienta reconocida no se adopta por
+autoridad.</strong> El caso de simhash lo ilustra: un umbral correcto para su
+contexto de origen resultó inaplicable al caso propio, y solo la medición lo
+reveló.</p>
+<p><strong>4. La verdad conocida es construible.</strong> El obstáculo para medir un detector
+es que los sistemas reales no revelan sus vulnerabilidades. Construir el
+objetivo junto con el auditor resuelve ese obstáculo y permite reportar la
+matriz de confusión del propio sistema, algo que las herramientas comerciales
+no publican.</p>
+<p><strong>5. Un arnés construido contra el objetivo propio mide lo que el
+objetivo propio tiene.</strong> Los tres arneses arrojan precisión y
+sensibilidad de 1.000, y aun así la primera medición contra una
+aplicación de autoría independiente (OWASP PyGoat) reveló seis
+defectos del sistema que ninguno de ellos detectaba: falta de
+autenticación, inyección solo por GET, recorrido limitado a enlaces,
+sobrescritura del token anti-CSRF, orden incorrecto entre barrido y
+corroboración, y verificación por un transporte distinto al de la
+detección. Todos eran invisibles contra los objetivos propios porque
+estos están construidos como el sistema espera encontrarlos.</p>
+<p>Es la conclusión metodológica más importante del trabajo: <strong>medir con
+rigor no basta si se mide siempre contra lo mismo.</strong> Tras las
+correcciones, el sistema obtuvo 2 verdaderos positivos y 0 falsos
+positivos sobre PyGoat. La tasa de recall sobre código ajeno sigue sin
+medirse y es el trabajo pendiente identificado.</p>
+<p><strong>6. La remediación asistida produce correcciones que funcionan.</strong> El 98.6 %
+de las correcciones aplicadas (71 de 72) fueron generadas por el modelo de
+lenguaje, y la tasa de mitigación se mantuvo en 100 %. Es decir, las
+correcciones propuestas automáticamente cerraron las vulnerabilidades con la
+misma eficacia que las curadas manualmente. El 1.4 % restante corresponde a
+respuestas que no pudieron interpretarse y que el catálogo de respaldo
+resolvió sin interrumpir el ciclo, que es su función.</p>
+<p><strong>7. Un componente puede parecer inútil cuando lo que falla es su
+configuración.</strong> Una medición previa de este mismo sistema reportó 0 % de
+correcciones provenientes del modelo, y la lectura natural de ese dato habría
+sido que el componente no aportaba nada. La causa real era que el arnés se
+ejecutó sin la clave de API disponible en el entorno. Es una variante del
+error que este proyecto persigue en todo su desarrollo —concluir a partir de
+una medición cuyo contexto no se comprobó— y su corrección movió el indicador
+de 0 % a 98.6 % sin modificar una sola línea del componente evaluado.</p>
+<hr />
+<h2>10. Referencias bibliográficas</h2>
+<p><em>(Listado completo en el documento <code>bibliografia.md</code>, con indicación del
+criterio concreto que cada fuente aporta al sistema.)</em></p>
+<p>Marcos y taxonomías: OWASP Top 10 (2021); OWASP Web Security Testing Guide
+v4.2; MITRE CWE; MITRE ATT&amp;CK Enterprise; MITRE CAPEC; MITRE D3FEND; CVSS v3.1
+(FIRST.org); Sigma (SigmaHQ).</p>
+<p>Especificaciones IETF: RFC 2606; RFC 7208; RFC 7465; RFC 7482; RFC 7483;
+RFC 7484; RFC 7505; RFC 8446; RFC 8460; RFC 8461; RFC 8996.</p>
+<p>Herramientas cuyos criterios se estudiaron y portaron: ffuf (Hoikkala);
+feroxbuster (Risher); nuclei (ProjectDiscovery); SSLyze (Diquet); testssl.sh
+(Wetter); can-i-take-over-xyz (Overflow y colaboradores).</p>
+<p>Tecnologías de implementación: Flask; Streamlit; cryptography; dnspython;
+Requests; Llama 3.3 (Meta) vía Groq; pytest.</p></body></html>

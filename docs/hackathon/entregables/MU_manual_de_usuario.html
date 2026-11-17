@@ -1,0 +1,384 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>MU_manual_de_usuario</title><style>
+@page { size: letter; margin: 18mm 16mm 16mm; }
+* { box-sizing: border-box; }
+:root {
+  --navy:#1F3864; --teal:#0E7C7B; --amber:#E09F3E;
+  --tinta:#1b2534; --suave:#5A6370; --linea:#C4CCD6; --fondo:#F4F6F8;
+}
+body {
+  font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+  font-size: 10.5pt; line-height: 1.5; color: var(--tinta);
+  margin: 0; padding: 0;
+}
+
+/* Portadilla: el titulo del documento y de que proyecto es. */
+h1 {
+  font-size: 23pt; line-height: 1.15; color: var(--navy);
+  margin: 0 0 2mm; letter-spacing: -.2pt;
+}
+h1 + p.sub {
+  font-size: 12pt; color: var(--teal); font-weight: 600;
+  margin: 0 0 1mm;
+}
+p.meta {
+  font-size: 9.5pt; color: var(--suave); margin: 0 0 6mm;
+  padding-bottom: 4mm; border-bottom: 2.4pt solid var(--amber);
+}
+
+h2 {
+  font-size: 13.5pt; color: var(--navy); margin: 8mm 0 2.5mm;
+  padding-bottom: 1.2mm; border-bottom: 1px solid var(--linea);
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 11pt; color: var(--teal); margin: 5mm 0 1.5mm;
+  page-break-after: avoid;
+}
+p, li { orphans: 3; widows: 3; margin: 0 0 2.6mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1.2mm; }
+strong { color: var(--navy); }
+
+/* Un bloque gris claro, nunca oscuro: el mismo criterio de contraste que
+   exige el checklist del triptico. */
+blockquote {
+  margin: 3mm 0; padding: 3mm 4mm; background: var(--fondo);
+  border-left: 2.4pt solid var(--teal); page-break-inside: avoid;
+  font-size: 10pt;
+}
+blockquote p:last-child { margin-bottom: 0; }
+
+table {
+  border-collapse: collapse; width: 100%; margin: 3mm 0 5mm;
+  font-size: 9.5pt; page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid var(--linea); padding: 1.6mm 2.2mm;
+  text-align: left; vertical-align: top;
+}
+th { background: var(--navy); color: #fff; font-weight: 600; }
+tbody tr:nth-child(even) { background: var(--fondo); }
+
+hr { border: none; border-top: 1px solid var(--linea); margin: 7mm 0; }
+code { font-family: Consolas, monospace; font-size: 9.5pt;
+       background: var(--fondo); padding: .2mm 1mm; }
+
+/* Ficha de entrada de bitacora: lo que se copia a mano en el cuaderno. */
+.entrada {
+  border: 1px solid var(--linea); border-left: 3pt solid var(--teal);
+  padding: 3mm 4mm 2mm; margin: 0 0 4mm; page-break-inside: avoid;
+}
+.entrada h3 { margin-top: 0; }
+
+.pb { page-break-before: always; }
+.nota { font-size: 9pt; color: var(--suave); }
+</style></head><body>
+<h1>Manual de usuario</h1>
+<p class="sub">IACYBERSECURITY — cómo se usa y qué no hace<br /></p>
+<p class="meta">Hackathon Jalisco Internacional 2026 · Reto 03, Industria 4.0 · Entregable <strong>MU</strong><br /></p>
+<h2>1. Qué es esto</h2>
+<p>Una herramienta que revisa la seguridad de una aplicación web <strong>cerrando el<br />
+ciclo completo</strong>: la ataca, descarta sus propias falsas alarmas, propone la<br />
+corrección y <strong>vuelve a atacar</strong> para comprobar que la falla quedó cerrada y que<br />
+la página sigue funcionando.</p>
+<p>Corre entera en la computadora de quien la usa. <strong>No hay servidor, no hay<br />
+cuenta, no salen datos del equipo y no necesita privilegios de administrador.</strong></p>
+<blockquote>
+<p><strong>Lo primero, porque importa más que cualquier instrucción de uso.</strong> La<br />
+herramienta solo ataca objetivos locales. Apuntarla a un sitio que no es suyo,<br />
+sin autorización escrita de quien lo opera, es un delito en México (Código<br />
+Penal Federal, artículos 211 bis 1 y siguientes). El programa lo impide por<br />
+diseño, y los módulos que sí pueden salir a internet exigen que quien los<br />
+invoca declare tener permiso.</p>
+</blockquote>
+<h2>2. Qué necesita antes de empezar</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sistema</td>
+<td>Windows 10 u 11, o GNU/Linux</td>
+</tr>
+<tr>
+<td>Python</td>
+<td>3.11 o superior</td>
+</tr>
+<tr>
+<td>Espacio</td>
+<td>Unos 500 MB</td>
+</tr>
+<tr>
+<td>Internet</td>
+<td><strong>Opcional.</strong> Sin conexión funciona todo salvo la explicación en lenguaje natural, que entonces sale de un catálogo local</td>
+</tr>
+<tr>
+<td>Permisos</td>
+<td><strong>Ninguno especial.</strong> No hace falta ser administrador</td>
+</tr>
+</tbody>
+</table>
+<p>Una clave de API de Groq es opcional y gratuita. Sin ella el sistema sigue<br />
+funcionando: las explicaciones y los parches salen del catálogo local en vez del<br />
+modelo de lenguaje, y el informe dice de dónde salió cada uno.</p>
+<h2>3. Instalación</h2>
+<p><code>bash
+git clone &lt;url-del-repositorio&gt;
+cd cybersec_cms_lab
+python -m venv .venv
+.venv\Scripts\activate          # en Windows
+source .venv/bin/activate        # en GNU/Linux
+pip install -r requirements.txt</code></p>
+<p>Si va a usar la inteligencia artificial, copie <code>.env.example</code> a <code>.env</code> y escriba<br />
+ahí su clave:</p>
+<p><code>GROQ_API_KEY=su_clave_aqui</code></p>
+<p>También puede pegarla en la barra lateral del tablero. La clave <strong>nunca se<br />
+escribe en pantalla ni en los registros</strong>: solo se muestran el prefijo y los<br />
+últimos cuatro caracteres.</p>
+<h2>4. Arranque</h2>
+<p><code>bash
+cd cybersec_cms_lab
+python start.py</code></p>
+<p>Eso levanta tres cosas y abre el navegador:</p>
+<table>
+<thead>
+<tr>
+<th>Qué</th>
+<th>Dónde</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CMS de prueba (objetivo vulnerable)</td>
+<td><code>http://127.0.0.1:5000</code></td>
+</tr>
+<tr>
+<td>Tienda en línea de prueba (segundo objetivo)</td>
+<td><code>http://127.0.0.1:8000</code></td>
+</tr>
+<tr>
+<td><strong>Tablero de control</strong></td>
+<td><code>http://127.0.0.1:8501</code></td>
+</tr>
+</tbody>
+</table>
+<p>Otras formas de arrancarlo:</p>
+<table>
+<thead>
+<tr>
+<th>Orden</th>
+<th>Qué hace</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>python start.py --check</code></td>
+<td>Comprueba que los puertos estén libres y no levanta nada</td>
+</tr>
+<tr>
+<td><code>python start.py --demo</code></td>
+<td>Solo corre los ataques, sin tablero</td>
+</tr>
+<tr>
+<td><code>python start.py --self-test</code></td>
+<td>Prueba de humo del proyecto entero</td>
+</tr>
+<tr>
+<td><code>python start.py --no-kirby</code></td>
+<td>Sin la tienda, solo el CMS</td>
+</tr>
+<tr>
+<td><code>python start.py --no-browser</code></td>
+<td>No abre el navegador</td>
+</tr>
+<tr>
+<td><code>python start.py --clean</code></td>
+<td>Borra los datos de prueba y el historial</td>
+</tr>
+</tbody>
+</table>
+<p><code>Ctrl+C</code> en la terminal apaga las tres cosas de forma limpia.</p>
+<h2>5. El tablero</h2>
+<p>Arriba hay cuatro secciones. Dentro de cada una, pestañas.</p>
+<table>
+<thead>
+<tr>
+<th>Sección</th>
+<th>Para qué</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Operación</strong></td>
+<td>Donde se trabaja: Pipeline · Guiado · Ataques · Análisis IA · Parches</td>
+</tr>
+<tr>
+<td><strong>Análisis</strong></td>
+<td>Qué salió: Validación · Reporte · Postura · Comparar · Historial</td>
+</tr>
+<tr>
+<td><strong>Pentest</strong></td>
+<td>Herramientas sueltas: Recon externo · Avanzado · Playbook</td>
+</tr>
+<tr>
+<td><strong>Config</strong></td>
+<td>Ajustes finos</td>
+</tr>
+</tbody>
+</table>
+<p>Si va con prisa, <strong>Operación → Pipeline</strong> hace el ciclo completo con un botón.<br />
+Las otras pestañas de Operación son ese mismo ciclo, paso a paso, para poder<br />
+mirar cada etapa.</p>
+<h2 class="pb">6. El ciclo completo, paso a paso</h2>
+<p>Esta es la ruta de la demostración. Toma unos cinco minutos.</p>
+<h3>Paso 1 · Elegir el objetivo</h3>
+<p>En la barra lateral, escoja el CMS (<code>127.0.0.1:5000</code>) o la tienda<br />
+(<code>127.0.0.1:8000</code>).</p>
+<blockquote>
+<p><strong>No escriba <code>localhost</code>.</strong> En Windows se resuelve primero como IPv6 y cada<br />
+petición espera unos dos segundos a que ese intento caduque. Medido: 2.03<br />
+segundos por petición contra 0.01. El programa lo corrige solo, pero conviene<br />
+saberlo.</p>
+</blockquote>
+<h3>Paso 2 · Atacar</h3>
+<p><strong>Operación → Ataques → «Ejecutar todos»</strong></p>
+<p>Lanza las doce pruebas del catálogo, todas del OWASP Top 10: inyección SQL, XSS<br />
+reflejado y almacenado, ejecución remota por carga de archivos, referencia<br />
+directa insegura a objetos, recorrido de rutas, inyección de comandos,<br />
+divulgación de información, falsificación de petición del lado del servidor,<br />
+inyección de plantillas, redirección abierta y falsificación de petición entre<br />
+sitios.</p>
+<p><strong>Son ataques reales</strong>, no una simulación: peticiones HTTP de verdad contra la<br />
+aplicación de prueba. Cada hallazgo trae la carga útil que se envió y la<br />
+respuesta que volvió.</p>
+<h3>Paso 3 · Corroborar</h3>
+<p>Esto ocurre solo, pero es lo que distingue a la herramienta, así que conviene<br />
+mirarlo.</p>
+<p>Cada hallazgo se repite <strong>con un valor inofensivo en el mismo campo</strong>. Si el<br />
+criterio también se activa sin ataque, el hallazgo se descarta: no medía lo que<br />
+decía medir. En el informe esos aparecen como <strong>refutados</strong>, y se dejan a la<br />
+vista para que se vea qué se descartó y por qué.</p>
+<h3>Paso 4 · Analizar</h3>
+<p><strong>Operación → Análisis IA → «Analizar»</strong></p>
+<p>Por cada vulnerabilidad confirmada, el modelo devuelve una explicación en<br />
+español, la categoría OWASP, la puntuación CVSS y un parche propuesto.</p>
+<p>Si no hay clave, no hay red, o la red responde pero no llega al destino, el<br />
+sistema <strong>no se queda esperando</strong>: lo detecta, usa el catálogo local y escribe en<br />
+el informe por qué. Un análisis completo sin red tarda unos 8 segundos.</p>
+<h3>Paso 5 · Parchear</h3>
+<p><strong>Operación → Parches → «Aplicar»</strong></p>
+<p>Antes de escribir nada, el sistema <strong>guarda una copia del archivo original</strong>. Un<br />
+parche no se aplica si: sale de la carpeta del proyecto, no compila, pierde una<br />
+firma de función del bloque que reemplaza, el respaldo releído no coincide con<br />
+el original, o el archivo completo resultante no compila.</p>
+<p>El informe dice de cada parche si lo escribió la IA o el catálogo local.</p>
+<h3>Paso 6 · Verificar</h3>
+<p><strong>Operación → Parches → «Verificar»</strong></p>
+<p>Se limpian los datos de prueba, se vuelve a atacar y se ejecuta una batería de<br />
+cinco puntos que comprueba que la aplicación sigue respondiendo.</p>
+<blockquote>
+<p><strong>Por qué se limpian los datos antes.</strong> El parche de XSS almacenado sanea lo<br />
+que <em>entra</em>; no borra lo que ya estaba guardado. Si no se limpia, el<br />
+comentario que guardó el ataque se sigue sirviendo y el sistema reporta<br />
+«sigue abierta» cuando en realidad está cerrada. Es una medición sobre estado<br />
+sucio, y darla por buena es peor que no tenerla.</p>
+</blockquote>
+<h2>7. Cómo leer los resultados</h2>
+<table>
+<thead>
+<tr>
+<th>Veredicto</th>
+<th>Qué significa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Confirmado</strong></td>
+<td>Se reprodujo varias veces y su control negativo no se activó</td>
+</tr>
+<tr>
+<td><strong>Probable</strong></td>
+<td>Se reprodujo, pero no con la consistencia suficiente</td>
+</tr>
+<tr>
+<td><strong>Refutado</strong></td>
+<td>El control negativo también se activó: el criterio medía otra cosa</td>
+</tr>
+<tr>
+<td><strong>No concluyente</strong></td>
+<td>No se pudo medir. <strong>No es lo mismo que descartado</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Solo <em>confirmado</em> y <em>probable</em> entran al informe.</p>
+<p>En <strong>Análisis → Postura</strong> aparece una calificación de 0 a 100 del estado del<br />
+objetivo, y en <strong>Análisis → Comparar</strong>, el antes y el después.</p>
+<p><strong>Análisis → Validación</strong> corre el arnés de medición completo y devuelve la<br />
+matriz de confusión: aciertos, falsos positivos, falsos negativos y aciertos<br />
+negativos.</p>
+<h2 class="pb">8. Lo que esta herramienta NO hace</h2>
+<p>Esta sección es obligatoria y es la más honesta del manual.</p>
+<p><strong>No ejecuta JavaScript.</strong> El recorrido sigue enlaces <code>&lt;a href&gt;</code>. Lo que solo es<br />
+accesible navegando con JavaScript queda sin auditar.</p>
+<p><strong>No inicia sesión por sí misma.</strong> Si la aplicación tiene login, hay que<br />
+pasarle una sesión ya autenticada. Medido contra una aplicación ajena: sin<br />
+sesión gastó 11 001 peticiones para auditar <strong>una sola página</strong>, la del login.</p>
+<p><strong>No sustituye una auditoría profesional.</strong> Cubre doce clases de<br />
+vulnerabilidad. Un escáner comercial cubre cientos.</p>
+<p><strong>No mide su propia sensibilidad frente a código ajeno.</strong> Sobre OWASP PyGoat<br />
+reportó 2 hallazgos corroborados y 0 falsos, pero la aplicación expone más<br />
+laboratorios de los que se encontraron. <strong>No se puede decir «2 de 2».</strong></p>
+<p><strong>No garantiza que un parche sea correcto, solo que es seguro de aplicar.</strong> Las<br />
+validaciones comprueban sintaxis, no eficacia. Por eso existe el paso 6.</p>
+<p><strong>No aplica parches en un sitio que usted no controla.</strong> Necesita acceso al<br />
+código. Para una MIPYME cuyo sitio lo mantiene un tercero, el sistema <strong>detecta<br />
+y explica</strong>; el parche lo aplica quien mantiene el sitio.</p>
+<p><strong>El camino de la IA no es determinista.</strong> Entre 3 y 7 de los 12 parches que<br />
+propone el modelo no pasan las validaciones, según la corrida. Por eso existe el<br />
+catálogo local, y por eso las cifras publicadas se miden con el catálogo.</p>
+<h2>9. Si algo sale mal</h2>
+<table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Qué pasa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>«Puerto ocupado» al arrancar</td>
+<td>Ya hay algo en 5000, 8000 u 8501. <code>python start.py --check</code> lo dice</td>
+</tr>
+<tr>
+<td>Todo va lentísimo</td>
+<td>Está usando <code>localhost</code> en vez de <code>127.0.0.1</code></td>
+</tr>
+<tr>
+<td>Las explicaciones salen del catálogo</td>
+<td>No hay clave, no hay red, o la red no llega. El informe dice cuál</td>
+</tr>
+<tr>
+<td>El análisis tarda muchísimo</td>
+<td>Red que acepta la petición y no la entrega. El sistema corta a los 8 segundos y sigue con el catálogo</td>
+</tr>
+<tr>
+<td>La aplicación de prueba se cayó</td>
+<td><strong>Reiniciar laboratorio</strong> en el tablero, o <code>python start.py --clean</code></td>
+</tr>
+<tr>
+<td>Un parche dejó algo roto</td>
+<td>El respaldo está guardado. «Restaurar» repone el código original</td>
+</tr>
+</tbody>
+</table>
+<h2>10. Para terminar</h2>
+<p><code>Ctrl+C</code> en la terminal apaga las tres cosas.</p>
+<p>Para dejarlo como estaba: <code>python start.py --clean</code>. Borra los archivos subidos<br />
+durante las pruebas, la base de datos del CMS y el historial del laboratorio.<br />
+<strong>No borra el código ni los respaldos de los parches.</strong></p>
+</body></html>

@@ -1,0 +1,8 @@
+IACYBERSECURITY - Video demostrativo (VIDEO)
+Hackathon Jalisco Internacional 2026 - Reto 03: Industria 4.0
+
+Enlace de YouTube: https://youtu.be/hvFovKjAKkc
+
+El video muestra el software funcionando: el ataque a la aplicación de
+práctica, el control negativo, el análisis con IA, la aplicación del parche
+y la verificación del cierre al volver a atacar.

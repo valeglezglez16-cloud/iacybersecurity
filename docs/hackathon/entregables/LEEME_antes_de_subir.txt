@@ -1,0 +1,41 @@
+ENTREGABLES - HACKATHON JALISCO INTERNACIONAL 2026
+Proyecto IACYBERSECURITY - Reto 03: Industria 4.0
+Fecha límite para subir: 15 de noviembre de 2026.
+
+Este archivo es para el equipo. No va en la carpeta que se comparte.
+
+CARPETAS (una por entregable, con los códigos del anexo B del Kit)
+  RC      RC_Reporte_cientifico_IACYBERSECURITY.docx y .pdf
+  INFO    INFO_Infografia_IACYBERSECURITY.pdf y .png
+  MU      MU_Manual_de_usuario_IACYBERSECURITY.pdf
+  ET      IACYBERSECURITY_codigo_fuente.zip y LEEME_como_probar.txt
+  PITCH   PITCH_Presentacion_ejecutiva_IACYBERSECURITY.pdf (8 diapositivas)
+  VIDEO   VIDEO_enlace_YouTube.txt
+
+LO QUE FALTA ANTES DE SUBIR
+  1. RC, portada: escribir el número de proyecto o de equipo.
+  2. RC, anexo A: pegar las credenciales escolares de los dos expositores,
+     la identificación del asesor y la foto del equipo. Después exportar el
+     .docx a PDF otra vez para que el PDF quede igual.
+  3. RC, portada: el formato pide el logo de la escuela. No se incluyó.
+  4. VIDEO: pegar el enlace de YouTube en el archivo de texto y revisar que
+     el video sea público o no listado.
+  5. Revisar el anexo F del RC (declaración de uso de IA) y confirmar que
+     describe lo que hicieron. Es lo que van a sostener ante el jurado.
+  6. Subir las seis carpetas a Google Drive y dar permiso de lectura a
+     cualquier persona con el enlace.
+
+CIFRAS QUE CAMBIARON RESPECTO AL BRIEF
+  - El modelo de IA es gpt-oss-120b en Groq, no Llama 3.3. Así está en el
+    código y en el protocolo de FECIJAL.
+  - La cifra de ventas por internet (6.1 % de las unidades; 4.7 % de las
+    microempresas) sí es del INEGI: está en la minimonografía de Jalisco de
+    los Censos Económicos 2024, la misma de la tabla de Tonalá.
+  - Tonalá es el municipio 101 de Jalisco, no el 097.
+  - Se agregó el DENUE (dataset 09): 19 523 establecimientos en Tonalá a
+    mayo de 2024, 18 687 con diez personas o menos. Fuente: Diagnóstico
+    municipal de Tonalá del IIEG, agosto de 2024.
+
+LOGOS
+  Los identificadores del Hackathon se tomaron del Kit en PDF. Si descargan
+  la versión en alta resolución de hackathon.solacyt.org se pueden sustituir.

@@ -1,0 +1,7 @@
+a) Meta de ingeniería. Las herramientas de auditoría web automatizada producen falsos positivos que inutilizan sus informes, no verifican que las correcciones cierren las vulnerabilidades y no publican su tasa de error. Meta: un sistema que corrobore cada hallazgo con control negativo antes de reportarlo, aplique y verifique la corrección, y mida su desempeño con matrices de confusión.
+
+b) Objetivo general. Desarrollar y validar un sistema de auditoría web que reporte solo hallazgos corroborados y mida su desempeño contra objetivos de verdad conocida.
+
+c) Metodología. Se construyeron tres escenarios de verdad conocida: dos aplicaciones con doce vulnerabilidades del OWASP Top 10, un objetivo de control en modo limpio y expuesto, y zonas DNS inyectadas. Cada hallazgo pasa tres comprobaciones en orden: control negativo, que repite la prueba con un valor inofensivo; reproducibilidad; y estabilidad de la línea base. Los criterios se tomaron de herramientas del sector y se adoptaron o descartaron según su medición contra el laboratorio propio.
+
+d) Resultados. Sobre 72 escenarios: 100 % de detección, 100 % de mitigación tras el parche y 100 % de preservación funcional, con 0.65 s de detección media. El 98.6 % de las correcciones las generó un modelo de lenguaje y la mitigación se mantuvo en 100 %. Las tres matrices de confusión dan precisión y sensibilidad de 1.000, con cero falsos positivos. En el desarrollo se corrigieron 255 falsos positivos medidos.
