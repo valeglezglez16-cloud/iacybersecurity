@@ -55,7 +55,11 @@ st.markdown(css(), unsafe_allow_html=True)
 ss = st.session_state
 ss.setdefault("attack_results", [])
 ss.setdefault("analyses", [])
-ss.setdefault("cms_url", "http://localhost:5000")
+# La tienda es el objetivo por omision: es contra lo que se demuestra, y
+# dejar el CMS por defecto obliga a acordarse de cambiarlo cada arranque.
+# 127.0.0.1 y no localhost: en Windows el segundo resuelve primero a ::1
+# y cuesta ~2 s por peticion (ver lab.target_policy.normalize).
+ss.setdefault("cms_url", "http://127.0.0.1:8000")
 ss.setdefault("api_key", LABCFG.groq_api_key())
 ss.setdefault("last_run_id", None)
 
