@@ -105,6 +105,28 @@ def _render_demo(ss, target_alive, target_port):
                 return
         ss["_demo_informe"] = inf
         ss["_demo_log"] = lineas
+        # Dejar cargadas las demas pestanas: el ciclo ya hizo el trabajo,
+        # asi que Ataques, Analisis IA y Parches deben poder enseñarse
+        # sin repetirlo. Son los hallazgos ANTES del parche, que es la
+        # evidencia que se muestra.
+        ss.attack_results = inf.get("_resultados") or []
+        ss.analyses = inf.get("_dossiers") or []
+        try:
+            from lab import persistence as P
+            ss.last_run_id = P.save_run(
+                inf["url"], ss.attack_results,
+                {"hits": inf["antes"]["hits"],
+                 "total": inf["antes"]["total"],
+                 "posture": inf["antes"]["postura"]})
+            C.invalidate()
+        except Exception as e:                          # noqa: BLE001
+            _log(f"  ! no se pudo guardar en el historial: {e}")
+        # Cambiar de pestaña en Streamlit NO provoca un rerun: el
+        # contenido de todas ya esta en el DOM y solo se muestra por CSS.
+        # Sin este rerun, los contadores de la barra lateral se quedan en
+        # cero con doce dossiers en pantalla, que delante de un jurado
+        # parece que la herramienta no hizo nada.
+        st.rerun()
 
     inf = ss.get("_demo_informe")
     if not inf:

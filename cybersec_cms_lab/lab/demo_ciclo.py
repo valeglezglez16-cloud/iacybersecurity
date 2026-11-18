@@ -217,6 +217,14 @@ def correr(url: str = "http://127.0.0.1:8000",
     inf["tiempos"]["total"] = round(time.time() - t_total, 2)
     inf["ok"] = (not siguen and not rotos
                  and not inf.get("flujos", {}).get("regresiones"))
+
+    # Los objetos vivos, para que el tablero deje cargadas las pestanas de
+    # Ataques, Analisis IA y Parches en vez de obligar a repetir el
+    # trabajo pestana por pestana delante del jurado. Van con guion bajo
+    # porque son objetos, no parte del informe que se imprime o exporta.
+    inf["_resultados"] = resultados
+    inf["_dossiers"] = dossiers
+    inf["_resultados_despues"] = resultados2
     return inf
 
 

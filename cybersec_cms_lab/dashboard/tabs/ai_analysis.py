@@ -43,18 +43,41 @@ def render(ss):
         "codigo corregido y mitigaciones."),
         unsafe_allow_html=True)
 
-    # Quien va a pulsar "Analizar" merece saber ANTES si el dossier lo
-    # va a escribir el modelo o el catalogo local. Es la comprobacion
-    # real, la misma del LED de la barra lateral.
-    salud = C.api_health(ss.api_key)
-    if salud["ok"]:
-        st.caption(f"API conectada · {salud['model']} · "
-                   f"{salud['latency_ms']} ms · clave {salud['key_hint']}")
+    # El origen del dossier se ELIGE, no se descubre al final. Por
+    # omision el catalogo: en una sala ajena una red que acepta el
+    # paquete y no lo entrega cuesta 87 s por llamada y 35 minutos por
+    # las doce, y eso ya paso en una presentacion real. Quien quiera el
+    # texto del modelo lo pide a mano.
+    origen = st.segmented_control(
+        " ", ["Sin internet (catalogo)", "Con IA (Groq)"],
+        default="Sin internet (catalogo)", key="ia_origen")
+    # segmented_control admite DESELECCIONAR y devuelve None.
+    origen = origen or "Sin internet (catalogo)"
+    sin_red = origen.startswith("Sin internet")
+
+    if sin_red:
+        st.caption(
+            "Los dossiers salen del **catalogo local verificado**: "
+            "diagnostico, OWASP, CWE, CVSS, mitigaciones y codigo "
+            "corregido, sin una sola peticion a la red. Es instantaneo y "
+            "da siempre lo mismo, que es lo que se quiere al demostrar.")
+        salud = {"ok": False}
     else:
-        st.warning(
-            f"Sin API: los dossiers saldran del catalogo local del "
-            f"catalogo local ({salud['mensaje']}). El analisis sigue "
-            f"funcionando, pero el texto no lo escribe el modelo.")
+        # Quien va a pulsar "Analizar" merece saber ANTES si el dossier
+        # lo va a escribir el modelo o el catalogo local. Es la
+        # comprobacion real, la misma del LED de la barra lateral.
+        salud = C.api_health(ss.api_key)
+        if salud["ok"]:
+            st.caption(f"API conectada · {salud['model']} · "
+                       f"{salud['latency_ms']} ms · "
+                       f"clave {salud['key_hint']}")
+            st.caption("Tarda entre 25 y 40 segundos por vulnerabilidad "
+                       "por el limite de la cuenta gratuita.")
+        else:
+            st.warning(
+                f"Sin API: los dossiers saldran del catalogo local "
+                f"({salud['mensaje']}). El analisis sigue funcionando, "
+                f"pero el texto no lo escribe el modelo.")
 
     if not ss.attack_results:
         st.info("Primero ejecuta ataques en la pestana **Ataques**.")
@@ -65,14 +88,21 @@ def render(ss):
         if st.button("Analizar hallazgos", use_container_width=True,
                      type="primary"):
             with st.spinner("Analizando..."):
-                analyzer = LLMSecurityAnalyzer(ss.api_key)
+                # `api_key=""` significa "sin clave A PROPOSITO" en
+                # llm_analyzer, y es lo que hace que no salga ni una
+                # peticion. No es "degrada si falla la red": es que no
+                # hay llamada que pueda colgarse.
+                analyzer = LLMSecurityAnalyzer("" if sin_red else ss.api_key)
                 analyses = []
                 for r in ss.attack_results:
                     if r.success:
                         analyses.append(analyzer.analyze_vulnerability(r))
                 ss.analyses = analyses
                 sources = {a.source for a in analyses}
-                if analyses and analyzer.motivo_catalogo:
+                if sin_red:
+                    st.success(f"{len(analyses)} dossiers del catalogo "
+                               f"local, sin usar la red.")
+                elif analyses and analyzer.motivo_catalogo:
                     # Motivo concreto (red caida o fallos seguidos). Va
                     # antes que el aviso generico de abajo, que solo
                     # sabe decir "no devolvio un analisis utilizable".
@@ -94,7 +124,10 @@ def render(ss):
     with c2:
         if st.button("Generar reporte HTML", use_container_width=True):
             if ss.analyses:
-                analyzer = LLMSecurityAnalyzer(ss.api_key)
+                # Sin clave: formatear los dossiers que ya existen no
+                # necesita la red, y asi este boton tampoco puede
+                # quedarse colgado en una presentacion.
+                analyzer = LLMSecurityAnalyzer("")
                 REPORTS_DIR.mkdir(exist_ok=True)
                 ts = datetime.now().strftime("%Y%m%d_%H%M%S")
                 report_file = REPORTS_DIR / f"report_{ts}.html"
