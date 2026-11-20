@@ -56,13 +56,25 @@ def _radio(at):
     return at.sidebar.radio[0]
 
 
-def test_elegir_la_tienda_cambia_el_objetivo_de_verdad():
-    at = _tablero()
-    assert at.session_state["cms_url"] == CMS, "arranca en el CMS"
+def test_arranca_en_la_tienda():
+    """La tienda es el objetivo por omision: es contra lo que se demuestra.
 
-    _radio(at).set_value("Tienda Kirby (8000)").run()
-    assert at.session_state["cms_url"] == KIRBY, (
-        "el radio dice Tienda y el objetivo sigue siendo el CMS: "
+    Esta prueba empezo exigiendo lo contrario, porque el tablero arrancaba
+    en el CMS. Al cambiar el valor por omision, fallo — que es justo lo
+    que tenia que hacer: un cambio de comportamiento con una prueba que
+    lo fija delante.
+    """
+    at = _tablero()
+    assert at.session_state["cms_url"] == KIRBY
+
+
+def test_elegir_el_cms_cambia_el_objetivo_de_verdad():
+    at = _tablero()
+    assert at.session_state["cms_url"] == KIRBY
+
+    _radio(at).set_value("CMS (5000)").run()
+    assert at.session_state["cms_url"] == CMS, (
+        "el radio dice CMS y el objetivo sigue siendo la tienda: "
         "los ataques irian al puerto equivocado sin avisar")
 
 
@@ -72,26 +84,31 @@ def test_el_objetivo_sobrevive_a_un_rerun():
     Un rerun ocurre con CUALQUIER interaccion, incluido el boton que
     lanza el ciclo. Si el objetivo se revierte ahi, la corrida entera
     mide el target equivocado.
+
+    Se cambia al CMS, que es el objetivo que NO es el de omision. Poner
+    el que ya esta puesto no cambia nada, no dispara el `on_change` y la
+    prueba pasaria sin ejercer el fallo: seria un guardia que no guarda.
     """
     at = _tablero()
-    _radio(at).set_value("Tienda Kirby (8000)").run()
-    assert at.session_state["cms_url"] == KIRBY
+    _radio(at).set_value("CMS (5000)").run()
+    assert at.session_state["cms_url"] == CMS
 
     at.run()                                 # rerun sin tocar nada
-    assert at.session_state["cms_url"] == KIRBY, (
+    assert at.session_state["cms_url"] == CMS, (
         "el objetivo se revirtio solo en el siguiente rerun")
 
     at.run()
-    assert at.session_state["cms_url"] == KIRBY
+    assert at.session_state["cms_url"] == CMS
 
 
-def test_se_puede_volver_al_cms():
+def test_se_puede_ir_y_volver():
     at = _tablero()
-    _radio(at).set_value("Tienda Kirby (8000)").run()
     _radio(at).set_value("CMS (5000)").run()
     assert at.session_state["cms_url"] == CMS
+    _radio(at).set_value("Tienda Kirby (8000)").run()
+    assert at.session_state["cms_url"] == KIRBY
     at.run()
-    assert at.session_state["cms_url"] == CMS
+    assert at.session_state["cms_url"] == KIRBY
 
 
 def test_el_endpoint_personalizado_sigue_mandando_cuando_se_escribe():
