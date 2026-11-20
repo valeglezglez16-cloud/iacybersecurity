@@ -168,6 +168,82 @@
   (FOUND + contenido confirmado) permite reclamar EXPOSICION CRITICA.
   `test_discovery.py` exige que TODO archivo de `_CRITICAL_FILES`
   tenga firma.
+- `attacks/perimetro.py` — conciencia de BORDE: **qué respuesta estoy
+  auditando, y de quién es**. El recon daba por hecho que quien
+  contesta es el servidor del objetivo. Contra un sitio detrás de una
+  plataforma administrada eso es falso la mitad del tiempo, y una
+  revisión externa lo midió: 80-90 % de acierto contra un servidor
+  tradicional, **22 % (2 de 9) detrás de un CDN**. Módulo PURO: recibe
+  `(status, cabeceras, cuerpo, cookies)` y no habla HTTP.
+  · `clasificar_respuesta()` separa la página del objetivo de un reto
+    anti-bot, un bloqueo, un límite de tasa o una redirección. Lo que
+    no es auditable **no se audita**: queda inconcluso con el motivo.
+    `cf-mitigated: challenge` es la única señal que decide sola —
+    Cloudflare la documenta como fiable y presente en todos los tipos
+    de reto—; una frase del cuerpo NUNCA decide sola, porque keyear
+    sobre `challenge-platform` marca como reto **14 de 19 respuestas
+    normales** (ese script se inyecta también en páginas 200). Y la
+    guarda simétrica: un widget Turnstile en el formulario propio del
+    sitio es una página normal con contenido, no un interstitial —
+    marcarlo dejaría sin auditar justo al que puso protección de más.
+  · `cdn_por_cabeceras()` / `cdn_por_cname()` nombran al proveedor por
+    cabeceras que él mismo documenta y por el CNAME. **`Server` no
+    produce etiqueta de CDN jamás**: nombra software de servidor y no
+    promete nombrar un CDN, ni en un sentido ni en el otro (bbc.com
+    sale por Fastly y su `Server` dice BBC-GTM). Es la regla de
+    `cdncheck`.
+  · `describir_borde()` fija la ATRIBUCIÓN. Con un CDN delante, las
+    cabeceras, el TLS y las páginas de error observadas pueden ser del
+    BORDE: el informe lo dice en vez de atribuirle al cliente la
+    configuración de su proveedor, y avisa de que la prueba pasó por un
+    filtro en vez de presentarlo como alcance completo.
+  · `es_cookie_de_borde()` — la misma atribución una capa más abajo:
+    `__cf_bm`, `incap_ses`, `_abck` acaban en el mismo tarro que las
+    del sitio. Se LISTAN (para que se vea que estaban) y no se
+    auditan: reprocharle al cliente los atributos de una cookie que no
+    emite ni puede cambiar es inventarle un defecto.
+  · `redireccion_canonica()` — las CINCO formas en que un 30x reescribe
+    la MISMA ruta sin decir nada sobre si existe: barra final (la regla
+    de feroxbuster), esquema, `www`, portada y fuera del sitio (el
+    `--exclude-redirect` de dirsearch). **Honestamente: el motor ya las
+    descartaba** —`classify_path` devolvía `NOT_FOUND` con "status 301
+    no prueba existencia"—, así que esto no quita un falso positivo:
+    lo NOMBRA y lo deja a la vista en `unconfirmed`. Medido: las rutas
+    marcadas como canonicalización pasan de **0 a ≥10** por corrida,
+    que es la diferencia entre un informe auditable y uno que descarta
+    en silencio.
+  · `veredicto_cadena()` — la ruta de redirecciones con el criterio del
+    HTTP Observatory: el primer salto tiene que ser http → https en el
+    MISMO host, o el HSTS del dominio original no llega a aplicarse. Y
+    `url_auditada`, sin la cual un informe sobre un sitio que redirige
+    no dice de qué página habla.
+  · `consistencia_cabecera()` — decide sobre la MATRIZ de rutas, no
+    sobre una muestra de uno. Tres estados, y el tercero es el que
+    faltaba: ausente en todas, presente en todas, e **INCONSISTENTE**.
+    Ver la lección medida más abajo.
+- `attacks/correlacion.py` — cadenas de hallazgos: lo que juntos
+  significan más que por separado. "Sin HSTS" se lee como un aviso de
+  cumplimiento; "sin HTTPS obligatorio + sin HSTS + cookie de sesión
+  sin `Secure`" se lee como lo que es. **La regla dura: esto NO detecta
+  nada.** Recibe las etiquetas de lo ya corroborado y las agrupa; no
+  lanza una petición, no reevalúa un criterio, no toca la severidad de
+  ningún eslabón y no entra en el `exposure_score` —contarlo ahí sería
+  contar dos veces los mismos defectos—. Es la disciplina de
+  `exploit.attach()` y del triage del modelo, y por construcción no
+  puede introducir un falso positivo que no estuviera ya en sus
+  eslabones. Dos guardas contra el otro riesgo, que es exagerar:
+  · **hacen falta TODOS los eslabones** — una cadena con un hueco es
+    una especulación. Sin la cookie sin `Secure`, la sesión no viaja en
+    claro y afirmar el escenario sería inventarlo;
+  · **el impacto se escribe en términos de lo observado**, no de lo que
+    un atacante podría hacer después.
+  Las etiquetas llevan `kind:detalle` porque el tipo solo no basta:
+  `cookie:httponly` protege de otra cosa que `cookie:secure`, y
+  confundirlos subiría a HIGH un escenario que no existe. Las tres
+  cadenas no se pueden ejercer contra los objetivos de control (las dos
+  primeras necesitan hallazgos de DOMINIO, que se omiten contra el
+  laboratorio local), así que se miden INYECTANDO el conjunto de
+  etiquetas, igual que el arnés de dominio inyecta zonas falsas.
 - `attacks/recon_verify.py` — corroboración de los hallazgos del
   recon, el equivalente de `verify.py` para rutas. "EXPOSICION
   CRITICA: /web.config" es la afirmación más fuerte del informe y
@@ -461,10 +537,22 @@
   (sirve .env, .git/HEAD, backup.sql reales → lo que falte es FN).
   Hacen falta los dos: un recon que no reporte nada tendría FP = 0 y
   sería inútil. CLI: `python -m lab.recon_validation`. Medido:
-  **TP=41, FP=0, FN=0, TN=143** (01/11/2026, con la integridad de
-  subrecursos; antes TP=35, y antes TP=22 TN=129). Al añadir tipos de
-  hallazgo sube el TP, así que **re-medir y actualizar aquí**, nunca
-  citar la vieja.
+  **TP=41, FP=0, FN=0, TN=133** (20/11/2026; antes TN=143, y antes
+  TP=35, TP=22/TN=129). Al añadir tipos de hallazgo sube el TP, así que
+  **re-medir y actualizar aquí**, nunca citar la vieja.
+  **El TN bajó de 143 a 133 y eso es una mejora, no una regresión**:
+  eran 10 comprobaciones de `HttpOnly` que se creaban sobre cookies que
+  SÍ lo llevan y que la corroboración refutaba una por una (30
+  peticiones tiradas). Al arreglar la lectura del atributo dejan de
+  crearse, así que ya no hay nada que refutar. **Cuidado con leer el TN
+  como "cosas bien descartadas"**: también sube cuando el escáner
+  afirma de más y su propio control lo tumba.
+  Con `--borde` corre además el SEGUNDO objetivo de control
+  (`tests/fixtures/cdn_target.py`): un sitio detrás de una plataforma
+  administrada, en tres modos (limpio / inconsistente / hostil).
+  Medido: **TP=4, FP=0, FN=0, TN=179** (20/11/2026). Antes de este
+  blindaje, contra el MISMO objetivo: **TP=2, FN=2, TN=6, recall
+  0.500** — o sea que el fallo no era de precisión, era de recall.
   **Cuatro fases, no dos**: limpio, expuesto, TLS y `--solo-informe`.
   La última va aparte por lo mismo que los escenarios de HSTS: en el
   modo expuesto la CSP que OBLIGA tiene que seguir estando —es la que
@@ -882,7 +970,14 @@ detección sin esa comprobación es como se cuelan los falsos positivos.
 
 Para el RECON la comprobación es `python -m lab.recon_validation`, que
 sí tiene ground-truth propio (el objetivo de control). **FP debe seguir
-dando 0 y FN también**: medir solo FP premia a un escáner ciego.
+dando 0 y FN también**: medir solo FP premia a un escáner ciego. Y
+`--borde`, que mide el segundo objetivo —plataforma administrada con
+CDN— en sus tres modos. Los dos, porque miden fallos distintos: el
+primero es un servidor tradicional y el segundo fue el que destapó un
+problema de **recall**, no de precisión. Al añadir un tipo de hallazgo
+nuevo hay que añadir su trampa a UNO de los dos objetivos, y
+`tests/test_recon_kinds.py` exige por estructura que tenga rama de
+corroboración: sin ella se detecta y desaparece.
 
 Para el recon de DOMINIO, `python -m lab.domain_validation` (offline,
 zonas inyectadas). Misma regla: FP = 0 y FN = 0. Al añadir una firma de
@@ -1471,6 +1566,98 @@ Fijada en `tests/test_api_cortacircuitos.py`:
   faltar `cryptography`. **Lo que el arnes sustituye por un entorno
   comodo, el arnes no lo puede medir.**
 
+Y seis de una revision EXTERNA del recon contra un sitio real detras
+de una plataforma administrada con CDN (20/11/2026). Es la primera vez
+que el proyecto recibe una medicion de alguien de fuera, y lo primero
+que hizo falta fue averiguar si la queja era cierta: **se reprodujo el
+escenario como segundo objetivo de control** y se corrio el arnes
+contra el codigo de antes. Fijadas en `tests/test_perimetro.py`,
+`tests/test_e2e_cdn_fp.py`, `tests/test_correlacion.py` y
+`tests/test_recon_kinds.py`:
+
+- **la queja era cierta y la causa no era la que parecia** — la
+  revision reporto 7 de 9 comprobaciones mal, cabeceras "ausentes" que
+  si estaban. Medido contra el codigo de antes: el MOTOR no las
+  afirmaba —su corroboracion ya exigia que la respuesta fuera un 200 y
+  las dejaba INCONCLUSIVE—, y los 301 de canonicalizacion ya salian
+  `NOT_FOUND`. Lo que las afirmaba era **el tablero**: pintaba un chip
+  rojo `AUSENTE` por cada cabecera que no viniera en la respuesta, sin
+  mirar si la respuesta era del sitio. Detras de un filtro anti-bot son
+  ocho chips diciendo que no hay CSP, ni HSTS, ni X-Frame-Options en un
+  sitio que si las tiene, mas `security_score 0/100`. **Quien lee el
+  informe cuenta eso, no los objetos de veredicto internos.** La
+  leccion no es sobre criterios: es que una guarda que solo vive en el
+  motor no protege al lector. Ahora `medido` separa "no medido" de
+  "ausente" y de "solo en N de M rutas".
+- **el score castigaba lo que no se pudo medir** — `exposure_score` 20
+  de 100 a un objetivo que solo habia devuelto un reto anti-bot, por el
+  castigo de cabeceras que nunca se leyeron. "No se pudo medir" no es
+  "esta mal configurado", y un numero se cita sin leer la salvedad.
+- **generalizar desde una muestra de uno** — las cabeceras se auditaban
+  SOLO en la raiz, que es justo donde una plataforma administrada si las
+  inyecta: la portada da el resultado mas favorable posible y se
+  extendia al sitio entero. Una cabecera presente en la portada y
+  ausente en `/hackathon` no se reportaba **de ninguna forma**: ni
+  "ausente" (seria falso) ni nada (basta una ruta sin cubrir para
+  embeber el sitio). Era un falso NEGATIVO, no un falso positivo.
+  Medido contra el mismo objetivo: **recall 0.500 -> 1.000**. Es el
+  error del dir-busting ingenuo —concluir de una sola observacion—
+  trasladado a las cabeceras.
+- **la cookie de sesion no nace en la portada** — nace en el acceso
+  (`ci_session`, `laravel_session`, `PHPSESSID`). El descubrimiento si
+  la veia —el tarro de la sesion es compartido— y la corroboracion la
+  buscaba en la raiz, no la encontraba, devolvia None y el veredicto
+  quedaba INCONCLUSIVE: **el hallazgo se detectaba y desaparecia**. Es
+  el agujero de MTA-STS por cuarta vez. Medido mutando la corroboracion
+  para que vuelva a mirar solo la raiz: **FN 0 -> 2, recall 1.000 ->
+  0.600**. Y por eso el muestreo de rutas ahora PRIORIZA login, admin,
+  api, registro y pago en vez de quedarse con los primeros enlaces del
+  menu, que empieza por las paginas que menos importan.
+- **`HttpOnly` leido por su valor en vez de por su clave** — es un
+  atributo SIN valor, asi que el tarro lo guarda como
+  `{'HttpOnly': None}` y `bool(_rest.get('HttpOnly'))` da **False para
+  toda cookie que SI lo lleva**. El informe afirmaba lo contrario de lo
+  que manda el servidor. Sobrevivio porque **las dos capas
+  discrepaban**: la corroboracion mira la clave (bien) y refutaba el
+  hallazgo, asi que no salia en `findings` — pero la tabla de cookies
+  del tablero lo pintaba en rojo. Mismo patron que los chips `AUSENTE`:
+  el motor acertaba y la pantalla afirmaba. Lo destapo una trampa
+  nueva, no la lectura del codigo: **ningun objetivo de control emitia
+  una cookie CON HttpOnly**. Medido: el TN del arnes baja de 143 a 133,
+  que son las 10 comprobaciones falsas que ya no se crean.
+- **atribucion: no todo lo que llega es del objetivo** — con un CDN
+  delante, las cabeceras, el TLS, las paginas de error y las cookies
+  (`__cf_bm`, `incap_ses`, `_abck`) pueden ser del BORDE. El informe lo
+  dice ahora en vez de atribuirselo al cliente, y avisa de que la
+  prueba paso por un filtro en vez de presentarlo como alcance
+  completo. Y el `Server` dejo de usarse para nombrar un CDN: no lo
+  promete en ningun sentido.
+
+Y una del propio inventario de tipos de hallazgo, que cierra por
+estructura un agujero que este documento ya cuenta tres veces. Fijada
+en `tests/test_recon_kinds.py`:
+
+- **el recon de rutas no tenia la guarda que el de dominio si tenia** —
+  `verify_checks` despacha por `kind` con una cadena de `if/elif`, y lo
+  que no case queda INCONCLUSIVE, que no es reportable: un tipo sin
+  rama **se detecta bien y desaparece del informe**. El lado de dominio
+  lo exige por estructura desde `spf-ptr` (`_EMAIL_KINDS`); el de rutas
+  no. Medido al escribir la guarda: **los 22 tipos actuales tienen
+  rama**, asi que no habia ningun agujero abierto — es un seguro, no un
+  hallazgo. Los tipos no se leen de una lista escrita a mano: los
+  literales salen del AST de `recon.py` y los dinamicos de ejercer los
+  criterios puros que los emiten. Comprobado por mutacion: al anadir un
+  `_check()` con un tipo sin rama, falla.
+- **y una deuda que se declara en vez de rellenarse a ojo** — 14 de
+  los 22 tipos no tienen entrada en `FINDING_MAP`, asi que el anexo de
+  trazabilidad no los nombra. **No corrompe ninguna cifra**:
+  `coverage()` se calcula sobre `RECON_APLICABLES`, una lista curada de
+  tecnicas, asi que un tipo sin mapear solo puede dejar el porcentaje
+  POR DEBAJO, nunca inflarlo. Mapearlos exige leer la ficha oficial de
+  cada tecnica y este documento prohibe inventar un identificador, asi
+  que hay un TOPE: la deuda puede bajar, no subir, y un tipo nuevo sin
+  mapeo falla la prueba.
+
 ## Benchmark externo: lo que solo se ve contra codigo ajeno
 
 Medido el 29/09/2026 contra **OWASP PyGoat** (Django, autoria de
@@ -1613,6 +1800,7 @@ pytest -m slow               # e2e: levanta el CMS y verifica que los
                              # parches cierran los ataques (~80s)
 python -m lab.validation --reps 3   # medición del Capítulo IV (~80s)
 python -m lab.recon_validation      # matriz del recon de rutas
+python -m lab.recon_validation --borde   # matriz tras plataforma/CDN
 python -m lab.domain_validation     # matriz del recon de dominio
 python -m lab.annex                 # anexo de trazabilidad + Sigma
 python -m ai_patcher.llm_analyzer   # ¿la API sirve de verdad?

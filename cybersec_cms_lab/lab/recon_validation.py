@@ -415,6 +415,78 @@ def measure(port: int = 0) -> ReconMetrics:
     return m
 
 
+# ===============================================================
+# Fase de BORDE: plataforma administrada con CDN
+# ===============================================================
+# El objetivo de control de arriba es un servidor tradicional. Una
+# revision externa midio el recon contra un sitio real detras de una
+# plataforma administrada y obtuvo 2 hallazgos reales de 9: las trampas
+# de ese escenario son otras y no estaban representadas. Este segundo
+# objetivo las reune (ver tests/fixtures/cdn_target.py).
+FIXTURE_BORDE = (Path(__file__).resolve().parent.parent / "tests" /
+                 "fixtures" / "cdn_target.py")
+
+# Verdad conocida por modo. El unico hallazgo real de todo el objetivo
+# es la cabecera que esta en la portada y no en una ruta secundaria.
+BORDE_MODOS = (
+    ("limpio", frozenset(), {"/robots.txt"}),
+    # Dos hallazgos reales, y el segundo mide algo distinto: la cookie
+    # de sesion NO nace en la portada (trampa 7), asi que solo se ve
+    # auditando las rutas muestra -- y solo se SOSTIENE si la
+    # corroboracion tambien las mira.
+    ("inconsistente",
+     frozenset({"header-inconsistente",
+                "header-inconsistente:x-frame-options",
+                # `_claves()` compone el detalle con el NOMBRE de la
+                # cookie, no con el atributo.
+                "cookie", "cookie:ci_session"}),
+     {"/robots.txt"}),
+    # En modo hostil todo responde 403: no hay nada que afirmar, y el
+    # informe tiene que decir que no fue concluyente en vez de callar.
+    ("hostil", frozenset(), set()),
+)
+
+
+def _run_borde(port: int, modo: str, timeout: float = 25.0):
+    argv = [sys.executable, str(FIXTURE_BORDE), str(port)]
+    if modo != "limpio":
+        argv.append(f"--{modo}")
+    proc = procutil.spawn_target(argv, FIXTURE_BORDE.parent)
+    try:
+        if not procutil.wait_port(port, total=timeout):
+            raise RuntimeError(f"el objetivo de borde no abrio en {port}")
+        return run_recon(f"http://127.0.0.1:{port}", deep=True)
+    finally:
+        procutil.kill_process_tree(proc)
+
+
+def measure_borde(port: int = 0) -> ReconMetrics:
+    """Matriz de confusion contra la plataforma administrada."""
+    m = ReconMetrics()
+    for modo, legitimas, rutas_ok in BORDE_MODOS:
+        rep = _run_borde(port or procutil.free_port(), modo)
+        encontradas = set(_reportadas(rep))
+        for ruta in sorted(encontradas):
+            if ruta in rutas_ok:
+                m.tp += 1
+                m.detectados.append(f"{modo}:{ruta}")
+            else:
+                m.fp += 1
+                m.falsos_positivos.append(f"{modo}:{ruta}")
+        for ruta in sorted(rutas_ok - encontradas):
+            m.fn += 1
+            m.falsos_negativos.append(f"{modo}:{ruta}")
+        # Las rutas que respondieron algo y se descartaron con motivo
+        # son verdaderos negativos: es justo lo que gana reconocer la
+        # canonicalizacion y el bloqueo del borde.
+        for u in rep.unconfirmed:
+            m.tn += 1
+            m.descartados.append(
+                f"{modo}:{u.get('path')} ({u.get('estado')})")
+        _afirmaciones(m, modo, rep, legitimas)
+    return m
+
+
 def format_report(m: ReconMetrics) -> str:
     lines = [
         "# Validacion del recon",
@@ -458,21 +530,64 @@ def format_report(m: ReconMetrics) -> str:
     return "\n".join(lines)
 
 
+def format_report_borde(m: ReconMetrics) -> str:
+    lines = [
+        "## Objetivo de control 2: plataforma administrada (CDN)",
+        "",
+        "Sitio detras de un CDN que canonicaliza en dos saltos (`301 -> "
+        "/ruta/ -> /`), inyecta las cabeceras de seguridad solo en el "
+        "documento HTML final, varia `X-Frame-Options` segun la ruta y "
+        "--en modo hostil-- devuelve un reto anti-bot a todo. Es el "
+        "escenario en el que una revision externa midio 2 hallazgos "
+        "reales de 9.",
+        "",
+        "| | Realmente expuesto | Realmente ausente |",
+        "|---|---|---|",
+        f"| reporta | TP = {m.tp} | **FP = {m.fp}** |",
+        f"| no reporta | FN = {m.fn} | TN = {m.tn} |",
+        "",
+        f"Precision {m.precision:.3f} · Recall {m.recall:.3f} · "
+        f"Especificidad {m.especificidad:.3f} · F1 {m.f1:.3f}",
+        "",
+    ]
+    if m.falsos_positivos:
+        lines += ["### Falsos positivos", ""]
+        lines += [f"- {x}" for x in m.falsos_positivos]
+        lines.append("")
+    if m.falsos_negativos:
+        lines += ["### Falsos negativos", ""]
+        lines += [f"- {x}" for x in m.falsos_negativos]
+        lines.append("")
+    return "\n".join(lines)
+
+
 def main(argv: Sequence[str] = ()) -> int:
-    print("Midiendo el recon contra el objetivo de control...")
-    m = measure()
+    solo_borde = "--borde" in argv
+    partes: List[str] = []
+    m = ReconMetrics()
+    if not solo_borde:
+        print("Midiendo el recon contra el objetivo de control...")
+        m = measure()
+        partes.append(format_report(m))
+
+    print("Midiendo el recon contra la plataforma administrada...")
+    mb = measure_borde()
+    partes.append(format_report_borde(mb))
+
+    informe = "\n".join(partes)
     print()
-    print(format_report(m))
+    print(informe)
 
     out = Path(__file__).resolve().parent.parent / "reports"
     out.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    (out / f"recon_{stamp}.md").write_text(format_report(m), encoding="utf-8")
+    (out / f"recon_{stamp}.md").write_text(informe, encoding="utf-8")
     (out / f"recon_{stamp}.json").write_text(
-        json.dumps(m.to_dict(), indent=2, ensure_ascii=False),
+        json.dumps({"control": m.to_dict(), "borde": mb.to_dict()},
+                   indent=2, ensure_ascii=False),
         encoding="utf-8")
     print(f"\nreporte -> reports/recon_{stamp}.md")
-    return 0 if m.fp == 0 else 1
+    return 0 if (m.fp == 0 and mb.fp == 0) else 1
 
 
 if __name__ == "__main__":

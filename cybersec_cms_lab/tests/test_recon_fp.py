@@ -176,3 +176,46 @@ def test_exposure_http_suma_sobre_https():
                  cors_critical=False)
     assert (_exposure_score(scheme="http", **comun)
             > _exposure_score(scheme="https", **comun))
+
+
+# ---------------------------------------------------------------
+# Cookies: leer el atributo, no su valor
+# ---------------------------------------------------------------
+def test_httponly_se_lee_por_presencia_de_la_clave():
+    """`HttpOnly` es un atributo SIN valor: el tarro lo guarda como
+    `{'HttpOnly': None}`. Leerlo con `bool(_rest.get('HttpOnly'))` da
+    False para toda cookie que SI lo lleva, asi que el informe afirmaba
+    lo contrario de lo que manda el servidor.
+
+    Sobrevivio porque las dos capas discrepaban: la corroboracion mira
+    la CLAVE (bien) y refutaba el hallazgo, asi que no salia en
+    `findings` -- pero la tabla de cookies del tablero lo pintaba en
+    rojo, y ahi es donde lo lee una persona. Mismo patron que las
+    cabeceras "AUSENTE" de una pagina de bloqueo: el motor acertaba y
+    la pantalla afirmaba.
+
+    Lo destapo una trampa nueva, no la lectura del codigo: ningun
+    objetivo de control emitia una cookie CON HttpOnly.
+    """
+    import http.cookiejar
+
+    def _flag(rest):
+        # El mismo criterio que `run_recon`, aislado para poder fijarlo.
+        return any(str(k).lower() == "httponly" for k in (rest or {}))
+
+    assert _flag({"HttpOnly": None}) is True       # lo normal
+    assert _flag({"httponly": None}) is True       # minusculas
+    assert _flag({"HttpOnly": ""}) is True         # valor vacio
+    assert _flag({"SameSite": "Lax"}) is False
+    assert _flag({}) is False
+    assert _flag(None) is False
+    # Y contra un tarro de verdad, no contra un diccionario inventado.
+    jar = http.cookiejar.CookieJar()
+    galleta = http.cookiejar.Cookie(
+        version=0, name="sid", value="x", port=None, port_specified=False,
+        domain="h.test", domain_specified=True, domain_initial_dot=False,
+        path="/", path_specified=True, secure=False, expires=None,
+        discard=False, comment=None, comment_url=None,
+        rest={"HttpOnly": None})
+    jar.set_cookie(galleta)
+    assert _flag(next(iter(jar))._rest) is True

@@ -152,8 +152,59 @@ def render(ss):
             </div>""", unsafe_allow_html=True)
 
 
+def _render_borde(rep: dict) -> bool:
+    """Avisa de QUE se audito y DE QUIEN, antes de cualquier numero.
+
+    Va primero a proposito. Este panel pintaba "AUSENTE" en rojo para
+    cada cabecera que no viniera en la respuesta, sin mirar si la
+    respuesta era del sitio: contra un objetivo detras de un filtro
+    anti-bot eso son ocho chips rojos afirmando que no hay CSP, ni
+    HSTS, ni X-Frame-Options en un sitio que si las tiene. El motor ya
+    dejaba esas afirmaciones sin corroborar; era esta pantalla la que
+    las afirmaba igual.
+
+    Devuelve si las cabeceras se pudieron medir.
+    """
+    conf = rep.get("confianza") or {}
+    borde = rep.get("borde") or {}
+    redir = rep.get("redirecciones") or {}
+    auditable = conf.get("auditable", True)
+
+    if not auditable:
+        st.warning(
+            f"**La respuesta auditada no es la pagina del objetivo** "
+            f"({conf.get('estado', '?').lower()}"
+            + (f", {conf.get('proveedor')}" if conf.get("proveedor") else "")
+            + f"). {conf.get('motivo', '')}\n\n"
+            f"Por eso las cabeceras aparecen como **no medidas** y no "
+            f"como ausentes: lo que no se pudo medir no es un hallazgo. "
+            f"Para auditar la configuracion real hay que pedirla desde "
+            f"una IP autorizada por el cliente, o con el filtro en modo "
+            f"registro.")
+    if borde.get("salvedad"):
+        st.info(f"**Atribucion** · {borde['salvedad']}")
+    # Las salvedades que no son hallazgos pero sin las cuales el
+    # informe engana: viven en su propio campo para que nadie las
+    # cuente como hallazgos, y se muestran para que nadie las ignore.
+    for s in (rep.get("salvedades") or []):
+        if s.startswith("atribucion:"):
+            continue                      # ya salio arriba
+        st.caption(f"⚠ {esc(s)}")
+    if redir.get("saltos"):
+        ruta = " → ".join(redir.get("ruta") or [])
+        st.caption(f"Cadena de redirecciones ({redir.get('saltos')} "
+                   f"saltos, {redir.get('resultado', '')}): {esc(ruta)}")
+    if rep.get("url_auditada") and rep["url_auditada"] != rep.get("target"):
+        st.caption(f"Las cabeceras de abajo son de "
+                   f"**{esc(rep['url_auditada'])}**, no de "
+                   f"{esc(rep.get('target', ''))}.")
+    return bool(auditable)
+
+
 def _render_report(rep: dict):
     st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
+
+    medido = _render_borde(rep)
 
     # --- Resumen: scores ---
     exp = rep.get("exposure_score", 0)
@@ -170,11 +221,22 @@ def _render_report(rep: dict):
             {exp}/100</div>{_bar(exp, exp_color)}</div>""",
                     unsafe_allow_html=True)
     with m2:
-        st.markdown(f"""
-        <div class='card'><div class='label'>Security headers</div>
-          <div class='value' style='font-size:1.6rem;color:{sec_color};'>
-            {sec}/100</div>{_bar(sec, sec_color)}</div>""",
-                    unsafe_allow_html=True)
+        # Un numero se cita sin leer la salvedad, asi que el numero no
+        # puede decir 0/100 cuando lo que hubo fue un bloqueo.
+        if medido:
+            st.markdown(f"""
+            <div class='card'><div class='label'>Security headers</div>
+              <div class='value' style='font-size:1.6rem;color:{sec_color};'>
+                {sec}/100</div>{_bar(sec, sec_color)}</div>""",
+                        unsafe_allow_html=True)
+        else:
+            st.markdown("""
+            <div class='card'><div class='label'>Security headers</div>
+              <div class='value' style='font-size:1.2rem;
+                   color:var(--txt-dim);'>no medido</div>
+              <div style='color:var(--txt-dim);font-size:.75rem;
+                   margin-top:4px;'>la respuesta no era del sitio</div>
+            </div>""", unsafe_allow_html=True)
     with m3:
         st.markdown(f"""
         <div class='card'><div class='label'>Latencia · estado</div>
@@ -183,6 +245,23 @@ def _render_report(rep: dict):
           <div style='color:var(--txt-dim);font-size:.75rem;
                margin-top:4px;'>{rep.get('scheme','http')}</div></div>""",
                     unsafe_allow_html=True)
+
+    # --- Cadenas: lo que junto significa mas que por separado ---
+    # Arriba de los hallazgos sueltos a proposito: una lista plana
+    # esconde que tres defectos LOW compongan un escenario HIGH, y eso
+    # es lo que decide la prioridad de quien tiene que arreglarlo.
+    for cad in (rep.get("cadenas") or []):
+        st.error(
+            f"**{esc(cad['titulo'])}** · {cad['severidad']}\n\n"
+            f"{esc(cad['impacto'])}\n\n"
+            f"**Eslabones** (todos corroborados): "
+            + ", ".join(f"`{esc(e)}`" for e in cad["eslabones"])
+            + f"\n\n**Como se cierra** · {esc(cad['remedio'])}")
+    if rep.get("cadenas"):
+        st.caption(
+            "Las cadenas AGRUPAN hallazgos ya corroborados: no suben la "
+            "severidad de sus eslabones ni entran en el exposure score "
+            "—seria contar dos veces los mismos defectos—.")
 
     # --- Findings (lo mas importante arriba) ---
     findings = rep.get("findings", [])
@@ -304,26 +383,67 @@ def _render_report(rep: dict):
 
     # --- Cabeceras de seguridad ---
     with st.expander("Cabeceras de seguridad (detalle)"):
+        matriz = rep.get("matriz_cabeceras") or {}
+        if not medido:
+            st.caption("No se midieron: la respuesta auditada no era la "
+                       "pagina del objetivo (ver el aviso de arriba). "
+                       "**No medido no es ausente.**")
         for hk, val in rep.get("security_headers", {}).items():
-            ok = val is not None
-            cls = "success" if ok else "danger"
-            txt = (val[:60] if ok else "AUSENTE")
+            if not medido:
+                cls, txt = "", "NO MEDIDO"
+            elif val is not None:
+                cls, txt = "success", val[:60]
+            else:
+                # Puede estar en otras rutas y no en esta: entonces no
+                # es una ausencia, es una cobertura incompleta.
+                en_otras = [u for u, hh in matriz.items() if hk in hh]
+                if en_otras:
+                    cls = "warning"
+                    txt = (f"solo en {len(en_otras)} de {len(matriz)} "
+                           f"rutas auditadas")
+                else:
+                    cls, txt = "danger", "AUSENTE"
             st.markdown(
-                f"<span class='chip {cls}'>{hk}: {txt}</span>",
+                f"<span class='chip {cls}'>{hk}: {esc(txt)}</span>",
                 unsafe_allow_html=True)
+        if len(matriz) > 1:
+            st.caption(
+                f"Comprobadas en {len(matriz)} rutas del sitio "
+                f"({', '.join(esc(u) for u in list(matriz)[:4])}), no "
+                f"solo en la portada: una plataforma puede inyectar la "
+                f"cabecera en el documento de inicio y no en una ruta "
+                f"secundaria.")
 
     # --- Cookies ---
     cookies = rep.get("cookies", [])
     if cookies:
         with st.expander(f"Cookies ({len(cookies)})"):
             for c in cookies:
-                bad = (not c["httponly"]) or (not c["secure"])
+                # Una cookie del CDN no es del sitio: se lista para que
+                # se vea que estaba, y no se juzga. Reprocharle al
+                # cliente los atributos de una cookie que no emite ni
+                # puede cambiar es inventarle un defecto.
+                if not c.get("auditada", True):
+                    st.markdown(
+                        f"<span class='chip'>{esc(c['name'])} · "
+                        f"{esc(str(c.get('origen', 'borde')))} · "
+                        f"no se audita</span>", unsafe_allow_html=True)
+                    continue
+                # `Secure` solo es exigible sobre HTTPS: la norma no
+                # aplica en claro, y marcarlo ahi seria un hallazgo que
+                # el propio motor no sostiene.
+                falta_secure = (not c["secure"]
+                                and rep.get("scheme") == "https")
+                bad = (not c["httponly"]) or falta_secure
                 cls = "danger" if bad else "success"
+                origen = str(c.get("origen") or "")
                 st.markdown(
-                    f"<span class='chip {cls}'>{c['name']} · "
+                    f"<span class='chip {cls}'>{esc(c['name'])} · "
                     f"HttpOnly={c['httponly']} · Secure={c['secure']} · "
-                    f"SameSite={c['samesite']}</span>",
+                    f"SameSite={esc(str(c['samesite']))}</span>",
                     unsafe_allow_html=True)
+                if origen:
+                    st.caption(f"emitida en {esc(origen)}")
 
     # --- Calibracion: como responde el servidor a lo que no existe ---
     cal = rep.get("calibration") or {}

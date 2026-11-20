@@ -5,6 +5,86 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- **Conciencia de borde en el recon (`attacks/perimetro.py`)**: el recon
+  ya no da por hecho que quien contesta es el servidor del objetivo.
+  Clasifica cada respuesta —página del sitio, reto anti-bot, bloqueo,
+  límite de tasa, redirección—, nombra el CDN/WAF por cabeceras que el
+  proveedor documenta (nunca por `Server`) y por CNAME, evalúa la
+  cadena de redirecciones con el criterio del HTTP Observatory y
+  reconoce las cinco formas de redirección de canonicalización. Lo que
+  no es auditable no se audita: queda inconcluso con el motivo.
+- **Cabeceras de seguridad auditadas en varias rutas, no solo en la
+  portada**: `rep.matriz_cabeceras`. Una ausencia solo se afirma si se
+  da en todas las rutas auditables; cuando varía por ruta es un
+  hallazgo propio, `header-inconsistente` —la protección existe y no
+  cubre el sitio entero—. Antes era un falso negativo silencioso.
+- **Calibración por familia de ruta** (`discovery`): sondas de
+  directorio con barra final (estrategia `advanced` de ffuf) y por
+  extensión (`.env`, `.php`, `.json`, `.sql`, estilo feroxbuster), más
+  conteo de palabras y líneas y plantilla del `Location`. Estados
+  nuevos `CANONICA` e `INVERIFICABLE`: lo descartado queda a la vista
+  con su motivo en vez de desaparecer.
+- **Campo `rep.salvedades`**: lo que el informe tiene que decir y no es
+  un hallazgo (atribución al borde, auditoría o barrido no
+  concluyentes). Aparte de `findings` a propósito, para que nadie —el
+  arnés de medición incluido— lo cuente como hallazgo.
+- **Segundo objetivo de control** (`tests/fixtures/cdn_target.py`):
+  plataforma administrada con CDN, canonicalización en dos saltos,
+  cabeceras solo en el documento, cabecera que varía por ruta y reto
+  anti-bot. Medido con `python -m lab.recon_validation --borde` y en
+  `tests/test_e2e_cdn_fp.py`. Antes: recall 0.500 (perdía el hallazgo
+  por ruta), TN 6. Ahora: precisión 1.000, recall 1.000, TN 179.
+
+### Added
+- **Cookies auditadas por ruta, no solo en la portada**: el muestreo
+  prioriza login, admin, api, registro y pago, y lee también los
+  `action` de los formularios. La cookie de sesión de cualquier
+  framework (`ci_session`, `laravel_session`, `PHPSESSID`) nace en el
+  acceso: antes se detectaba y la corroboración la perdía. Medido:
+  **FN 0 → 2, recall 1.000 → 0.600** al mutar la corroboración para
+  que vuelva a mirar solo la raíz.
+- **Correlación de cadenas** (`attacks/correlacion.py`): agrupa
+  hallazgos ya corroborados en escenarios compuestos — sesión
+  interceptable, suplantación de correo, transporte de correo sin
+  vigilancia. No detecta nada, no toca la severidad de sus eslabones y
+  no entra en el exposure score. Hacen falta TODOS los eslabones: una
+  cadena con un hueco es una especulación.
+- **Atribución de cookies al borde**: `__cf_bm`, `incap_ses`, `_abck` y
+  compañía se listan y no se auditan. Son del proveedor, no del sitio.
+- **Guarda estructural para el recon de rutas**
+  (`tests/test_recon_kinds.py`): todo tipo de hallazgo que el motor
+  emite tiene que tener rama de corroboración, o se detecta y
+  desaparece. Los tipos se leen del AST y de ejercer los criterios
+  puros, no de una lista a mano. Los 22 actuales la tienen.
+
+### Fixed
+- **`HttpOnly` se leía por su valor en vez de por su clave**: es un
+  atributo sin valor, así que el tarro de cookies lo guarda como
+  `{'HttpOnly': None}` y `bool(_rest.get('HttpOnly'))` daba False para
+  toda cookie que SÍ lo lleva. Sobrevivió porque las dos capas
+  discrepaban: la corroboración mira la clave y refutaba el hallazgo,
+  pero la tabla del tablero lo pintaba en rojo. Lo destapó una trampa
+  nueva: ningún objetivo de control emitía una cookie con HttpOnly.
+- **El tablero afirmaba ausencias que el motor no sostenía**: el panel
+  de recon pintaba un chip rojo `AUSENTE` por cada cabecera que no
+  viniera en la respuesta, sin mirar si la respuesta era del sitio.
+  Contra un objetivo detrás de un filtro anti-bot eso eran ocho chips
+  afirmando que no hay CSP, ni HSTS, ni X-Frame-Options en un sitio que
+  sí las tiene. Ahora distingue «no medido» de «ausente» y de «solo en
+  N de M rutas», y muestra la URL auditada y la cadena de
+  redirecciones.
+- **El `exposure_score` castigaba lo que no se pudo medir**: 20/100 a
+  un objetivo que solo había devuelto un reto anti-bot. «No se pudo
+  medir» no es «está mal configurado», y un número se cita sin leer la
+  salvedad.
+- **Sesión HTTP del recon**: juego completo de cabeceras de navegador
+  (`Sec-Fetch-*`, `Upgrade-Insecure-Requests`, `Sec-CH-UA`) y
+  reintentos con espera creciente solo ante 429/503, respetando
+  `Retry-After`. Un UA de Chrome sin esas cabeceras sigue delatándose,
+  y auditar la página de bloqueo era el origen del trío «sin CSP, sin
+  HSTS, sin X-Frame-Options».
+
+### Added (anterior)
 - Documentación de proyecto: `README`, `LICENSE` (MIT), `CONTRIBUTING`,
   `SECURITY`, `.env.example` y diagrama de arquitectura.
 - Integración continua (GitHub Actions): tests rápidos + lint + bandit.

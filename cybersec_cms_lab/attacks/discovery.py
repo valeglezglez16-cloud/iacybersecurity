@@ -41,6 +41,8 @@ from dataclasses import asdict, dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import urljoin, urlparse
 
+from attacks import perimetro
+
 # ---------------------------------------------------------------
 # Huella de contenido
 # ---------------------------------------------------------------
@@ -118,6 +120,79 @@ def _random_path() -> str:
     return "".join(random.choice(alfabeto) for _ in range(_RANDOM_LEN))
 
 
+# Extensiones con las que se calibra, ademas de la ruta pelada. Es la
+# calibracion POR EXTENSION de feroxbuster, y existe porque el servidor
+# no trata igual todas las rutas: un manejador de archivos estaticos
+# puede devolver 404 a `/loquesea` y un 301 de canonicalizacion a
+# `/loquesea.env`. Calibrar solo con rutas peladas deja ese 301 sin
+# explicar, y un 301 sin explicar fue el falso positivo de `/.env`.
+_EXT_CALIBRACION = (".env", ".php", ".json", ".sql")
+
+FAM_PLANA = "plana"
+FAM_DIRECTORIO = "directorio"
+FAM_OCULTO = "oculto"
+
+
+def familia_de(probe: str) -> str:
+    """Familia de una ruta, para comparar contra muestras equivalentes.
+
+    La barra final y la extension cambian el manejador que atiende la
+    peticion, asi que una ruta solo se compara con muestras de su misma
+    familia. Mezclarlas ensancha el rango de tamanos de la calibracion
+    y vuelve permisivo el refuerzo por longitud: eso no crea falsos
+    positivos, crea falsos NEGATIVOS, que son peores porque nadie los
+    ve.
+    """
+    p = (probe or "").strip()
+    if p.endswith("/"):
+        return FAM_DIRECTORIO
+    for ext in _EXT_CALIBRACION:
+        if p.lower().endswith(ext):
+            return "ext:" + ext
+    ultimo = p.rsplit("/", 1)[-1]
+    punto = ultimo.rfind(".")
+    if 0 < punto < len(ultimo) - 1:
+        ext = ultimo[punto:].lower()
+        if len(ext) <= 6 and ext[1:].isalnum():
+            return "ext:" + ext
+    # Archivo o directorio oculto: Apache y nginx suelen tener regla
+    # propia para lo que empieza por punto, asi que `.env` y `.git/HEAD`
+    # no se comparan con `/admin`.
+    if p.startswith(".") or "/." in p:
+        return FAM_OCULTO
+    return FAM_PLANA
+
+
+@dataclass
+class Muestra:
+    """Una observacion de "esto no existe" en este servidor."""
+
+    probe: str = ""
+    familia: str = FAM_PLANA
+    status: int = 0
+    size: int = 0
+    words: int = 0
+    lines: int = 0
+    fingerprint: frozenset = frozenset()
+    location: str = ""
+    # El Location con la ruta sondeada sustituida por un marcador. Un
+    # catch-all que redirige a la MISMA ruta canonicalizada da un
+    # Location distinto en cada sonda y la comparacion literal falla;
+    # la plantilla los iguala.
+    plantilla: str = ""
+
+
+def plantilla_location(location: str, probe: str) -> str:
+    """El Location con la ruta sondeada sustituida por un marcador."""
+    loc = (location or "").strip()
+    sonda = (probe or "").strip().strip("/")
+    if not loc:
+        return ""
+    if sonda and sonda in loc:
+        loc = loc.replace(sonda, "{SONDA}")
+    return loc.lower()
+
+
 @dataclass
 class Calibration:
     """Como responde este servidor a algo que NO existe."""
@@ -130,6 +205,14 @@ class Calibration:
     # Location de la redireccion, si el catch-all redirige siempre igual
     locations: List[str] = field(default_factory=list)
     samples: int = 0
+    # Campos nuevos al final, por compatibilidad: una `Calibration()`
+    # vacia sigue siendo valida y los tests que la construyen asi no
+    # tienen que saber de esto.
+    muestras: List[Muestra] = field(default_factory=list)
+    # Rutas aleatorias BASE pedidas (sin contar sus variantes por
+    # extension y por directorio). Es lo que `samples` significaba
+    # antes de que la calibracion se ampliara.
+    bases: int = 0
 
     @property
     def catch_all(self) -> bool:
@@ -142,16 +225,66 @@ class Calibration:
             return (0, 0)
         return (min(self.sizes), max(self.sizes))
 
+    def de_familia(self, familia: str) -> List[Muestra]:
+        """Muestras comparables con una ruta de esa familia.
+
+        Sin muestras de la familia exacta se cae a las planas: es mejor
+        comparar con algo que no comparar con nada, y el que decide
+        sigue siendo el conjunto de senales de `looks_like_not_found`.
+        """
+        iguales = [m for m in self.muestras if m.familia == familia]
+        if iguales:
+            return iguales
+        return [m for m in self.muestras if m.familia == FAM_PLANA] \
+            or list(self.muestras)
+
     def to_dict(self) -> dict:
         return {"statuses": sorted(self.statuses),
                 "sizes": list(self.sizes),
                 "locations": list(self.locations),
                 "samples": self.samples,
-                "catch_all": self.catch_all}
+                "bases": self.bases,
+                "catch_all": self.catch_all,
+                "familias": sorted({m.familia for m in self.muestras}),
+                "plantillas": sorted({m.plantilla for m in self.muestras
+                                      if m.plantilla})}
+
+
+def sondas_calibracion(samples: int = 3) -> List[str]:
+    """Las rutas inexistentes con las que se calibra el servidor.
+
+    Tres familias, y cada una existe por un falso positivo concreto:
+
+      · PELADA (ffuf `-ac`, estrategia basic). La respuesta de "no
+        encontrado" de toda la vida.
+      · DIRECTORIO con barra final (ffuf `-acs advanced`). El servidor
+        trata distinto la barra: sin esta sonda, el 301 a `/ruta/` no
+        se reconoce como canonicalizacion y pasa por existencia.
+      · POR EXTENSION (feroxbuster). Un manejador de estaticos puede
+        responder distinto a `.env`, `.php` o `.sql` que a una ruta
+        pelada. Sin estas sondas, ese 301 o ese 200 queda sin explicar
+        y cada archivo critico de la wordlist sale como exposicion.
+
+    `samples` sigue contando las rutas aleatorias BASE, como antes; las
+    variantes se derivan de ellas.
+    """
+    sondas: List[str] = []
+    for _ in range(max(1, samples)):
+        token = _random_path()
+        sondas.append(token)
+        sondas.append(token + "/")
+    base = _random_path()
+    for ext in _EXT_CALIBRACION:
+        sondas.append(base + ext)
+    # Un archivo oculto: Apache y nginx suelen tener regla propia para
+    # los que empiezan por punto.
+    sondas.append(".htaccess" + _random_path())
+    return sondas
 
 
 def calibrate(fetch: Callable[[str], Optional[object]],
-              samples: int = 3) -> Calibration:
+              samples: int = 3,
+              sondas: Optional[Sequence[str]] = None) -> Calibration:
     """Aprende la respuesta de "no encontrado" de este servidor.
 
     `fetch(path)` recibe una ruta relativa y devuelve la respuesta (con
@@ -159,69 +292,133 @@ def calibrate(fetch: Callable[[str], Optional[object]],
 
     Se piden varias rutas aleatorias, no una: un servidor puede devolver
     tamanos distintos cada vez (timestamps, anuncios), y con una sola
-    muestra no habria forma de saberlo.
+    muestra no habria forma de saberlo. Y no todas de la misma forma:
+    ver `sondas_calibracion`.
     """
     cal = Calibration()
-    for _ in range(max(1, samples)):
-        probe = _random_path()
+    lista = list(sondas) if sondas is not None else sondas_calibracion(samples)
+    cal.bases = sum(1 for p in lista if familia_de(p) == FAM_PLANA)
+    for probe in lista:
         r = fetch(probe)
         if r is None:
             continue
         cal.samples += 1
-        cal.statuses.add(int(getattr(r, "status_code", 0)))
+        status = int(getattr(r, "status_code", 0))
+        cal.statuses.add(status)
         body = getattr(r, "text", "") or ""
+        fp = fingerprint(body, probe)
         cal.sizes.append(len(body))
-        cal.fingerprints.append(fingerprint(body, probe))
+        cal.fingerprints.append(fp)
         try:
             loc = (r.headers or {}).get("Location", "")
         except Exception:
             loc = ""
         cal.locations.append(loc or "")
+        cal.muestras.append(Muestra(
+            probe=probe, familia=familia_de(probe), status=status,
+            size=len(body), words=len(body.split()),
+            lines=body.count("\n") + 1 if body else 0,
+            fingerprint=fp, location=loc or "",
+            plantilla=plantilla_location(loc or "", probe)))
     return cal
 
 
+# Minimos para que un conteo de palabras o lineas cuente como senal.
+# ffuf adopta un filtro cuando el atributo es IDENTICO en todas las
+# sondas; se le anade aqui un minimo de magnitud porque "3 lineas" o
+# "2 palabras" coinciden por azar con demasiadas cosas, y una
+# coincidencia por azar aqui no crea un falso positivo sino un falso
+# NEGATIVO: descarta un archivo que si estaba.
+_MIN_PALABRAS = 20
+_MIN_LINEAS = 10
+
+
+def _location_de(resp) -> str:
+    try:
+        return (resp.headers or {}).get("Location", "") or ""
+    except Exception:
+        return ""
+
+
 def looks_like_not_found(resp, cal: Calibration, probe: str = "",
-                         size_tolerance: float = 0.10) -> bool:
+                         size_tolerance: float = 0.10,
+                         url_base: str = "") -> bool:
     """True si esta respuesta es la de "no existe" de este servidor.
 
-    Tres senales, en orden de fiabilidad:
+    Las senales, en orden de fiabilidad:
 
       1. Status 404/410: no hay nada que discutir.
-      2. El status esta entre los de la calibracion Y la huella del
-         cuerpo se parece a alguna calibrada -> es la pagina catch-all.
-      3. Redireccion siempre al mismo sitio que las rutas aleatorias.
+      2. REDIRECCION DE CANONICALIZACION. Un 30x cuyo Location reescribe
+         la MISMA ruta -- barra final, esquema, www, o la portada -- no
+         dice nada sobre si la ruta existe. No necesita calibracion: se
+         decide con el Location y la URL base. Es el falso positivo que
+         convirtio `/.env` en "exposicion critica" contra un sitio con
+         plataforma administrada.
+      3. Huella del cuerpo parecida a una calibrada -> pagina catch-all.
+      4. Plantilla del Location igual a la de una ruta inexistente. La
+         plantilla y no el literal: un catch-all que canonicaliza
+         devuelve un Location distinto por sonda y la comparacion
+         literal falla.
+      5. Palabras y lineas identicas a las de TODAS las sondas de su
+         familia (ffuf: tamano, palabras, lineas en ese orden; las dos
+         ultimas aguantan mejor que el tamano cuando la pagina de error
+         repite la ruta pedida).
+      6. Refuerzo por tamano, contra el rango de su propia familia.
 
-    El tamano solo se usa como refuerzo, nunca como criterio unico: la
-    pagina de error suele incluir la ruta pedida, asi que su longitud
-    varia con el largo de la palabra probada.
+    La comparacion es POR FAMILIA (`familia_de`): una ruta con
+    extension se compara con sondas de esa extension, un directorio
+    con sondas de directorio. Comparar contra todo a la vez ensancha
+    los rangos y vuelve permisivo el refuerzo por tamano.
     """
     if resp is None:
         return False
     status = int(getattr(resp, "status_code", 0))
     if status in (404, 410):
         return True
+
+    # --- 2. Canonicalizacion: no necesita calibracion ---
+    if 300 <= status < 400 and url_base:
+        forma, _motivo = perimetro.redireccion_canonica(
+            probe, _location_de(resp), url_base)
+        if forma:
+            return True
+
     if not cal.samples:
         return False
-    if status not in cal.statuses:
+    muestras = cal.de_familia(familia_de(probe))
+    if not muestras:
+        return False
+    if status not in {m.status for m in muestras}:
         return False
 
     body = getattr(resp, "text", "") or ""
     fp = fingerprint(body, probe)
-    if any(similar(fp, known) for known in cal.fingerprints):
+    if any(similar(fp, m.fingerprint) for m in muestras):
         return True
 
-    # Redireccion identica a la de una ruta inexistente.
     if 300 <= status < 400:
-        try:
-            loc = (resp.headers or {}).get("Location", "")
-        except Exception:
-            loc = ""
-        if loc and loc in cal.locations:
+        loc = _location_de(resp)
+        plantilla = plantilla_location(loc, probe)
+        if plantilla and plantilla in {m.plantilla for m in muestras}:
+            return True
+        if loc and loc in {m.location for m in muestras if m.location}:
             return True
 
-    # Refuerzo por tamano: mismo status y longitud dentro de la
-    # tolerancia respecto al rango calibrado.
-    lo, hi = cal.size_range
+    # --- 5. Palabras y lineas, solo si son estables en la familia ---
+    palabras = len(body.split())
+    lineas = body.count("\n") + 1 if body else 0
+    vistas_palabras = {m.words for m in muestras}
+    if (len(vistas_palabras) == 1 and palabras >= _MIN_PALABRAS
+            and palabras in vistas_palabras):
+        return True
+    vistas_lineas = {m.lines for m in muestras}
+    if (len(vistas_lineas) == 1 and lineas >= _MIN_LINEAS
+            and lineas in vistas_lineas):
+        return True
+
+    # --- 6. Refuerzo por tamano, dentro de la familia ---
+    tamanos = [m.size for m in muestras]
+    lo, hi = (min(tamanos), max(tamanos)) if tamanos else (0, 0)
     if lo or hi:
         margen = max(64, int(hi * size_tolerance))
         if lo - margen <= len(body) <= hi + margen:
@@ -512,6 +709,11 @@ FOUND = "FOUND"              # existe y el contenido lo confirma
 PROTECTED = "PROTECTED"      # existe pero pide autenticacion
 NOT_FOUND = "NOT_FOUND"      # no existe (o es la pagina catch-all)
 UNCONFIRMED = "UNCONFIRMED"  # responde, pero el contenido no confirma
+# Dos estados mas, ambos "se probo y se descarto, y aqui esta por que".
+# Ninguno es reportable, y los dos se guardan a la vista: un informe que
+# no ensena lo que descarto no se puede auditar.
+CANONICA = "CANONICA"        # 30x que solo reescribe la URL
+INVERIFICABLE = "INVERIFICABLE"  # el borde contesto por el servidor
 
 
 @dataclass
@@ -548,13 +750,25 @@ class PathVerdict:
         return d
 
 
-def classify_path(path: str, resp, cal: Calibration) -> PathVerdict:
+def classify_path(path: str, resp, cal: Calibration,
+                  url_base: str = "") -> PathVerdict:
     """Decide si una ruta esta realmente expuesta.
 
     Regla compuesta (el `matchers-condition: and` de nuclei): hace falta
     que NO sea la respuesta de "no encontrado" del servidor Y que el
     status sea de existencia Y, cuando la ruta tiene firma conocida, que
     el contenido la cumpla.
+
+    Con `url_base` se anaden dos guardas que no se pueden decidir sin
+    saber a que sitio pertenece la ruta:
+
+      · un 30x de canonicalizacion no prueba existencia (estado
+        CANONICA);
+      · un reto o un bloqueo del borde no prueba NADA, ni en un sentido
+        ni en el otro (estado INVERIFICABLE). Un 403 de WAF no es "la
+        ruta existe pero esta protegida": es el filtro contestando por
+        el servidor, y leerlo como existencia convierte en hallazgo
+        cada palabra de la wordlist.
     """
     if resp is None:
         return PathVerdict(path=path, status=0, state=NOT_FOUND,
@@ -563,13 +777,35 @@ def classify_path(path: str, resp, cal: Calibration) -> PathVerdict:
     status = int(getattr(resp, "status_code", 0))
     body = getattr(resp, "text", "") or ""
     try:
-        ctype = ((resp.headers or {}).get("Content-Type", "") or "")[:60]
+        cabeceras = resp.headers or {}
+    except Exception:
+        cabeceras = {}
+    try:
+        ctype = (cabeceras.get("Content-Type", "") or "")[:60]
     except Exception:
         ctype = ""
     base = PathVerdict(path=path, status=status, state=NOT_FOUND,
                        size=len(body), ctype=ctype)
 
-    if looks_like_not_found(resp, cal, probe=path):
+    conf = perimetro.clasificar_respuesta(status, cabeceras, body)
+    if conf.estado in (perimetro.RETO, perimetro.BLOQUEADA,
+                       perimetro.LIMITADA):
+        base.state = INVERIFICABLE
+        base.reason = (f"{conf.estado.lower()} del borde"
+                       + (f" ({conf.proveedor})" if conf.proveedor else "")
+                       + ": no se puede afirmar nada de esta ruta")
+        base.evidence = "; ".join(e for e in conf.evidencia if e)[:160]
+        return base
+
+    if 300 <= status < 400 and url_base:
+        forma, motivo = perimetro.redireccion_canonica(
+            path, _location_de(resp), url_base)
+        if forma:
+            base.state = CANONICA
+            base.reason = motivo
+            return base
+
+    if looks_like_not_found(resp, cal, probe=path, url_base=url_base):
         base.reason = ("coincide con la respuesta de 'no encontrado' del "
                        "servidor (calibrada)")
         return base

@@ -434,6 +434,19 @@ FINDING_MAP: Dict[str, Mapping] = {
         capec=("CAPEC-224 Fingerprinting",),
         deteccion="No deja rastro en el objetivo: se observa leyendo la "
                   "respuesta, no atacandola."),
+    "header-inconsistente": Mapping(
+        techniques=("T1595.002",),
+        capec=("CAPEC-224 Fingerprinting",),
+        deteccion="Varias peticiones a rutas distintas del mismo sitio, "
+                  "comparando sus cabeceras de respuesta. Igual que la "
+                  "anterior, no deja rastro: se lee la respuesta.",
+        nota="Misma tecnica que `header-missing` porque es la misma "
+             "observacion pasiva, hecha sobre varias rutas en vez de "
+             "una. Lo que cambia no es como se obtiene el dato, es la "
+             "conclusion: la cabecera esta y no cubre el sitio entero. "
+             "No se le asigna tecnica propia porque ATT&CK describe lo "
+             "que hace el adversario, y aqui el adversario no hace nada "
+             "distinto."),
     "method": Mapping(
         techniques=("T1595.002",),
         capec=("CAPEC-224 Fingerprinting",),

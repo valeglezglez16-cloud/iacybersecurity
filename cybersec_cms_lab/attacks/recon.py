@@ -26,11 +26,19 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 
-from attacks import discovery, domain_recon, recon_verify, subrecursos, verify
+from attacks import (
+    correlacion,
+    discovery,
+    domain_recon,
+    perimetro,
+    recon_verify,
+    subrecursos,
+    verify,
+)
 from attacks import headers as headers_mod
 from attacks import triage as triage_mod
 from attacks.cve_map import match_cves
@@ -207,20 +215,72 @@ class ReconReport:
     active_findings: List[dict] = field(default_factory=list)
     active_summary: Dict[str, Any] = field(default_factory=dict)
 
+    # --- Conciencia de BORDE (ver attacks/perimetro.py) ---
+    # Que se recibio de verdad: la pagina del objetivo, un reto
+    # anti-bot, un bloqueo o un limite de tasa. Si no es auditable, el
+    # recon NO afirma nada sobre cabeceras, cookies ni CORS: deja
+    # constancia del motivo. Antes auditaba la pagina del bloqueo y
+    # reportaba como ausente todo lo que esa pagina no traia.
+    confianza: Dict[str, Any] = field(default_factory=dict)
+    # Quien sirve el objetivo (CDN / WAF) y a quien se le puede
+    # atribuir lo observado. Con un CDN delante, las cabeceras y las
+    # paginas de error pueden ser del borde y no del origen.
+    borde: Dict[str, Any] = field(default_factory=dict)
+    # La cadena de redirecciones desde la URL pedida hasta la que se
+    # audito, con el veredicto del HTTP Observatory sobre ella.
+    redirecciones: Dict[str, Any] = field(default_factory=dict)
+    # URL de la que SON las cabeceras auditadas. Sin este dato, un
+    # informe sobre un sitio que redirige no dice de que pagina habla.
+    url_auditada: str = ""
+    # {url: {cabecera: valor}} de las rutas muestra. Una ausencia solo
+    # se afirma si se da en TODAS; si varia, es `header-inconsistente`.
+    matriz_cabeceras: Dict[str, Any] = field(default_factory=dict)
+    # CADENAS: hallazgos que juntos significan mas que por separado.
+    # Derivadas de lo YA corroborado (ver attacks/correlacion.py): no
+    # detectan nada, agrupan. Van en su campo y no en `findings` porque
+    # no son hallazgos nuevos -- contarlas ahi seria contar dos veces
+    # sus eslabones.
+    cadenas: List[Dict[str, Any]] = field(default_factory=list)
+    # SALVEDADES: lo que el informe tiene que decir y NO es un hallazgo.
+    # Van aparte de `findings` a proposito. `findings` solo admite
+    # afirmaciones corroboradas, y meter aqui una advertencia la
+    # convertiria en hallazgo a ojos de quien cuenta -- del arnes de
+    # medicion incluido, que mide falsos positivos contando lineas de
+    # `findings`. "No se pudo medir" y "esto es del borde, no tuyo" son
+    # lo contrario de un hallazgo: son el limite de lo que la prueba
+    # alcanzo, y callarlos es peor que un falso positivo porque un
+    # informe sin hallazgos se lee como "esta bien".
+    salvedades: List[str] = field(default_factory=list)
+
 
 def _session(timeout: float) -> requests.Session:
     """Sesion HTTP del recon.
 
-    Dos ajustes que existen por los falsos positivos que provocaban:
+    Todo lo de aqui existe por un falso positivo que provoco:
 
-    · UA de navegador. Con un User-Agent delator, cualquier WAF
-      responde 403 a todo y el recon acaba auditando la PAGINA DE
-      BLOQUEO: sin CSP, sin HSTS, sin X-Frame-Options, tres hallazgos
-      falsos de una sentada. No es evasion — la auditoria es
-      autorizada —, es no medir la pagina equivocada.
-    · 10 redirecciones. Un sitio real encadena http -> https -> www ->
+    · JUEGO COMPLETO DE CABECERAS DE NAVEGADOR. Con un User-Agent
+      delator, cualquier WAF responde 403 a todo y el recon acaba
+      auditando la PAGINA DE BLOQUEO: sin CSP, sin HSTS, sin
+      X-Frame-Options, tres hallazgos falsos de una sentada. Y el UA no
+      basta: los filtros puntuan tambien la AUSENCIA de las cabeceras
+      que todo navegador manda (`Sec-Fetch-*`,
+      `Upgrade-Insecure-Requests`, `Sec-CH-UA`), asi que una peticion
+      con UA de Chrome y sin ellas sigue delatandose. No es evasion
+      —la auditoria es autorizada, y la hay que pedir con
+      `authorized=True`—: es no medir la pagina equivocada. Que el
+      objetivo quiera bloquear al escaner es legitimo; lo que no vale
+      es auditar su pagina de bloqueo y llamarlo informe. Cuando el
+      bloqueo ocurre de todos modos, `perimetro` lo detecta y el
+      hallazgo queda INCONCLUSIVE en vez de falso.
+
+    · 10 REDIRECCIONES. Un sitio real encadena http -> https -> www ->
       idioma; con el limite en 3 saltaba `TooManyRedirects` y el
       informe declaraba el objetivo inalcanzable.
+
+    · REINTENTOS CON ESPERA CRECIENTE, y solo ante 429 y 503. Es lo que
+      hace httpx para no perder objetivos por un bache. Ante un 403 NO
+      se reintenta: no va a cambiar y repetir contra un filtro es
+      maleducado. El `Retry-After` se respeta.
     """
     s = requests.Session()
     s.headers.update({
@@ -228,11 +288,45 @@ def _session(timeout: float) -> requests.Session:
                        "AppleWebKit/537.36 (KHTML, like Gecko) "
                        "Chrome/124.0.0.0 Safari/537.36"),
         "Accept": ("text/html,application/xhtml+xml,application/xml;q=0.9,"
-                   "*/*;q=0.8"),
+                   "image/avif,image/webp,*/*;q=0.8"),
         "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
+        "Upgrade-Insecure-Requests": "1",
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-User": "?1",
+        "Sec-CH-UA": ('"Chromium";v="124", "Google Chrome";v="124", '
+                      '"Not-A.Brand";v="99"'),
+        "Sec-CH-UA-Mobile": "?0",
+        "Sec-CH-UA-Platform": '"Windows"',
     })
     s.max_redirects = 10
+    _montar_reintentos(s)
     return s
+
+
+def _montar_reintentos(s: requests.Session) -> None:
+    """Espera creciente ante 429/503, sin tocar el resto."""
+    try:                                              # pragma: no cover
+        from requests.adapters import HTTPAdapter
+        from urllib3.util.retry import Retry
+    except Exception:
+        return
+    comunes = dict(total=2, connect=2, read=1, backoff_factor=0.8,
+                   status_forcelist=(429, 503),
+                   respect_retry_after_header=True,
+                   raise_on_status=False)
+    try:
+        reintentos = Retry(allowed_methods=frozenset(
+            ["GET", "HEAD", "OPTIONS"]), **comunes)
+    except TypeError:                                 # urllib3 < 2
+        reintentos = Retry(method_whitelist=frozenset(
+            ["GET", "HEAD", "OPTIONS"]), **comunes)
+    except Exception:
+        return
+    adaptador = HTTPAdapter(max_retries=reintentos)
+    s.mount("https://", adaptador)
+    s.mount("http://", adaptador)
 
 
 # Afirmaciones que se corroboran pero NO son hallazgos: sostienen otra
@@ -295,6 +389,95 @@ def _tls_info(host: str, port: int = 443, timeout: float = 4.0) -> dict:
     except Exception as e:
         out["error"] = str(e)
     return out
+
+
+_HREF_RE = re.compile(r"""<a\b[^>]+href=["']([^"'>\s]+)""", re.IGNORECASE)
+_ESTATICO_RE = re.compile(
+    r"\.(?:css|js|mjs|map|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|pdf|"
+    r"zip|gz|tar|mp4|webm|mp3|json|xml|txt|csv)$", re.IGNORECASE)
+
+
+# Rutas que concentran lo que de verdad hay que auditar. El orden del
+# HTML no tiene por que ponerlas primero: un menu empieza por "Inicio",
+# "Quienes somos" y "Contacto", y la muestra se gastaba ahi. Donde
+# cambian las cabeceras y nacen las cookies de sesion es en el acceso,
+# el panel, el alta, el pago y la API -- justo donde una cabecera que
+# falte o una cookie sin `Secure` tienen consecuencia.
+_RUTAS_PRIORITARIAS = (
+    "login", "signin", "sign-in", "acceder", "entrar", "sesion", "session",
+    "admin", "wp-admin", "wp-login", "administrator", "panel", "dashboard",
+    "cuenta", "account", "perfil", "profile",
+    "registro", "register", "signup", "sign-up", "alta",
+    "pago", "pay", "checkout", "carrito", "cart", "pedido",
+    "api", "plataforma", "portal", "intranet", "clientes",
+)
+_FORM_RE = re.compile(r"""<form\b[^>]+action=["']([^"'>\s]+)""",
+                      re.IGNORECASE)
+
+
+def _prioridad(url: str) -> int:
+    """0 = prioritaria, 1 = el resto. Menor va antes."""
+    ruta = (urlparse(url).path or "").lower()
+    return 0 if any(p in ruta for p in _RUTAS_PRIORITARIAS) else 1
+
+
+def enlaces_documento(html: str, base: str, limite: int = 5) -> List[str]:
+    """Hasta `limite` URLs de DOCUMENTO del propio sitio, priorizadas.
+
+    Son las rutas muestra con las que se comprueba si las cabeceras y
+    las cookies cubren el sitio o solo la portada. Cuatro filtros:
+
+      · del mismo host: auditar a un tercero esta prohibido (RNF-02) y
+        ademas no diria nada del objetivo;
+      · no estaticos: un .css o un .png no es un documento y no tiene
+        por que llevar X-Frame-Options; meterlo inventaria una
+        inconsistencia donde no hay ninguna;
+      · no la propia raiz, que ya esta en la muestra;
+      · y se ORDENAN por prioridad antes de recortar: con un limite
+        pequeno, el orden del menu decide la muestra, y el menu
+        empieza por las paginas que menos importan.
+
+    Se leen tambien los `action` de los formularios: la pagina de
+    acceso no siempre esta enlazada en el menu, y es la que emite la
+    cookie de sesion.
+
+    Se usan las rutas que el sitio DECLARA, no rutas inventadas: una
+    ruta que no existe devolveria la pagina de error, cuyas cabeceras no
+    son las de un documento del sitio. Para adivinar rutas ya esta el
+    barrido calibrado, que es otra cosa y tiene sus propias guardas.
+    """
+    try:
+        anfitrion = urlparse(base).hostname
+    except ValueError:
+        return []
+    raiz = _norm_ruta(urlparse(base).path)
+    vistas: List[str] = []
+    brutos = _HREF_RE.findall(html or "") + _FORM_RE.findall(html or "")
+    for bruto in brutos:
+        if bruto.lower().startswith(("mailto:", "tel:", "javascript:",
+                                     "data:", "#")):
+            continue
+        try:
+            u = urljoin(base.rstrip("/") + "/", bruto)
+            p = urlparse(u)
+        except ValueError:
+            continue
+        if p.scheme not in ("http", "https") or p.hostname != anfitrion:
+            continue
+        if _ESTATICO_RE.search(p.path or ""):
+            continue
+        limpia = u.split("#")[0]
+        if _norm_ruta(p.path) == raiz or limpia in vistas:
+            continue
+        vistas.append(limpia)
+    # Estable: dentro de la misma prioridad manda el orden del documento,
+    # para que dos corridas contra el mismo sitio midan lo mismo.
+    vistas.sort(key=_prioridad)
+    return vistas[:limite]
+
+
+def _norm_ruta(path: str) -> str:
+    return ("/" + (path or "").lstrip("/")).rstrip("/") or "/"
 
 
 def _probe_path(sess, base: str, path: str, timeout: float):
@@ -392,13 +575,21 @@ def _cors_verdict(acao: str, acac: str, probe_origin: str) -> str:
 
 def _exposure_score(sensitive: int, leaks: int, methods: int,
                     security_score: int, cors_critical: bool,
-                    scheme: str) -> int:
-    """Score de exposicion 0 (sano) .. 100 (muy expuesto)."""
+                    scheme: str, cabeceras_medidas: bool = True) -> int:
+    """Score de exposicion 0 (sano) .. 100 (muy expuesto).
+
+    `cabeceras_medidas=False` cuando lo que contesto fue un reto o un
+    bloqueo del borde: entonces el score de cabeceras es 0 porque no se
+    midio, no porque falten. Castigar eso convertiria "no se pudo
+    medir" en "esta mal configurado", que es un falso positivo con
+    forma de numero -- y un numero se cita sin leer la salvedad.
+    """
     exposure = 0
     exposure += min(40, sensitive * 20)
     exposure += min(20, leaks * 10)
     exposure += min(15, methods * 8)
-    exposure += max(0, 15 - int(security_score / 100 * 15))
+    if cabeceras_medidas:
+        exposure += max(0, 15 - int(security_score / 100 * 15))
     if cors_critical:
         exposure += 10
     if scheme != "https":
@@ -427,6 +618,14 @@ def _domain_block(rep: ReconReport, base: str, timeout: float, deep: bool,
             progress_cb=say)
         rep.domain = drep.to_dict()
         rep.findings.extend(drep.lines())
+        # Los tipos ya corroborados, para que la correlacion de cadenas
+        # pueda cruzar dominio y rutas. Se piden a `drep.reportable()`,
+        # que es donde vive la regla dura: reimplementarla aqui seria
+        # el criterio duplicado de siempre, y la copia se quedaria con
+        # la version vieja en el primer cambio.
+        rep.domain["reportable_kinds"] = sorted(
+            {str(f.get("kind")) for f in drep.reportable()
+             if f.get("kind")})
     except target_policy.TargetNotAllowed:
         raise
     except Exception as e:
@@ -494,7 +693,42 @@ def run_recon(base_url: str, timeout: float = 5.0,
                       verify_findings, verify_reps, domain_checks, _say)
         return rep
 
+    # ---- 1b. QUE se recibio, y DE QUIEN ----
+    # Antes se pasaba directo a auditar cabeceras. Si lo que contesto
+    # fue un reto anti-bot o la pagina de bloqueo de un WAF, eso
+    # producia de golpe "sin CSP, sin HSTS, sin X-Frame-Options": tres
+    # hallazgos falsos que describian la pagina de otro. Y la cadena de
+    # redirecciones no se guardaba, asi que el informe no decia de que
+    # URL hablaba.
     body = r.text or ""
+    cadena = [h.url for h in (r.history or [])] + [r.url]
+    rep.redirecciones = perimetro.veredicto_cadena(cadena)
+    rep.url_auditada = r.url
+    confianza = perimetro.clasificar_respuesta(
+        r.status_code, r.headers, body, sess.cookies)
+    rep.confianza = confianza.to_dict()
+    rep.borde = perimetro.describir_borde(r.headers, (), confianza).to_dict()
+    auditable = confianza.auditable
+    if not auditable:
+        _say(f"lo que contesto no es la pagina del objetivo "
+             f"({confianza.estado.lower()}): no se afirmara nada sobre "
+             f"su configuracion")
+        rep.salvedades.append(
+            f"auditoria de cabeceras NO concluyente: {confianza.motivo}"
+            + (f" [{confianza.proveedor}]" if confianza.proveedor else "")
+            + ". Para medir la configuracion real hay que pedirla desde "
+              "una IP autorizada por el cliente o con el filtro en modo "
+              "registro.")
+    if rep.borde.get("salvedad"):
+        rep.salvedades.append("atribucion: " + rep.borde["salvedad"])
+    # Solo cuando hubo redirecciones DE VERDAD. Un objetivo de una sola
+    # URL en http -- el laboratorio local, por ejemplo -- no tiene
+    # cadena que evaluar, y decir "no redirige a https" de el es ruido.
+    if rep.redirecciones.get("saltos") and rep.redirecciones.get("nota"):
+        rep.salvedades.append(
+            f"cadena de redirecciones ({rep.redirecciones['resultado']}): "
+            f"{rep.redirecciones['nota']}")
+
     H = {k.lower(): v for k, v in r.headers.items()}
     rep.server = H.get("server", "")
     rep.powered_by = H.get("x-powered-by", "")
@@ -531,36 +765,110 @@ def run_recon(base_url: str, timeout: float = 5.0,
         except Exception:
             pass
 
-    # ---- 2. Cabeceras de seguridad + score ----
+    # ---- 2. Cabeceras de seguridad: sobre VARIAS rutas ----
+    # Auditar solo la raiz es generalizar desde una muestra de uno. Una
+    # plataforma administrada inyecta las cabeceras en el documento de
+    # la portada y no necesariamente en una ruta secundaria, un /api/*
+    # o un 301, asi que la portada es justo la peor muestra posible: da
+    # el resultado mas favorable y lo extiende al sitio entero. Es la
+    # discrepancia que encontro la revision externa.
     _say("auditando cabeceras de seguridad...")
+    matriz_viva: Dict[str, Dict[str, str]] = {}
+    rutas_muestra: List[str] = []
+
+    def _cabeceras_seg(cabeceras) -> Dict[str, str]:
+        return {k.lower(): str(v) for k, v in (cabeceras or {}).items()
+                if k.lower() in _SEC_HEADERS}
+
+    # De que ruta vino cada cookie. Una cookie de sesion nace en el
+    # acceso, no en la portada, asi que sin esto el informe no puede
+    # decir donde se emitio -- ni la corroboracion donde volver a
+    # buscarla.
+    origen_cookie: Dict[str, str] = {
+        c.name: r.url for c in getattr(r, "cookies", []) or []}
+    if auditable:
+        matriz_viva[r.url] = _cabeceras_seg(r.headers)
+        rutas_muestra = enlaces_documento(body, base, limite=5)
+        for u in rutas_muestra:
+            try:
+                rr = sess.get(u, timeout=timeout, allow_redirects=True)
+            except requests.RequestException:
+                continue
+            cuerpo_rr = rr.text or ""
+            if not perimetro.clasificar_respuesta(
+                    rr.status_code, rr.headers, cuerpo_rr).auditable:
+                continue
+            for c in getattr(rr, "cookies", []) or []:
+                origen_cookie.setdefault(c.name, rr.url)
+            ctype = (rr.headers.get("Content-Type", "") or "").lower()
+            if ctype and "html" not in ctype:
+                continue
+            matriz_viva[rr.url] = _cabeceras_seg(rr.headers)
+        if len(matriz_viva) > 1:
+            _say(f"cabeceras comprobadas en {len(matriz_viva)} rutas del "
+                 f"sitio, no solo en la portada")
+    rep.matriz_cabeceras = {u: {k: v[:80] for k, v in hh.items()}
+                            for u, hh in matriz_viva.items()}
+
     score = 0
     for hk, weight in _SEC_HEADERS.items():
-        present = hk in H
+        present = hk in H if auditable else False
         rep.security_headers[hk] = (H.get(hk, "")[:80] if present else None)
         if present:
             score += weight
-    rep.security_score = score
-    # La ausencia de una cabecera solo se afirma sobre la PAGINA REAL.
-    # Si la raiz devolvio una redireccion o un bloqueo, lo que se estaria
-    # auditando es la pagina de otro. La corroboracion lo comprueba.
+    rep.security_score = score if auditable else 0
+
+    # `frame-ancestors` en la CSP impide el embebido igual que
+    # X-Frame-Options y con mas control: un sitio que la usa esta
+    # protegido, y decir lo contrario es inventar una exposicion contra
+    # quien eligio el mecanismo mas moderno. Se aplica POR RUTA, no
+    # solo en la raiz.
+    def _matriz_de(hk: str) -> Dict[str, Dict[str, str]]:
+        if hk != "x-frame-options":
+            return matriz_viva
+        fuera = {}
+        for u, hh in matriz_viva.items():
+            if hk not in hh and headers_mod.clickjacking_protegido(hh):
+                hh = dict(hh)
+                hh[hk] = "(via frame-ancestors)"
+            fuera[u] = hh
+        return fuera
+
     faltantes = [
         ("strict-transport-security", "Sin HSTS en sitio HTTPS", "MEDIUM"),
         ("content-security-policy", "Sin Content-Security-Policy", "MEDIUM"),
         ("x-frame-options", "Sin X-Frame-Options (clickjacking)", "LOW"),
     ]
     for hk, titulo, sev in faltantes:
-        if hk in H:
-            continue
         if hk == "strict-transport-security" and rep.scheme != "https":
             continue
-        # Clickjacking se afirma por el EFECTO, no por la cabecera.
-        # `frame-ancestors` en la CSP impide el embebido igual que
-        # X-Frame-Options y con mas control: un sitio que la usa esta
-        # protegido, y decir lo contrario es inventar una exposicion
-        # -- contra quien eligio el mecanismo mas moderno.
-        if hk == "x-frame-options" and headers_mod.clickjacking_protegido(H):
+        estado, evidencia = perimetro.consistencia_cabecera(
+            _matriz_de(hk), hk)
+        if estado in (perimetro.PRESENTE_EN_TODAS, perimetro.SIN_MUESTRA):
+            # Sin muestra no se afirma nada: lo no medido no es una
+            # ausencia. Es el mismo principio que deja INCONCLUSIVE lo
+            # que no se pudo corroborar.
             continue
-        checks.append(_check("header-missing", titulo, sev, header=hk))
+        if estado == perimetro.INCONSISTENTE:
+            # NO es la ausencia, y tampoco es nada. La proteccion
+            # existe y no cubre el sitio entero: una sola ruta sin
+            # cubrir basta para embeber, y el cliente cree que esta
+            # protegido porque en la portada lo esta.
+            checks.append(_check(
+                "header-inconsistente",
+                f"{hk} presente en unas rutas y ausente en otras",
+                "MEDIUM" if hk != "x-frame-options" else "LOW",
+                detail="La cabecera se aplica por ruta, no al sitio. "
+                       "Basta una ruta sin cubrir para que la "
+                       "proteccion no sirva, y la portada --que si la "
+                       "trae-- hace pensar que esta puesta. Suele pasar "
+                       "cuando la inyecta un proxy o la plataforma "
+                       "despues del enrutamiento. Hay que ponerla en la "
+                       "respuesta base, no por plantilla.",
+                evidence=evidencia, header=hk))
+            continue
+        checks.append(_check("header-missing", titulo, sev,
+                             evidence=evidencia, header=hk))
 
     # Presencia no es proteccion. Una CSP puede estar y no detener
     # nada (`script-src 'unsafe-inline' *`), y un HSTS con max-age=0
@@ -569,7 +877,10 @@ def run_recon(base_url: str, timeout: float = 5.0,
     # que es peor que uno positivo porque nadie lo ve.
     # El criterio vive en `attacks/headers.py`, puro y en un solo
     # sitio, porque lo usa tambien la corroboracion.
-    for h in headers_mod.header_quality_findings(H, rep.scheme):
+    # Y nada de esto si lo que contesto no fue el sitio: juzgar la
+    # calidad de la CSP de una pagina de bloqueo es juzgar la del WAF.
+    for h in (headers_mod.header_quality_findings(H, rep.scheme)
+              if auditable else []):
         # El `header` es el que la corroboracion vuelve a pedir, asi
         # que tiene que ser el que SOSTIENE el hallazgo. Los de modo
         # informe nacen de la cabecera Report-Only; apuntarlos a la que
@@ -585,15 +896,41 @@ def run_recon(base_url: str, timeout: float = 5.0,
             detail=h["detail"], evidence=h["evidence"], header=cab))
 
     # ---- 3. Cookies inseguras ----
-    for c in sess.cookies:
+    # Las cookies de un reto anti-bot son del borde (`__cf_bm`,
+    # `incap_ses`), no del sitio: auditarlas seria reportarle al cliente
+    # la configuracion de cookies de su proveedor.
+    for c in (sess.cookies if auditable else []):
         flags = {
             "name": c.name,
             "secure": c.secure,
-            "httponly": bool(c._rest.get("HttpOnly")
-                             or c._rest.get("httponly")),
+            # `HttpOnly` es un atributo SIN valor, asi que el tarro de
+            # cookies lo guarda como `{'HttpOnly': None}`. Leerlo con
+            # `bool(_rest.get(...))` daba False para TODA cookie que SI
+            # lo lleva: el informe afirmaba lo contrario de lo que el
+            # servidor manda. Lo que se mira es si la CLAVE esta, no su
+            # valor, que es como ya lo hacia la corroboracion -- y por
+            # eso el error sobrevivio: las dos capas discrepaban y la
+            # segunda tapaba a la primera refutando el hallazgo.
+            "httponly": any(str(k).lower() == "httponly"
+                            for k in (getattr(c, "_rest", {}) or {})),
             "samesite": c._rest.get("SameSite") or c._rest.get("samesite")
                         or "(none)",
+            # De donde salio. Las de sesion nacen en el acceso, y ahora
+            # el acceso entra en la muestra (ver `_RUTAS_PRIORITARIAS`).
+            "origen": origen_cookie.get(c.name, base + "/"),
+            "auditada": True,
         }
+        del_borde, prov_cookie = perimetro.es_cookie_de_borde(c.name)
+        if del_borde:
+            # No es del sitio: es del CDN o del filtro. Se LISTA, para
+            # que se vea que estaba, y no se audita -- reprocharle al
+            # cliente los atributos de una cookie que no emite ni puede
+            # cambiar es la misma falta de atribucion que dar por suyas
+            # las cabeceras del borde.
+            flags["auditada"] = False
+            flags["origen"] = f"borde ({prov_cookie})"
+            rep.cookies.append(flags)
+            continue
         rep.cookies.append(flags)
         if not flags["httponly"]:
             checks.append(_check(
@@ -705,6 +1042,19 @@ def run_recon(base_url: str, timeout: float = 5.0,
         if cal.catch_all:
             _say(f"el servidor responde {sorted(cal.statuses)} a rutas "
                  f"inexistentes (catch-all): se filtrara por contenido")
+        # El equivalente del `-sf` de ffuf: si TODO lo inexistente se
+        # rechaza igual, el barrido no discrimina y hay que decirlo. Sin
+        # este aviso, un informe sin hallazgos de rutas se lee como "no
+        # hay nada expuesto" cuando lo que hubo fue un filtro delante.
+        if cal.samples and cal.statuses <= {401, 403, 406, 429, 503}:
+            _say(f"el servidor rechaza {sorted(cal.statuses)} toda ruta "
+                 f"inexistente: el barrido no es concluyente")
+            rep.salvedades.append(
+                f"barrido de rutas NO concluyente: el objetivo responde "
+                f"{sorted(cal.statuses)} a cualquier ruta, exista o no, "
+                f"asi que no se puede distinguir lo que hay de lo que no. "
+                f"La ausencia de hallazgos aqui no es evidencia de "
+                f"ausencia de archivos expuestos.")
 
         # La wordlist mas lo que el objetivo declara de si mismo. Van
         # juntas a proposito: que el sitio declare una ruta no prueba
@@ -726,7 +1076,7 @@ def run_recon(base_url: str, timeout: float = 5.0,
                 respuestas.append((futs[fut], fut.result()))
 
         for raw, resp in respuestas:
-            v = discovery.classify_path(raw, resp, cal)
+            v = discovery.classify_path(raw, resp, cal, url_base=base)
             if v.state == discovery.NOT_FOUND:
                 continue
             entrada = {"path": v.path if v.path.startswith("/")
@@ -735,10 +1085,16 @@ def run_recon(base_url: str, timeout: float = 5.0,
                        "ctype": v.ctype, "estado": v.state,
                        "motivo": v.reason,
                        "contenido_verificado": v.content_verified}
-            # UNCONFIRMED no se reporta: responde algo, pero nada prueba
-            # que sea el artefacto. Es justo el caso que inflaba el
-            # informe contra cualquier SPA.
-            if v.state == discovery.UNCONFIRMED:
+            # Tres estados que NO se reportan, y los tres quedan a la
+            # vista con su motivo:
+            #   · UNCONFIRMED: responde algo, pero nada prueba que sea el
+            #     artefacto. El caso que inflaba el informe contra un SPA.
+            #   · CANONICA: un 301 que solo reescribe la URL (barra
+            #     final, www, https, portada). El caso que lo inflaba
+            #     contra una plataforma administrada.
+            #   · INVERIFICABLE: contesto el borde, no el servidor.
+            if v.state in (discovery.UNCONFIRMED, discovery.CANONICA,
+                           discovery.INVERIFICABLE):
                 rep.unconfirmed.append(entrada)
                 continue
             rep.paths_found.append(entrada)
@@ -916,7 +1272,8 @@ def run_recon(base_url: str, timeout: float = 5.0,
 
     probe_origin = "https://evil.example.com"
     cr = _fetch_origin(probe_origin)
-    if cr is not None:
+    if cr is not None and perimetro.clasificar_respuesta(
+            cr.status_code, cr.headers, cr.text or "").auditable:
         acao = cr.headers.get("Access-Control-Allow-Origin", "")
         acac = cr.headers.get("Access-Control-Allow-Credentials", "")
         rep.cors = {"allow_origin": acao, "allow_credentials": acac}
@@ -959,6 +1316,24 @@ def run_recon(base_url: str, timeout: float = 5.0,
         except requests.RequestException:
             return None
 
+    def _fetch_matriz():
+        """Las rutas muestra, para corroborar la ausencia en TODAS.
+
+        La corroboracion las vuelve a pedir en cada repeticion en vez de
+        reutilizar lo ya descargado: una cabecera que aparece y
+        desaparece entre peticiones -- un balanceador con nodos mal
+        configurados -- es justo lo que hay que detectar, y con una
+        copia en memoria no se veria.
+        """
+        fuera: Dict[str, Any] = {}
+        for u in rutas_muestra:
+            try:
+                fuera[u] = sess.get(u, timeout=timeout,
+                                    allow_redirects=True)
+            except requests.RequestException:
+                continue
+        return fuera
+
     def _send_method(metodo, cabeceras=None):
         try:
             return sess.request(metodo, base + "/", timeout=timeout,
@@ -989,7 +1364,7 @@ def run_recon(base_url: str, timeout: float = 5.0,
                 fetch_root=_fetch_root, fetch_url=_fetch_url,
                 fetch_path=_fetch_path, send_method=_send_method,
                 fetch_origin=_fetch_origin, not_found_body=cuerpo_404,
-                scheme=rep.scheme)
+                scheme=rep.scheme, fetch_matriz=_fetch_matriz)
             resumen = recon_verify.verify_checks(
                 checks, probes, reps=verify_reps, progress=_say)
             for estado, n in resumen.items():
@@ -1100,13 +1475,26 @@ def run_recon(base_url: str, timeout: float = 5.0,
 
     # ---- 13. Score de exposicion (0 seguro .. 100 muy expuesto) ----
     # Cuenta SOLO lo corroborado, igual que el listado de hallazgos.
+    # ---- 12b. Cadenas: agrupar lo corroborado ----
+    # Despues de los hallazgos y antes del score, y sin tocar ninguno
+    # de los dos: una cadena no sube la severidad de sus eslabones ni
+    # entra en el `exposure_score`. Si lo hiciera, estaria contando dos
+    # veces los mismos defectos -- y el score es justo la cifra que se
+    # cita sin leer el detalle.
+    etiquetas = correlacion.etiquetas_de(checks)
+    etiquetas |= set((rep.domain or {}).get("reportable_kinds") or [])
+    rep.cadenas = [c.to_dict() for c in correlacion.correlacionar(etiquetas)]
+    if rep.cadenas:
+        _say(f"{len(rep.cadenas)} cadena(s) de hallazgos correlacionada(s)")
+
     rep.exposure_score = _exposure_score(
         sensitive=len(recon_verify.reportable(rep.sensitive_exposed)),
         leaks=len(recon_verify.reportable(rep.info_leaks)),
         methods=len(rep.dangerous_methods),
         security_score=rep.security_score,
         cors_critical=rep.cors.get("verdict") == "wildcard-credentials",
-        scheme=rep.scheme)
+        scheme=rep.scheme,
+        cabeceras_medidas=auditable)
     _say("recon completo.")
     return rep
 

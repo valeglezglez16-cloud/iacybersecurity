@@ -9,7 +9,12 @@ La medicion end-to-end vive en `python -m lab.recon_validation`.
 import pytest
 
 from attacks.discovery import (
+    CANONICA,
+    FAM_DIRECTORIO,
+    FAM_OCULTO,
+    FAM_PLANA,
     FOUND,
+    INVERIFICABLE,
     NOT_FOUND,
     PROTECTED,
     UNCONFIRMED,
@@ -17,6 +22,7 @@ from attacks.discovery import (
     calibrate,
     classify_path,
     content_confirms,
+    familia_de,
     fingerprint,
     looks_like_admin_panel,
     looks_like_html,
@@ -25,6 +31,7 @@ from attacks.discovery import (
     signature_for,
     similar,
     similarity,
+    sondas_calibracion,
     summarize,
 )
 from attacks.recon import _CRITICAL_FILES
@@ -98,10 +105,31 @@ def test_similitud_de_cuerpos_vacios():
 # Calibracion
 # ---------------------------------------------------------------
 def test_calibra_servidor_sano():
+    """`samples` cuenta las rutas BASE; de cada una se derivan variantes.
+
+    La calibracion ya no pide solo rutas peladas: pide tambien
+    directorios (barra final) y rutas con extension, porque el servidor
+    no las atiende con el mismo manejador. Por eso `samples` -- las
+    observaciones tomadas -- es mayor que `bases`.
+    """
     cal = calibrate(lambda p: _Resp("no encontrado", status=404), samples=3)
-    assert cal.samples == 3
+    assert cal.bases == 3
+    assert cal.samples == len(sondas_calibracion(3))
+    assert cal.samples > cal.bases
     assert cal.statuses == {404}
     assert cal.catch_all is False
+
+
+def test_calibra_por_familia():
+    """Hay muestras de cada familia: pelada, directorio, extension y
+    oculta. Sin la muestra de `.env`, un 301 de canonicalizacion sobre
+    `/.env` se queda sin explicar."""
+    cal = calibrate(lambda p: _Resp("nope", status=404), samples=2)
+    familias = {m.familia for m in cal.muestras}
+    assert FAM_PLANA in familias
+    assert FAM_DIRECTORIO in familias
+    assert "ext:.env" in familias
+    assert FAM_OCULTO in familias
 
 
 def test_calibra_servidor_con_catch_all():
@@ -111,9 +139,12 @@ def test_calibra_servidor_con_catch_all():
 
 
 def test_calibracion_usa_rutas_distintas_cada_vez():
+    """Ninguna sonda se repite: una ruta cacheada no debe poder decidir
+    la calibracion por si sola."""
     vistas = []
     calibrate(lambda p: (vistas.append(p), _Resp("x"))[1], samples=4)
-    assert len(set(vistas)) == 4
+    assert len(set(vistas)) == len(vistas)
+    assert sum(1 for p in vistas if familia_de(p) == FAM_PLANA) == 4
 
 
 def test_calibracion_tolera_fallos_de_red():
@@ -460,3 +491,97 @@ def test_los_scripts_de_otro_host_no_entran():
             '<script src="/static/app.js"></script>')
     assert discovery.scripts_de(html, "http://h/", "http://h") == [
         "/static/app.js"]
+
+
+# ---------------------------------------------------------------
+# Plataforma administrada: el 301 que no prueba nada
+# ---------------------------------------------------------------
+# Las tres trampas que midio la revision externa contra un sitio detras
+# de una plataforma administrada: 2 hallazgos reales de 9 verificados.
+BASE = "https://tienda.example"
+
+
+def test_301_a_la_misma_ruta_con_barra_no_es_exposicion():
+    """El falso positivo de `/.env`. La plataforma canonicaliza y
+    responde 301 a `/.env/`; leer eso como existencia convierte cada
+    archivo critico de la wordlist en 'exposicion critica'."""
+    resp = _Resp("", status=301, location="https://tienda.example/.env/")
+    v = classify_path(".env", resp, Calibration(), url_base=BASE)
+    assert v.state == CANONICA
+    assert v.exposed is False
+    assert v.critical_ready is False
+    assert "existencia" in v.reason
+
+
+def test_301_a_la_portada_no_es_exposicion():
+    resp = _Resp("", status=301, location="https://tienda.example/")
+    v = classify_path("backup.sql", resp, Calibration(), url_base=BASE)
+    assert v.state == CANONICA
+
+
+def test_301_a_www_no_es_exposicion():
+    resp = _Resp("", status=301,
+                 location="https://www.tienda.example/wp-config.php")
+    v = classify_path("wp-config.php", resp, Calibration(), url_base=BASE)
+    assert v.state == CANONICA
+
+
+def test_301_a_otra_ruta_del_sitio_sigue_sin_confirmar():
+    """No es canonicalizacion, pero un 30x tampoco prueba el artefacto:
+    queda fuera de los hallazgos igual, con su motivo."""
+    resp = _Resp("", status=301, location="https://tienda.example/entrar")
+    v = classify_path("admin", resp, Calibration(), url_base=BASE)
+    assert v.state == NOT_FOUND
+    assert v.exposed is False
+
+
+def test_403_de_waf_no_es_una_ruta_protegida():
+    """Un 403 de WAF no es 'existe pero pide autenticacion': es el
+    filtro contestando por el servidor. Leerlo como existencia hace que
+    toda la wordlist 'exista'."""
+    cuerpo = ("<html><head><title>Attention Required! | Cloudflare</title>"
+              "</head><body>Sorry, you have been blocked</body></html>")
+    resp = _Resp(cuerpo, status=403)
+    resp.headers["cf-ray"] = "8a1b2c3d"
+    v = classify_path(".git/config", resp, Calibration(), url_base=BASE)
+    assert v.state == INVERIFICABLE
+    assert v.exposed is False
+
+
+def test_403_normal_sigue_siendo_ruta_protegida():
+    """Sin firma de borde, un 403 sigue significando lo que significaba:
+    hay algo ahi y pide permisos. Blanquear todos los 403 seria cambiar
+    un falso positivo por un falso negativo."""
+    resp = _Resp("Forbidden", status=403, ctype="text/plain")
+    v = classify_path("admin", resp, Calibration(), url_base=BASE)
+    assert v.state == PROTECTED
+
+
+def test_reto_anti_bot_deja_la_ruta_inverificable():
+    resp = _Resp("<html>...</html>", status=200)
+    resp.headers["cf-mitigated"] = "challenge"
+    v = classify_path(".env", resp, Calibration(), url_base=BASE)
+    assert v.state == INVERIFICABLE
+
+
+def test_catch_all_que_canonicaliza_se_reconoce_por_plantilla():
+    """Un catch-all que redirige a la MISMA ruta da un Location distinto
+    por sonda, asi que la comparacion literal falla. La plantilla --el
+    Location con la ruta sustituida por un marcador-- los iguala."""
+    def fetch(p):
+        return _Resp("", status=302,
+                     location=f"https://tienda.example/{p}?lang=es")
+
+    cal = calibrate(fetch, samples=3)
+    resp = _Resp("", status=302,
+                 location="https://tienda.example/.env?lang=es")
+    assert looks_like_not_found(resp, cal, probe=".env") is True
+
+
+def test_familia_de_rutas():
+    assert familia_de("admin") == FAM_PLANA
+    assert familia_de("uploads/") == FAM_DIRECTORIO
+    assert familia_de(".env") == "ext:.env"
+    assert familia_de("wp-config.php") == "ext:.php"
+    assert familia_de(".git/HEAD") == FAM_OCULTO
+    assert familia_de(".DS_Store") == FAM_OCULTO

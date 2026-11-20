@@ -32,7 +32,7 @@ import string
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence
 
-from attacks import verify
+from attacks import perimetro, verify
 from attacks.discovery import _random_path, content_confirms, signature_for
 
 # Cuanto cuerpo se guarda como evidencia. Suficiente para reconocer el
@@ -267,6 +267,12 @@ class ReconProbes:
     # afirmar algo de ella seria hablar de lo que el navegador
     # descarto. Campo nuevo al final, por compatibilidad.
     scheme: str = "https"
+    # Devuelve {url: respuesta} de las rutas MUESTRA del sitio, para
+    # que una ausencia de cabecera se corrobore sobre varias rutas y no
+    # solo sobre la raiz. Sin esto, `header-missing` se comporta como
+    # antes: mide la raiz, que es justo donde una plataforma
+    # administrada SI inyecta las cabeceras.
+    fetch_matriz: Optional[Callable[[], Dict[str, object]]] = None
 
 
 # ---------------------------------------------------------------
@@ -313,36 +319,158 @@ def verify_trace(send: Callable[..., object],
 # ---------------------------------------------------------------
 # Cabeceras de seguridad ausentes
 # ---------------------------------------------------------------
+def _confianza_de(resp) -> perimetro.Confianza:
+    return perimetro.clasificar_respuesta(
+        _status(resp), getattr(resp, "headers", {}) or {},
+        getattr(resp, "text", "") or "")
+
+
+def _es_documento(resp) -> bool:
+    """Solo los documentos HTML entran en la auditoria de cabeceras.
+
+    Un `/api/algo` que devuelve JSON no lleva X-Frame-Options y no tiene
+    por que llevarlo: meterlo en la muestra inventa una inconsistencia
+    donde no hay ninguna.
+    """
+    ctype = _headers_of(resp).get("content-type", "").lower()
+    return "html" in ctype or not ctype
+
+
+def respuestas_auditables(fetch_root: Optional[Callable[[], object]],
+                          fetch_matriz=None) -> List[object]:
+    """Las respuestas de las que SI se pueden afirmar cabeceras.
+
+    Filtra tres cosas, y cada filtro evito un falso positivo medido:
+
+      · lo que no es 200 (una redireccion o un 403 son la pagina de
+        otro);
+      · lo que el borde contesto por el servidor -- reto anti-bot,
+        bloqueo, limite de tasa --, que es de donde salia el trio
+        "sin CSP, sin HSTS, sin X-Frame-Options" de una sentada;
+      · lo que no es un documento HTML.
+    """
+    crudas: List[object] = []
+    if fetch_root:
+        r = fetch_root()
+        if r is not None:
+            crudas.append(r)
+    if fetch_matriz:
+        try:
+            crudas.extend(v for v in (fetch_matriz() or {}).values()
+                          if v is not None)
+        except Exception:
+            pass
+    return [r for r in crudas
+            if _status(r) == 200 and _confianza_de(r).auditable
+            and _es_documento(r)]
+
+
+def _url_de(resp, i: int) -> str:
+    return str(getattr(resp, "url", "") or f"muestra-{i}")
+
+
 def verify_header_absence(fetch_root: Callable[[], object],
                           cabecera: str,
-                          reps: int = 3) -> verify.Verdict:
+                          reps: int = 3,
+                          fetch_matriz=None) -> verify.Verdict:
     """Corrobora que una cabecera de seguridad NO esta.
 
-    Dos condiciones antes de afirmarlo:
+    Tres condiciones antes de afirmarlo:
 
-      · La respuesta tiene que ser la PAGINA REAL (200). Auditar las
-        cabeceras de un 403 de WAF o de una redireccion es describir
-        la pagina de otro; de ahi salen tres hallazgos falsos de golpe
-        (sin CSP, sin HSTS, sin X-Frame-Options).
+      · La respuesta tiene que ser la PAGINA REAL (200) y no la de un
+        borde. Auditar las cabeceras de un 403 de WAF, de un reto
+        anti-bot o de una redireccion es describir la pagina de otro;
+        de ahi salen tres hallazgos falsos de golpe (sin CSP, sin
+        HSTS, sin X-Frame-Options).
+      · La ausencia tiene que darse en TODAS las rutas auditadas, no
+        solo en la raiz. Una plataforma administrada inyecta cabeceras
+        segun la ruta, asi que afirmar la ausencia desde una sola
+        muestra es generalizar desde una muestra de uno. Cuando varia
+        por ruta no es una ausencia: es `header-inconsistente`, que es
+        otro hallazgo.
       · Control: el criterio se aplica a una cabecera que la respuesta
         SI trae. Si tambien la da por ausente, no esta leyendo
         cabeceras.
     """
     r0 = fetch_root() if fetch_root else None
-    if r0 is None or _status(r0) != 200:
+    if r0 is None:
+        return verify.judge(0, 0, 0, 0)
+    conf = _confianza_de(r0)
+    if not conf.auditable:
+        v = verify.judge(0, 0, 0, 0)
+        v.reasons.append(
+            f"no se audito: {conf.motivo or conf.estado}"
+            + (f" [{conf.proveedor}]" if conf.proveedor else ""))
+        return v
+    if _status(r0) != 200:
         return verify.judge(0, 0, 0, 0)
     presentes = sorted(_headers_of(r0))
     if not presentes:
         return verify.judge(0, 0, 0, 0)
 
     def probe(nombre):
-        r = fetch_root()
-        if r is None or _status(r) != 200:
+        rs = respuestas_auditables(fetch_root, fetch_matriz)
+        if not rs:
             return None
-        return nombre.lower() not in _headers_of(r)
+        return all(nombre.lower() not in _headers_of(r) for r in rs)
 
     return verify.corroborate(probe, cabecera, control=presentes[0],
                               reps=reps)
+
+
+def verify_header_inconsistency(fetch_root: Callable[[], object],
+                                cabecera: str,
+                                reps: int = 3,
+                                fetch_matriz=None) -> verify.Verdict:
+    """Corrobora que una cabecera esta en unas rutas y no en otras.
+
+    Es el hallazgo que faltaba. La revision externa encontro la
+    discrepancia al evaluar una ruta secundaria: la cabecera se
+    inyectaba tras el enrutamiento, asi que estaba en la portada y no
+    en esa ruta. Llamar a eso "ausente" es falso; callarlo tambien,
+    porque la proteccion no cubre el sitio entero.
+
+    Hacen falta dos rutas auditables como minimo -- con una no hay
+    inconsistencia posible, y el veredicto queda INCONCLUSIVE en vez de
+    afirmar nada.
+
+    El control es el CRITERIO: se le pasa una cabecera que esta en
+    TODAS las muestras y se exige que no la marque. Si tambien la marca,
+    esta midiendo otra cosa.
+    """
+    rs = respuestas_auditables(fetch_root, fetch_matriz)
+    if len(rs) < 2:
+        v = verify.judge(0, 0, 0, 0)
+        v.reasons.append(
+            "hace falta mas de una ruta auditable para poder hablar de "
+            "inconsistencia")
+        return v
+
+    def probe(nombre):
+        muestras = respuestas_auditables(fetch_root, fetch_matriz)
+        if len(muestras) < 2:
+            return None
+        matriz = {_url_de(r, i): _headers_of(r)
+                  for i, r in enumerate(muestras)}
+        estado, _ev = perimetro.consistencia_cabecera(matriz, nombre)
+        return estado == perimetro.INCONSISTENTE
+
+    comunes = set(_headers_of(rs[0]))
+    for r in rs[1:]:
+        comunes &= set(_headers_of(r))
+    comunes.discard(cabecera.lower())
+    if comunes:
+        return verify.corroborate(probe, cabecera,
+                                  control=sorted(comunes)[0], reps=reps)
+    hits = att = err = 0
+    for _ in range(max(1, reps)):
+        got = probe(cabecera)
+        if got is None:
+            err += 1
+            continue
+        att += 1
+        hits += bool(got)
+    return verify.judge(hits, att, 0, 0, errors=err)
 
 
 # Marca que le dice al sondeo "lee la cabecera VIVA". No puede ser un
@@ -387,7 +515,12 @@ def verify_header_quality(fetch_root: Callable[[], object],
     def probe(valor):
         if valor == _VIVO:
             r = fetch_root()
-            if r is None or _status(r) != 200:
+            # El valor de una cabecera lo pone quien contesta. Si
+            # contesto el borde con un reto o un bloqueo, la cabecera
+            # que se leeria es la del borde: no se puede juzgar su
+            # calidad como si fuera del sitio.
+            if (r is None or _status(r) != 200
+                    or not _confianza_de(r).auditable):
                 return None
             valor = _headers_of(r).get(cabecera, "")
             if not valor:
@@ -397,25 +530,71 @@ def verify_header_quality(fetch_root: Callable[[], object],
     return verify.corroborate(probe, _VIVO, control=control, reps=reps)
 
 
+def respuestas_con_cookies(fetch_root: Optional[Callable[[], object]],
+                           fetch_matriz=None) -> List[object]:
+    """Respuestas en las que se puede buscar una cookie DEL SITIO.
+
+    Mas permisiva que `respuestas_auditables` a proposito, y la
+    diferencia esta razonada: una cookie de sesion insegura emitida en
+    un 302 de login es un hallazgo real, y exigir 200 y HTML la
+    descartaria. Lo unico que se exige es que la respuesta no sea del
+    BORDE -- un reto anti-bot o un bloqueo--, porque las cookies que
+    pone un filtro (`__cf_bm`, `incap_ses`) no son del sitio.
+    """
+    crudas: List[object] = []
+    if fetch_root:
+        r = fetch_root()
+        if r is not None:
+            crudas.append(r)
+    if fetch_matriz:
+        try:
+            crudas.extend(v for v in (fetch_matriz() or {}).values()
+                          if v is not None)
+        except Exception:
+            pass
+    return [r for r in crudas
+            if _confianza_de(r).estado not in (
+                perimetro.RETO, perimetro.BLOQUEADA, perimetro.LIMITADA)]
+
+
+def _cookie_en(respuestas: Sequence[object], nombre: str):
+    """La cookie `nombre` en la primera respuesta que la emita, o None.
+
+    Buscar solo en la raiz era un falso negativo SILENCIOSO: una cookie
+    de sesion se emite en el acceso, no en la portada, asi que el
+    sondeo no la encontraba, devolvia None y el veredicto quedaba
+    INCONCLUSIVE -- que no es reportable. El hallazgo se detectaba y
+    desaparecia. Es el agujero de MTA-STS otra vez, esta vez en las
+    cookies.
+    """
+    for r in respuestas:
+        for c in getattr(r, "cookies", []) or []:
+            if c.name == nombre:
+                return c
+    return None
+
+
 def verify_cookie_flag(fetch_root: Callable[[], object], nombre: str,
-                       flag: str, reps: int = 3) -> verify.Verdict:
+                       flag: str, reps: int = 3,
+                       fetch_matriz=None) -> verify.Verdict:
     """Corrobora que una cookie se emite sin ese atributo.
 
     Sin control negativo util: o el atributo esta en el Set-Cookie o no
     esta. Se mide reproducibilidad y el veredicto lo hace constar.
+
+    Se busca en la raiz Y en las rutas muestra: la cookie de sesion de
+    cualquier framework (`ci_session`, `laravel_session`, `PHPSESSID`)
+    nace en el acceso.
     """
     def probe(_):
-        r = fetch_root()
-        if r is None:
+        c = _cookie_en(respuestas_con_cookies(fetch_root, fetch_matriz),
+                       nombre)
+        if c is None:
             return None
-        for c in getattr(r, "cookies", []) or []:
-            if c.name != nombre:
-                continue
-            if flag == "secure":
-                return not c.secure
-            rest = {str(k).lower() for k in (getattr(c, "_rest", {}) or {})}
-            return flag.lower() not in rest
-        return None
+        if flag == "secure":
+            return not c.secure
+        rest = {str(k).lower() for k in (getattr(c, "_rest", {}) or {})}
+        return flag.lower() not in rest
 
     hits, att, err = 0, 0, 0
     for _ in range(max(1, reps)):
@@ -429,7 +608,8 @@ def verify_cookie_flag(fetch_root: Callable[[], object], nombre: str,
 
 
 def verify_cookie_samesite(fetch_root: Callable[[], object], nombre: str,
-                           reps: int = 3) -> verify.Verdict:
+                           reps: int = 3,
+                           fetch_matriz=None) -> verify.Verdict:
     """Corrobora que una cookie sale con SameSite=None y sin Secure.
 
     El control es el CRITERIO, como en las cabeceras: se le pasa una
@@ -443,18 +623,15 @@ def verify_cookie_samesite(fetch_root: Callable[[], object], nombre: str,
         if valor != _VIVO:
             # Control: la combinacion correcta, resuelta sin red.
             return bool(headers_mod.cookie_findings(nombre, "None", True))
-        r = fetch_root()
-        if r is None:
+        c = _cookie_en(respuestas_con_cookies(fetch_root, fetch_matriz),
+                       nombre)
+        if c is None:
             return None
-        for c in getattr(r, "cookies", []) or []:
-            if c.name != nombre:
-                continue
-            rest = {str(k).lower(): v
-                    for k, v in (getattr(c, "_rest", {}) or {}).items()}
-            ss = rest.get("samesite") or ""
-            return bool(headers_mod.cookie_findings(
-                nombre, str(ss), bool(c.secure)))
-        return None
+        rest = {str(k).lower(): v
+                for k, v in (getattr(c, "_rest", {}) or {}).items()}
+        ss = rest.get("samesite") or ""
+        return bool(headers_mod.cookie_findings(
+            nombre, str(ss), bool(c.secure)))
 
     return verify.corroborate(probe, _VIVO, control="control", reps=reps)
 
@@ -492,7 +669,8 @@ def verify_csp_report_only(fetch_root: Callable[[], object], kind: str,
 
 
 def verify_cookie_prefix(fetch_root: Callable[[], object], nombre: str,
-                         kind: str, reps: int = 3) -> verify.Verdict:
+                         kind: str, reps: int = 3,
+                         fetch_matriz=None) -> verify.Verdict:
     """Corrobora un prefijo `__Host-`/`__Secure-` incumplido.
 
     Control: una cookie con el prefijo BIEN acompanado. Si el criterio
@@ -505,18 +683,15 @@ def verify_cookie_prefix(fetch_root: Callable[[], object], nombre: str,
         if valor != _VIVO:
             return bool(headers_mod.cookie_prefix_findings(
                 *headers_mod.COOKIE_PREFIJO_CONTROL))
-        r = fetch_root()
-        if r is None:
+        c = _cookie_en(respuestas_con_cookies(fetch_root, fetch_matriz),
+                       nombre)
+        if c is None:
             return None
-        for c in getattr(r, "cookies", []) or []:
-            if c.name != nombre:
-                continue
-            return kind in {h["kind"] for h in
-                            headers_mod.cookie_prefix_findings(
-                                c.name, bool(c.secure),
-                                bool(getattr(c, "domain_specified", False)),
-                                getattr(c, "path", "/") or "/")}
-        return None
+        return kind in {h["kind"] for h in
+                        headers_mod.cookie_prefix_findings(
+                            c.name, bool(c.secure),
+                            bool(getattr(c, "domain_specified", False)),
+                            getattr(c, "path", "/") or "/")}
 
     return verify.corroborate(probe, _VIVO, control="control", reps=reps)
 
@@ -831,7 +1006,12 @@ def verify_checks(checks: Sequence[Dict], probes: ReconProbes,
 
         if kind == "header-missing" and probes.fetch_root:
             v = verify_header_absence(probes.fetch_root,
-                                      str(datos.get("header", "")), reps)
+                                      str(datos.get("header", "")), reps,
+                                      fetch_matriz=probes.fetch_matriz)
+        elif kind == "header-inconsistente" and probes.fetch_root:
+            v = verify_header_inconsistency(
+                probes.fetch_root, str(datos.get("header", "")), reps,
+                fetch_matriz=probes.fetch_matriz)
         elif kind in ("csp-solo-informe", "csp-informe-sin-destino") \
                 and probes.fetch_root:
             # Antes del `csp-` generico: este criterio mira dos
@@ -844,7 +1024,8 @@ def verify_checks(checks: Sequence[Dict], probes: ReconProbes,
         elif kind.startswith("cookie-prefijo") and probes.fetch_root:
             v = verify_cookie_prefix(probes.fetch_root,
                                      str(datos.get("cookie", "")),
-                                     kind, reps)
+                                     kind, reps,
+                                     fetch_matriz=probes.fetch_matriz)
         elif kind in ("sri-ausente", "sri-invalida",
                       "subrecurso-http") and probes.fetch_root:
             v = verify_subrecurso(probes.fetch_root, kind,
@@ -878,11 +1059,13 @@ def verify_checks(checks: Sequence[Dict], probes: ReconProbes,
                              probes.not_found_body, reps)
         elif kind == "cookie-samesite-none" and probes.fetch_root:
             v = verify_cookie_samesite(probes.fetch_root,
-                                       str(datos.get("cookie", "")), reps)
+                                       str(datos.get("cookie", "")), reps,
+                                       fetch_matriz=probes.fetch_matriz)
         elif kind == "cookie" and probes.fetch_root:
             v = verify_cookie_flag(probes.fetch_root,
                                    str(datos.get("cookie", "")),
-                                   str(datos.get("flag", "")), reps)
+                                   str(datos.get("flag", "")), reps,
+                                   fetch_matriz=probes.fetch_matriz)
         elif kind == "banner" and probes.fetch_root:
             v = verify_banner(probes.fetch_root,
                               str(datos.get("banner", "")), reps)
