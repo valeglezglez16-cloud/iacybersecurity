@@ -273,6 +273,12 @@ class ReconProbes:
     # antes: mide la raiz, que es justo donde una plataforma
     # administrada SI inyecta las cabeceras.
     fetch_matriz: Optional[Callable[[], Dict[str, object]]] = None
+    # Pide UNA url con sesion limpia (sin tarro). Es lo que permite
+    # corroborar una cookie de sesion: el servidor solo manda
+    # `Set-Cookie` cuando el cliente no la trae ya, asi que reusar la
+    # sesion hacia que el sondeo no viera la cookie en ninguna
+    # repeticion -- 0 intentos, INCONCLUSIVE, hallazgo perdido.
+    fetch_limpio: Optional[Callable[[str], object]] = None
 
 
 # ---------------------------------------------------------------
@@ -557,6 +563,34 @@ def respuestas_con_cookies(fetch_root: Optional[Callable[[], object]],
                 perimetro.RETO, perimetro.BLOQUEADA, perimetro.LIMITADA)]
 
 
+def _buscar_cookie(nombre: str, fetch_root=None, fetch_matriz=None,
+                   fetch_limpio=None, url_origen: str = ""):
+    """La cookie `nombre`, buscada donde de verdad se puede encontrar.
+
+    Dos pasos, en este orden, y cada uno cierra un agujero medido:
+
+      1. **Sesion LIMPIA contra la ruta que la emitio.** Una cookie de
+         sesion se manda UNA vez: si el cliente ya la trae, el servidor
+         no repite el `Set-Cookie`, asi que reusar la sesion del recon
+         hacia que la respuesta no la trajera nunca. El sondeo devolvia
+         None en las tres repeticiones, el veredicto salia INCONCLUSIVE
+         y el hallazgo se perdia -- con el motivo "no se pudo lanzar
+         ninguna peticion de prueba", que encima enganaba: peticiones
+         hubo, lo que no hubo fue cookie que mirar.
+      2. **La raiz y las rutas muestra**, como respaldo. Cubre las
+         cookies que no son de sesion y el caso en que no se supiera de
+         que ruta vino.
+    """
+    if fetch_limpio and url_origen:
+        r = fetch_limpio(url_origen)
+        if r is not None:
+            c = _cookie_en([r], nombre)
+            if c is not None:
+                return c
+    return _cookie_en(respuestas_con_cookies(fetch_root, fetch_matriz),
+                      nombre)
+
+
 def _cookie_en(respuestas: Sequence[object], nombre: str):
     """La cookie `nombre` en la primera respuesta que la emita, o None.
 
@@ -576,7 +610,8 @@ def _cookie_en(respuestas: Sequence[object], nombre: str):
 
 def verify_cookie_flag(fetch_root: Callable[[], object], nombre: str,
                        flag: str, reps: int = 3,
-                       fetch_matriz=None) -> verify.Verdict:
+                       fetch_matriz=None, fetch_limpio=None,
+                       url_origen: str = "") -> verify.Verdict:
     """Corrobora que una cookie se emite sin ese atributo.
 
     Sin control negativo util: o el atributo esta en el Set-Cookie o no
@@ -587,8 +622,8 @@ def verify_cookie_flag(fetch_root: Callable[[], object], nombre: str,
     nace en el acceso.
     """
     def probe(_):
-        c = _cookie_en(respuestas_con_cookies(fetch_root, fetch_matriz),
-                       nombre)
+        c = _buscar_cookie(nombre, fetch_root, fetch_matriz,
+                           fetch_limpio, url_origen)
         if c is None:
             return None
         if flag == "secure":
@@ -609,7 +644,8 @@ def verify_cookie_flag(fetch_root: Callable[[], object], nombre: str,
 
 def verify_cookie_samesite(fetch_root: Callable[[], object], nombre: str,
                            reps: int = 3,
-                           fetch_matriz=None) -> verify.Verdict:
+                           fetch_matriz=None, fetch_limpio=None,
+                           url_origen: str = "") -> verify.Verdict:
     """Corrobora que una cookie sale con SameSite=None y sin Secure.
 
     El control es el CRITERIO, como en las cabeceras: se le pasa una
@@ -623,8 +659,8 @@ def verify_cookie_samesite(fetch_root: Callable[[], object], nombre: str,
         if valor != _VIVO:
             # Control: la combinacion correcta, resuelta sin red.
             return bool(headers_mod.cookie_findings(nombre, "None", True))
-        c = _cookie_en(respuestas_con_cookies(fetch_root, fetch_matriz),
-                       nombre)
+        c = _buscar_cookie(nombre, fetch_root, fetch_matriz,
+                           fetch_limpio, url_origen)
         if c is None:
             return None
         rest = {str(k).lower(): v
@@ -670,7 +706,8 @@ def verify_csp_report_only(fetch_root: Callable[[], object], kind: str,
 
 def verify_cookie_prefix(fetch_root: Callable[[], object], nombre: str,
                          kind: str, reps: int = 3,
-                         fetch_matriz=None) -> verify.Verdict:
+                         fetch_matriz=None, fetch_limpio=None,
+                         url_origen: str = "") -> verify.Verdict:
     """Corrobora un prefijo `__Host-`/`__Secure-` incumplido.
 
     Control: una cookie con el prefijo BIEN acompanado. Si el criterio
@@ -683,8 +720,8 @@ def verify_cookie_prefix(fetch_root: Callable[[], object], nombre: str,
         if valor != _VIVO:
             return bool(headers_mod.cookie_prefix_findings(
                 *headers_mod.COOKIE_PREFIJO_CONTROL))
-        c = _cookie_en(respuestas_con_cookies(fetch_root, fetch_matriz),
-                       nombre)
+        c = _buscar_cookie(nombre, fetch_root, fetch_matriz,
+                           fetch_limpio, url_origen)
         if c is None:
             return None
         return kind in {h["kind"] for h in
@@ -1022,10 +1059,11 @@ def verify_checks(checks: Sequence[Dict], probes: ReconProbes,
                                       str(datos.get("header", "")),
                                       kind, probes.scheme, reps)
         elif kind.startswith("cookie-prefijo") and probes.fetch_root:
-            v = verify_cookie_prefix(probes.fetch_root,
-                                     str(datos.get("cookie", "")),
-                                     kind, reps,
-                                     fetch_matriz=probes.fetch_matriz)
+            v = verify_cookie_prefix(
+                probes.fetch_root, str(datos.get("cookie", "")), kind,
+                reps, fetch_matriz=probes.fetch_matriz,
+                fetch_limpio=probes.fetch_limpio,
+                url_origen=str(datos.get("url_origen", "")))
         elif kind in ("sri-ausente", "sri-invalida",
                       "subrecurso-http") and probes.fetch_root:
             v = verify_subrecurso(probes.fetch_root, kind,
@@ -1058,14 +1096,18 @@ def verify_checks(checks: Sequence[Dict], probes: ReconProbes,
             v = verify_panel(probes.fetch_path, str(datos.get("path", "")),
                              probes.not_found_body, reps)
         elif kind == "cookie-samesite-none" and probes.fetch_root:
-            v = verify_cookie_samesite(probes.fetch_root,
-                                       str(datos.get("cookie", "")), reps,
-                                       fetch_matriz=probes.fetch_matriz)
+            v = verify_cookie_samesite(
+                probes.fetch_root, str(datos.get("cookie", "")), reps,
+                fetch_matriz=probes.fetch_matriz,
+                fetch_limpio=probes.fetch_limpio,
+                url_origen=str(datos.get("url_origen", "")))
         elif kind == "cookie" and probes.fetch_root:
-            v = verify_cookie_flag(probes.fetch_root,
-                                   str(datos.get("cookie", "")),
-                                   str(datos.get("flag", "")), reps,
-                                   fetch_matriz=probes.fetch_matriz)
+            v = verify_cookie_flag(
+                probes.fetch_root, str(datos.get("cookie", "")),
+                str(datos.get("flag", "")), reps,
+                fetch_matriz=probes.fetch_matriz,
+                fetch_limpio=probes.fetch_limpio,
+                url_origen=str(datos.get("url_origen", "")))
         elif kind == "banner" and probes.fetch_root:
             v = verify_banner(probes.fetch_root,
                               str(datos.get("banner", "")), reps)

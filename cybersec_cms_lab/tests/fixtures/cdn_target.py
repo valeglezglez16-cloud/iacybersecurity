@@ -51,7 +51,7 @@ Uso:  python tests/fixtures/cdn_target.py [puerto] [--inconsistente]
 """
 import sys
 
-from flask import Flask, make_response, redirect
+from flask import Flask, make_response, redirect, request
 
 app = Flask(__name__, static_folder=None)
 
@@ -182,6 +182,16 @@ def entrar():
     hallazgo real.
     """
     resp = _documento("Entrar")
+    # Y se emite UNA SOLA VEZ, como hacen CodeIgniter, Laravel y
+    # cualquier framework con sesion: si el cliente ya la trae, no se
+    # repite el `Set-Cookie`. Es la parte de la trampa que de verdad
+    # rompia la corroboracion -- relanzar la peticion con la misma
+    # sesion no vuelve a ver la cookie, el sondeo da 0 intentos y el
+    # veredicto sale INCONCLUSIVE con el motivo "no se pudo lanzar
+    # ninguna peticion de prueba", que encima engana. Solo se ve con
+    # una sesion limpia.
+    if "ci_session" in request.cookies:
+        return resp
     resp.set_cookie("ci_session", "7f3a9c2b1d",
                     httponly=not INCONSISTENTE,
                     samesite="Lax", path="/")

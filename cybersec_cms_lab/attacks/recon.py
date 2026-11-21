@@ -935,11 +935,13 @@ def run_recon(base_url: str, timeout: float = 5.0,
         if not flags["httponly"]:
             checks.append(_check(
                 "cookie", f"Cookie '{c.name}' sin HttpOnly", "MEDIUM",
-                cookie=c.name, flag="httponly"))
+                cookie=c.name, flag="httponly",
+                url_origen=flags["origen"]))
         if rep.scheme == "https" and not flags["secure"]:
             checks.append(_check(
                 "cookie", f"Cookie '{c.name}' sin Secure", "MEDIUM",
-                cookie=c.name, flag="secure"))
+                cookie=c.name, flag="secure",
+                url_origen=flags["origen"]))
         # La AUSENCIA de SameSite no se reporta: los navegadores
         # aplican `Lax` por omision. Lo que si es un defecto es
         # `None` sin `Secure`, que hace que la cookie se rechace.
@@ -948,7 +950,8 @@ def run_recon(base_url: str, timeout: float = 5.0,
             checks.append(_check(
                 h["kind"], h["title"], h["severity"],
                 detail=h["detail"], evidence=h["evidence"],
-                cookie=c.name, flag="samesite"))
+                cookie=c.name, flag="samesite",
+                url_origen=flags["origen"]))
         # Prefijos de RFC 6265bis. `domain_specified` distingue el
         # Domain que mando el servidor del que infiere el cliente: sin
         # esa distincion toda cookie "tendria" Domain y `__Host-`
@@ -960,7 +963,8 @@ def run_recon(base_url: str, timeout: float = 5.0,
             checks.append(_check(
                 h["kind"], h["title"], h["severity"],
                 detail=h["detail"], evidence=h["evidence"],
-                cookie=c.name, flag="prefijo"))
+                cookie=c.name, flag="prefijo",
+                url_origen=flags["origen"]))
 
     # ---- 4. Metodos HTTP ----
     # El `Allow` se LEE, pero no se cree. En una respuesta 405 ese
@@ -1316,6 +1320,35 @@ def run_recon(base_url: str, timeout: float = 5.0,
         except requests.RequestException:
             return None
 
+    def _fetch_limpio(u):
+        """Una peticion con SESION LIMPIA, sin tarro de cookies.
+
+        Es lo que hace falta para corroborar una cookie, y el motivo es
+        de protocolo, no de rutas: **una cookie de sesion se emite UNA
+        vez**. Cuando el cliente ya la tiene, el servidor no vuelve a
+        mandar `Set-Cookie`, asi que la respuesta de la segunda
+        peticion no la trae. El sondeo miraba `r.cookies` --las cookies
+        que esta respuesta emite-- y no encontraba nada: devolvia None,
+        el veredicto quedaba INCONCLUSIVE y el hallazgo desaparecia del
+        informe con el motivo "no se pudo lanzar ninguna peticion de
+        prueba", que ademas enganaba, porque peticiones si se lanzaron.
+
+        Con sesion limpia el servidor vuelve a emitirla, y la
+        reproducibilidad mide lo que dice medir: que el objetivo emite
+        ESA cookie con ESOS atributos, una y otra vez.
+        """
+        s2 = _session(timeout)
+        s2.verify = sess.verify
+        try:
+            return s2.get(u, timeout=timeout, allow_redirects=True)
+        except requests.RequestException:
+            return None
+        finally:
+            try:
+                s2.close()
+            except Exception:
+                pass
+
     def _fetch_matriz():
         """Las rutas muestra, para corroborar la ausencia en TODAS.
 
@@ -1364,7 +1397,8 @@ def run_recon(base_url: str, timeout: float = 5.0,
                 fetch_root=_fetch_root, fetch_url=_fetch_url,
                 fetch_path=_fetch_path, send_method=_send_method,
                 fetch_origin=_fetch_origin, not_found_body=cuerpo_404,
-                scheme=rep.scheme, fetch_matriz=_fetch_matriz)
+                scheme=rep.scheme, fetch_matriz=_fetch_matriz,
+                fetch_limpio=_fetch_limpio)
             resumen = recon_verify.verify_checks(
                 checks, probes, reps=verify_reps, progress=_say)
             for estado, n in resumen.items():

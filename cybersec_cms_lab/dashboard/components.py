@@ -13,6 +13,26 @@ def esc(s: Optional[str]) -> str:
                      .replace(">", "&gt;"))
 
 
+def tech(s: Optional[str]) -> str:
+    """Un valor TECNICO: escapado y marcado para que no se traduzca.
+
+    El traductor del navegador no distingue prosa de datos, y traduce
+    rutas, cabeceras, registros DNS y payloads. En una corrida real
+    convirtio `/login` en `/iniciar sesion` y
+    `content-security-policy: upgrade-insecure-requests` en "politica
+    de seguridad de contenido: solicitudes de actualizacion
+    inseguras". Eso no es un detalle de presentacion: un informe de
+    seguridad vale por ser EVIDENCIA REPRODUCIBLE, y una ruta
+    traducida no se puede pegar en un `curl` ni buscar en un log. El
+    hallazgo sigue siendo cierto y deja de ser comprobable.
+
+    `translate="no"` es el atributo estandar y `notranslate` la clase
+    que Google Translate respeta; se ponen las dos porque no todos los
+    traductores honran lo mismo.
+    """
+    return (f'<span translate="no" class="notranslate">{esc(s)}</span>')
+
+
 def html(markup: str) -> str:
     """Quita la sangria de cada linea de un bloque HTML.
 

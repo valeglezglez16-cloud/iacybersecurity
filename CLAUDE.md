@@ -1633,6 +1633,70 @@ contra el codigo de antes. Fijadas en `tests/test_perimetro.py`,
   completo. Y el `Server` dejo de usarse para nombrar un CDN: no lo
   promete en ningun sentido.
 
+Y cuatro mas de una SEGUNDA corrida de la revision externa, esta vez
+sobre `solacyt.org`. Dos eran de presentacion y dos de fondo, y la
+leccion de las cuatro es la misma que la tanda anterior: el motor
+acertaba y la pantalla afirmaba otra cosa. Fijadas en
+`tests/test_discovery.py`, `tests/test_components_render.py` y medidas
+con `--borde`:
+
+- **una cookie de sesion se emite UNA sola vez** — y por eso salia
+  `INCONCLUSIVO: Cookie 'ci_session' sin HttpOnly (no se pudo lanzar
+  ninguna peticion de prueba)`. CodeIgniter, Laravel y cualquier
+  framework con sesion no repiten el `Set-Cookie` si el cliente ya la
+  trae, asi que relanzar la peticion con la MISMA sesion no vuelve a
+  ver la cookie: `r.cookies` sale vacio, el sondeo da 0 intentos y el
+  hallazgo se pierde. El motivo ademas enganaba —peticiones hubo, lo
+  que no hubo fue cookie que mirar—. Se corrobora con **sesion limpia
+  contra la ruta que la emitio**, que es lo unico que hace que la
+  reproducibilidad mida lo que dice medir. Medido: **FN 0 -> 2, recall
+  1.000 -> 0.600** al quitar la sesion limpia. La trampa del fixture
+  tambien estaba de mas: emitia la cookie en cada peticion, asi que no
+  reproducia el fallo.
+- **el `kind` en vez del titulo** — los hallazgos de dominio refutados
+  se renderizaban con su tipo, asi que dos puertos distintos refutados
+  salian como dos tarjetas identicas (`port-exposed`) sin decir QUE se
+  habia descartado. Un descarte que no se puede auditar es tan opaco
+  como un hallazgo sin evidencia, y es justo lo contrario de por que
+  este proyecto ensena lo que descarta.
+- **el resumen de puertos contaba los refutados** — "Puertos de riesgo:
+  3 (21, 110, 3306)" con dos refutados tres lineas mas abajo. El numero
+  es lo que se cita, y contradecia al propio informe.
+- **el traductor del navegador alteraba la evidencia** — `/login`
+  renderizado como `/iniciar sesion`, y `content-security-policy:
+  upgrade-insecure-requests` traducido palabra por palabra. No es un
+  detalle de presentacion: un informe vale por ser **evidencia
+  reproducible**, y una ruta traducida no se puede pegar en un `curl`
+  ni buscar en un log. El hallazgo sigue siendo cierto y deja de ser
+  comprobable. `components.tech()` marca los valores tecnicos con
+  `translate="no"` y `notranslate` —las dos, porque no todos los
+  traductores honran lo mismo— y los escapa, que es la regla de todo lo
+  interpolado desde el objetivo.
+- **y uno que la revision reporto y ya estaba cerrado**, comprobado
+  antes de tocar nada: las 13 rutas con `403` marcadas como "existe".
+  La calibracion por familia —sondas con extension y sondas ocultas,
+  ademas de las peladas— aprende los DOS cuerpos de bloqueo (1242B para
+  dotfiles, 40179B para extensiones) y las descarta. Reproducido como
+  test: las seis rutas salen `NOT_FOUND`, y un 403 que NO se parece al
+  bloqueo generico sigue saliendo `PROTECTED`, para no cambiar un falso
+  positivo por un falso negativo.
+
+Y una DECISION TOMADA, que se escribe aqui para que nadie la
+"arregle" por iniciativa propia: **el `exposure_score` se queda como
+esta** (confirmado el 20/11/2026). No incluye el dominio —ni puertos,
+ni SPF/DMARC, ni TLS—, asi que un MySQL publico no lo mueve. La
+revision externa lo senalo como defecto y tiene razon en el sintoma,
+pero el motivo de no cambiarlo no es tecnico: la cifra ya esta citada
+en la presentacion, y la formula se mantiene asi para que el ciclo de
+la demostracion mida siempre lo mismo. Si algun dia se amplia, va como
+un SEGUNDO score aparte y no mezclado, para que las corridas ya
+medidas sigan siendo comparables.
+Lo que si se arreglo es que el numero **declare su alcance**: un 9/100
+sin decir que no cubre el dominio se lee como "el sitio esta bien"
+teniendo un hallazgo ALTO tres tarjetas mas abajo. Un numero que no
+dice lo que mide miente por omision, y eso se arregla sin tocar la
+formula.
+
 Y una del propio inventario de tipos de hallazgo, que cierra por
 estructura un agujero que este documento ya cuenta tres veces. Fijada
 en `tests/test_recon_kinds.py`:

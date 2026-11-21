@@ -58,6 +58,33 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/).
   puros, no de una lista a mano. Los 22 actuales la tienen.
 
 ### Fixed
+- **La cookie de sesión salía `INCONCLUSIVO`**: una cookie de sesión se
+  emite UNA vez, así que al relanzar la petición con la misma sesión el
+  servidor no repite el `Set-Cookie` y el sondeo no encontraba nada —
+  0 intentos, `INCONCLUSIVE`, hallazgo perdido, y con el motivo "no se
+  pudo lanzar ninguna petición de prueba", que encima engañaba. Ahora
+  se corrobora con **sesión limpia contra la ruta que la emitió**
+  (`url_origen`). Medido: FN 0 → 2, recall 1.000 → 0.600 al quitarlo.
+- **Los hallazgos refutados de dominio mostraban el `kind`, no el
+  título**: dos puertos distintos refutados salían como dos tarjetas
+  idénticas (`port-exposed`) y el informe no decía qué se había
+  descartado. Un descarte que no se puede auditar es tan opaco como un
+  hallazgo sin evidencia.
+- **El resumen de puertos contaba los refutados**: decía "3 (21, 110,
+  3306)" cuando dos no habían pasado la verificación, contradiciendo al
+  propio informe tres líneas más abajo. Ahora cuenta los corroborados y
+  dice cuántos se refutaron.
+- **El traductor del navegador alteraba las rutas y las cabeceras**:
+  `/login` se renderizaba como `/iniciar sesión` y
+  `content-security-policy` traducido. `components.tech()` marca los
+  valores técnicos con `translate="no"` y `notranslate`, y los escapa.
+  Un informe vale por ser evidencia reproducible: una ruta traducida no
+  se puede pegar en un `curl`.
+- **El exposure score no declaraba su alcance**: mide la exposición de
+  la URL y no incluye dominio, puertos ni TLS, así que un 9/100 se leía
+  como "el sitio está bien" teniendo un MySQL público en el mismo
+  informe. La fórmula no cambió; ahora dice qué cubre y avisa de los
+  hallazgos de dominio ALTO/CRÍTICO que quedan fuera.
 - **`HttpOnly` se leía por su valor en vez de por su clave**: es un
   atributo sin valor, así que el tarro de cookies lo guarda como
   `{'HttpOnly': None}` y `bool(_rest.get('HttpOnly'))` daba False para

@@ -12,7 +12,7 @@ from attacks import domain_recon
 from attacks.cms_attacker import CMSAttacker
 from attacks.recon import run_recon
 from dashboard import cache as C
-from dashboard.components import esc, severity_badge, tab_header
+from dashboard.components import esc, severity_badge, tab_header, tech
 from lab import persistence as P
 from lab import target_policy
 
@@ -220,6 +220,24 @@ def _render_report(rep: dict):
           <div class='value' style='font-size:1.6rem;color:{exp_color};'>
             {exp}/100</div>{_bar(exp, exp_color)}</div>""",
                     unsafe_allow_html=True)
+        # El score mide la EXPOSICION DE LA URL, y no incluye el
+        # dominio: ni puertos, ni SPF/DMARC, ni TLS. Es deliberado
+        # —asi el ciclo de la demostracion mide siempre lo mismo—,
+        # pero sin decirlo un 9/100 se lee como "el sitio esta bien"
+        # teniendo un MySQL publico tres tarjetas mas abajo. Un numero
+        # que no declara su alcance miente por omision.
+        st.caption(
+            "Archivos, fugas, métodos, cabeceras y CORS de esta URL. "
+            "**No incluye el dominio**: puertos, correo y TLS se "
+            "puntúan aparte, más abajo.")
+        graves = [f for f in ((rep.get("domain") or {}).get("findings") or [])
+                  if f.get("reportable") is True
+                  and str(f.get("severity", "")).upper()
+                  in ("CRITICAL", "HIGH")]
+        if graves:
+            st.caption(
+                f"⚠ {len(graves)} hallazgo(s) de dominio ALTO/CRÍTICO "
+                f"fuera de este score.")
     with m2:
         # Un numero se cita sin leer la salvedad, asi que el numero no
         # puede decir 0/100 cuando lo que hubo fue un bloqueo.
@@ -404,7 +422,7 @@ def _render_report(rep: dict):
                 else:
                     cls, txt = "danger", "AUSENTE"
             st.markdown(
-                f"<span class='chip {cls}'>{hk}: {esc(txt)}</span>",
+                f"<span class='chip {cls}'>{tech(hk)}: {tech(txt)}</span>",
                 unsafe_allow_html=True)
         if len(matriz) > 1:
             st.caption(
@@ -425,8 +443,8 @@ def _render_report(rep: dict):
                 # puede cambiar es inventarle un defecto.
                 if not c.get("auditada", True):
                     st.markdown(
-                        f"<span class='chip'>{esc(c['name'])} · "
-                        f"{esc(str(c.get('origen', 'borde')))} · "
+                        f"<span class='chip'>{tech(c['name'])} · "
+                        f"{tech(str(c.get('origen', 'borde')))} · "
                         f"no se audita</span>", unsafe_allow_html=True)
                     continue
                 # `Secure` solo es exigible sobre HTTPS: la norma no
@@ -438,9 +456,9 @@ def _render_report(rep: dict):
                 cls = "danger" if bad else "success"
                 origen = str(c.get("origen") or "")
                 st.markdown(
-                    f"<span class='chip {cls}'>{esc(c['name'])} · "
+                    f"<span class='chip {cls}'>{tech(c['name'])} · "
                     f"HttpOnly={c['httponly']} · Secure={c['secure']} · "
-                    f"SameSite={esc(str(c['samesite']))}</span>",
+                    f"SameSite={tech(str(c['samesite']))}</span>",
                     unsafe_allow_html=True)
                 if origen:
                     st.caption(f"emitida en {esc(origen)}")
@@ -472,7 +490,7 @@ def _render_report(rep: dict):
                 sello = (" · contenido confirmado" if verificado
                          else " · existe")
                 st.markdown(
-                    f"<span class='chip {cls}'>{pf['path']} · "
+                    f"<span class='chip {cls}'>{tech(pf['path'])} · "
                     f"{pf['status']} · {pf['size']}B{sello}</span>",
                     unsafe_allow_html=True)
                 if pf.get("motivo"):
@@ -489,7 +507,8 @@ def _render_report(rep: dict):
                 "artefacto buscado. Reportarlas seria un falso positivo.")
             for pf in descartadas:
                 st.markdown(
-                    f"<span class='chip'>{pf['path']} · {pf['status']}</span>",
+                    f"<span class='chip'>{tech(pf['path'])} · "
+                    f"{pf['status']}</span>",
                     unsafe_allow_html=True)
                 st.caption(pf.get("motivo", ""))
     robots = rep.get("robots_paths", [])
@@ -600,12 +619,22 @@ def _render_domain(dom: dict):
             {len(dom.get('wildcard_hits', []))} descartados por comodin
           </div></div>""", unsafe_allow_html=True)
     with m3:
-        puertos = dom.get("open_ports", [])
+        # Los puertos que SOBREVIVIERON a la verificacion, no los que
+        # el escaneo vio abiertos. Decir "3 (21, 110, 3306)" cuando dos
+        # se refutaron contradice al propio informe tres lineas mas
+        # abajo, y el numero es lo que se cita.
+        abiertos = dom.get("open_ports", [])
+        puertos = sorted({
+            (f.get("probe") or {}).get("port") for f in hallazgos
+            if f.get("kind") == "port-exposed"
+            and (f.get("probe") or {}).get("port") is not None})
+        refutados_puerto = len(
+            [p for p in abiertos if p not in puertos])
         st.markdown(f"""
         <div class='card'><div class='label'>Puertos de riesgo</div>
           <div class='value' style='font-size:1.6rem;'>{len(puertos)}</div>
           <div style='color:var(--txt-dim);font-size:.75rem;'>
-            {', '.join(str(p) for p in puertos) or 'ninguno'}</div>
+            {', '.join(str(p) for p in puertos) or 'ninguno'}{f' · {refutados_puerto} refutado(s)' if refutados_puerto else ''}</div>
         </div>""", unsafe_allow_html=True)
 
     if cal.get("samples"):
@@ -686,8 +715,15 @@ def _render_domain(dom: dict):
                 "No se reportan, pero quedan a la vista.")
             for f in refutados:
                 v = f.get("verdict") or {}
-                st.markdown(f"**{f.get('target')}** · {f.get('kind')} · "
-                            f"{v.get('status')}")
+                # El TITULO, no el `kind`. Con el tipo, dos puertos
+                # refutados distintos salian como dos tarjetas
+                # identicas ("port-exposed") y el informe no decia QUE
+                # se habia descartado: un descarte que no se puede
+                # auditar es tan opaco como un hallazgo sin evidencia.
+                st.markdown(
+                    f"**{tech(str(f.get('target')))}** · "
+                    f"{tech(str(f.get('title') or f.get('kind')))} · "
+                    f"{esc(str(v.get('status')))}", unsafe_allow_html=True)
                 for r in v.get("reasons", []):
                     st.caption(r)
 

@@ -585,3 +585,59 @@ def test_familia_de_rutas():
     assert familia_de("wp-config.php") == "ext:.php"
     assert familia_de(".git/HEAD") == FAM_OCULTO
     assert familia_de(".DS_Store") == FAM_OCULTO
+
+
+# ---------------------------------------------------------------
+# El WAF que responde 403 a TODO, con tamano por familia
+# ---------------------------------------------------------------
+# La forma que se midio contra un sitio real: 403 a cualquier ruta
+# desconocida, y el tamano del bloqueo DEPENDE de la familia -- un
+# cuerpo para los dotfiles, otro para las extensiones bloqueadas.
+# Calibrando solo con rutas peladas, ninguno de los dos se parece a la
+# muestra y las 13 rutas de la wordlist salian "existe pero responde
+# 403". Es el mismo error del catch-all con 200, con otro codigo.
+_CUERPO_DOT = "<html><body>" + "x" * 1200 + "</body></html>"
+_CUERPO_EXT = "<html><body>" + "y" * 40140 + "</body></html>"
+_CUERPO_PLANO = "<html><body>no encontrado</body></html>"
+
+
+def _waf_403(ruta):
+    fam = familia_de(ruta)
+    if fam == FAM_OCULTO:
+        return _Resp(_CUERPO_DOT, status=403)
+    if fam.startswith("ext:"):
+        return _Resp(_CUERPO_EXT, status=403)
+    return _Resp(_CUERPO_PLANO, status=403)
+
+
+@pytest.mark.parametrize("ruta", [".env", "backup.sql", "web.config",
+                                  ".git/config", ".htpasswd", "admin"])
+def test_el_403_generico_del_waf_no_es_una_ruta_protegida(ruta):
+    """Sin la calibracion por familia estas 13 rutas se reportaban.
+
+    Lo que lo cierra es que la calibracion pida tambien sondas con
+    extension y sondas ocultas: asi aprende los DOS cuerpos de bloqueo
+    y los reconoce. Y el 403 generico no lleva firma de proveedor, asi
+    que `perimetro` no puede ayudar aqui: tiene que resolverlo la
+    calibracion.
+    """
+    cal = calibrate(_waf_403, samples=3)
+    v = classify_path(ruta, _waf_403(ruta), cal,
+                      url_base="https://objetivo.example")
+    assert v.state == NOT_FOUND, (
+        f"/{ruta} se reporta como {v.state}: un 403 que el servidor da "
+        f"a cualquier ruta no prueba que exista")
+    assert v.exposed is False
+
+
+def test_pero_un_403_distinto_del_bloqueo_si_existe():
+    """La direccion simetrica, para no cambiar un falso positivo por un
+    falso negativo: si el 403 de una ruta NO se parece al del bloqueo
+    generico, ahi hay algo."""
+    cal = calibrate(_waf_403, samples=3)
+    real = _Resp("<html><body><h1>Panel privado</h1>"
+                 "<p>Area restringida: identifiquese para continuar con "
+                 "la administracion del sitio.</p></body></html>",
+                 status=403)
+    v = classify_path("admin", real, cal, url_base="https://objetivo.example")
+    assert v.state == PROTECTED

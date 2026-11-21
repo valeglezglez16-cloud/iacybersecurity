@@ -205,3 +205,27 @@ def test_objetivo_local_se_completa_a_http():
 
 def test_url_completa_se_respeta():
     assert _normalizar_entrada("http://target.lab/") == "http://target.lab"
+
+
+# ---------------------------------------------------------------
+# Lo tecnico no se traduce
+# ---------------------------------------------------------------
+def test_tech_marca_para_no_traducir_y_escapa():
+    """El traductor del navegador no distingue prosa de datos: en una
+    corrida real convirtio `/login` en `/iniciar sesion` y el nombre de
+    la cabecera `content-security-policy` en su traduccion. Un informe
+    vale por ser evidencia reproducible, y una ruta traducida no se
+    puede pegar en un `curl` ni buscar en un log.
+
+    Se ponen las DOS marcas porque no todos los traductores honran lo
+    mismo: el atributo estandar y la clase que respeta Google."""
+    from dashboard.components import tech
+
+    out = tech("/login")
+    assert 'translate="no"' in out
+    assert "notranslate" in out
+    assert "/login" in out
+    # Y sigue escapando: la ruta viene del objetivo auditado.
+    assert "<script>" not in tech("/<script>")
+    assert "&lt;script&gt;" in tech("/<script>")
+    assert tech(None).endswith("</span>")
